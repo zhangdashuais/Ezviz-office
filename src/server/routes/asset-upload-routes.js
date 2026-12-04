@@ -82,14 +82,19 @@ async function requestShopUploadCredentials(context, page) {
 
 async function uploadImageWithShopToken(buffer, file, credentials) {
   const originalname = String(file.originalname || file.filename || "image.jpg");
+  const mimetype = String(file.mimetype || "application/octet-stream");
   const form = new FormData();
   form.append("flag", "op_image");
   form.append("app", "mall");
   form.append("token", credentials.token);
   form.append("appid", credentials.appid);
   form.append("quality", "100");
-  form.append("type", "file");
-  form.append("file", new Blob([buffer], { type: file.mimetype || "application/octet-stream" }), originalname);
+  form.append("id", "WU_FILE_0");
+  form.append("name", originalname);
+  form.append("type", mimetype);
+  form.append("size", String(buffer.length));
+  form.append("lastModifiedDate", new Date(file.lastModified || Date.now()).toString());
+  form.append("file", new Blob([buffer], { type: mimetype }), originalname);
 
   const response = await fetch(FS_UPLOAD_URL, {
     method: "POST",

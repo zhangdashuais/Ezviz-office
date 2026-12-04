@@ -50,6 +50,11 @@ test("new shop image uploader sends dynamic credentials and the required source 
     assert.equal(options.body.get("flag"), "op_image");
     assert.equal(options.body.get("appid"), "shop-api");
     assert.equal(options.body.get("token"), "temporary-token");
+    assert.equal(options.body.get("id"), "WU_FILE_0");
+    assert.equal(options.body.get("name"), "image.jpg");
+    assert.equal(options.body.get("type"), "image/jpeg");
+    assert.equal(options.body.get("size"), "5");
+    assert.ok(options.body.get("lastModifiedDate"));
     return new Response(JSON.stringify({
       status: true,
       uri: "mfs.ezvizlife.com/mall/image.jpg"
