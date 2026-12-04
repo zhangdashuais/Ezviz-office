@@ -96,31 +96,38 @@ async function uploadWebflowAssetBuffer(buffer, file, rawTarget = WEBFLOW_UPLOAD
   const target = validateWebflowUploadTarget(rawTarget);
   const originalname = String(file.originalname || file.filename || "asset");
   const secret = await getWebflowUploadSecret();
-  const form = new FormData();
-  form.append("app", "mall");
-  form.append("appid", "mall");
-  form.append("flag", "static");
-  form.append("is_org_name", "0");
-  form.append("token", createWebflowUploadToken(originalname, secret));
-  form.append("file", new Blob([normalizeSvgBuffer(buffer, file)], { type: inferAssetMimeType(file) }), originalname);
+  const normalizedBuffer = normalizeSvgBuffer(buffer, file);
+  let lastError;
 
-  let response;
-  try {
-    response = await fetch(target, { dispatcher: directAssetDispatcher, method: "POST", body: form });
-  } catch (error) {
-    throw new Error("上传 Webflow 素材失败：" + (error?.cause?.message || error?.message || String(error)));
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const form = new FormData();
+    form.append("app", "mall");
+    form.append("appid", "mall");
+    form.append("flag", "static");
+    form.append("is_org_name", "0");
+    form.append("token", createWebflowUploadToken(originalname, secret));
+    form.append("file", new Blob([normalizedBuffer], { type: inferAssetMimeType(file) }), originalname);
+
+    try {
+      const response = await fetch(target, { dispatcher: directAssetDispatcher, method: "POST", body: form });
+      const text = await response.text();
+      let payload;
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        throw new Error("Asset upload failed: " + text.slice(0, 200));
+      }
+      if (!response.ok || !(payload.full_url || payload.uri)) {
+        throw new Error("Asset upload failed: " + text.slice(0, 200));
+      }
+      return { url: normalizeWebflowAssetUrl(payload), payload };
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await wait(300 * (attempt + 1));
+    }
   }
-  const text = await response.text();
-  let payload;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    throw new Error("Asset upload failed: " + text.slice(0, 200));
-  }
-  if (!response.ok || !(payload.full_url || payload.uri)) {
-    throw new Error("Asset upload failed: " + text.slice(0, 200));
-  }
-  return { url: normalizeWebflowAssetUrl(payload), payload };
+
+  throw new Error("上传 Webflow 素材失败：" + (lastError?.cause?.message || lastError?.message || String(lastError)));
 }
 
 module.exports = {

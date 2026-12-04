@@ -31,6 +31,7 @@ const { createDetailAddressReplacementFeature } = require("./src/server/features
 const { registerDetailAddressReplacementRoutes } = require("./src/server/routes/detail-address-replacement-routes");
 const { createProductRevisionSyncFeature } = require("./src/server/features/product-revision-sync");
 const { createProductPublishingBatchFeature } = require("./src/server/features/product-publishing-batch");
+const { createProductSupportBindingFeature } = require("./src/server/features/product-support-binding");
 const { createProductDelistingFeature } = require("./src/server/features/product-delisting");
 const { createProductEmptyLinkFeature } = require("./src/server/features/product-empty-link");
 const { registerProductRevisionSyncRoutes } = require("./src/server/routes/product-revision-sync-routes");
@@ -744,6 +745,7 @@ registerCampaignRoutes(app, {
     openAdditionalInformation: productManagement.openAdditionalInformation,
     keywordSnapshot: productManagement.keywordSnapshot,
     inspectCopyPage: productManagement.inspectCopyPage,
+    inspectCurrentSiteProducts: productManagement.inspectCurrentSiteProducts,
     copy: productManagement.copy
   },
   popup: popupManagement,
@@ -788,6 +790,7 @@ const detailAddressReplacementFeature = createDetailAddressReplacementFeature({
   }
 });
 
+const productSupportBindingFeature = createProductSupportBindingFeature({ logLine });
 const productRevisionSyncFeature = createProductRevisionSyncFeature({
   logLine,
   readCampaignConfig,
@@ -800,7 +803,9 @@ const productRevisionSyncFeature = createProductRevisionSyncFeature({
   productExistsInCurrentSite: productManagement.existsInCurrentSite,
   findInternationalProduct: productManagement.findIntGoodsProduct,
   copyInternationalProduct: productManagement.copy,
-  languagePackageFeature
+  languagePackageFeature,
+  productSupportBindingFeature,
+  detailAddressReplacementFeature
 });
 
 const productPublishingBatchFeature = createProductPublishingBatchFeature({
@@ -852,7 +857,15 @@ registerTextComparisonRoutes(app, {
   fileFeature: textComparisonFileFeature,
   upload
 });
-registerAssetUploadRoutes(app, { upload });
+registerAssetUploadRoutes(app, {
+  upload,
+  getShopContext: browserAuth.getShopContext,
+  getOpenPage: browserAuth.getOpenPage,
+  ensureShopLoggedIn: browserAuth.ensureShopLoggedIn,
+  credentialDomainForSite,
+  readCampaignConfig,
+  getCampaignSites
+});
 registerHtmlAiBadgeRoutes(app);
 registerBlogAiBadgeRoutes(app);
 

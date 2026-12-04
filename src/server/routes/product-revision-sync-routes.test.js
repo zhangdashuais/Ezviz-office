@@ -13,6 +13,7 @@ function setup() {
   const upload = {
     fields: () => (_req, _res, next) => next(),
     array: () => (_req, _res, next) => next(),
+    single: () => (_req, _res, next) => next(),
     none: () => (_req, _res, next) => next()
   };
   const feature = {
@@ -59,6 +60,7 @@ async function invoke(handler, request = {}) {
   };
   await handler({
     body: request.body || { productName: "CP8" },
+    file: request.file || null,
     files: request.files || {
       specExcel: [{ path: "spec.xlsx" }],
       languageDatasheet: [{ path: "datasheet.xlsx" }]
@@ -89,7 +91,7 @@ test("common partial revision has dedicated routes instead of publishing batch r
   assert.equal(routes.has("/api/product-revision/batch-preview"), false);
 });
 
-test("product content sync has preview and submit routes without file uploads", async () => {
+test("product content sync has preview and submit routes with an optional album upload", async () => {
   const { routes } = setup();
   const preview = await invoke(routes.get("/api/product-content-sync/preview"));
   const submit = await invoke(routes.get("/api/product-content-sync/submit"));

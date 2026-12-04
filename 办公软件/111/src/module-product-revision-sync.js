@@ -7,6 +7,8 @@
   const productNameInput = document.getElementById("revisionSyncProductName");
   const excelInput = document.getElementById("revisionSyncExcel");
   const languageDatasheetInput = document.getElementById("revisionSyncLanguageDatasheet");
+  const contentSyncAlbumImageInput = document.getElementById("revisionContentSyncAlbumImage");
+  const contentSyncAlbumImageLabel = document.getElementById("revisionContentSyncAlbumImageLabel");
   const targetsElement = document.getElementById("revisionSyncTargets");
   const selectMatchedButton = document.getElementById("revisionSyncSelectMatched");
   const clearTargetsButton = document.getElementById("revisionSyncClearTargets");
@@ -20,6 +22,8 @@
   const europeDriveCheckbox = document.getElementById("revisionSyncEuropeDrive");
   const forceTranslationOverwriteInput = document.getElementById("revisionForceTranslationOverwrite");
   const forceTranslationOverwriteLabel = document.getElementById("revisionForceTranslationOverwriteLabel");
+  const bindProductSupportInput = document.getElementById("revisionBindProductSupport");
+  const bindProductSupportLabel = document.getElementById("revisionBindProductSupportLabel");
   const folderLabel = document.getElementById("revisionSyncFolderLabel");
   const folderGroup = document.getElementById("revisionSyncFolderGroup");
   const productNameLabel = document.getElementById("revisionSyncProductNameLabel");
@@ -42,10 +46,12 @@
   const targetsCard = document.getElementById("revisionSyncTargetsCard");
   const resultCard = document.getElementById("revisionSyncResultCard");
   if (!operationSelect || !sourceSiteSelect || !productNameInput || !excelInput || !languageDatasheetInput
+    || !contentSyncAlbumImageInput || !contentSyncAlbumImageLabel
     || !targetsElement
     || !selectMatchedButton || !clearTargetsButton || !selectedCountElement || !previewButton
     || !submitButton || !statusElement || !outputElement || !folderInput || !europeDriveCheckbox || !folderGroup
     || !forceTranslationOverwriteInput || !forceTranslationOverwriteLabel
+    || !bindProductSupportInput || !bindProductSupportLabel
     || !folderLabel || !productNameLabel || !excelLabel || !languageDatasheetLabel
     || !delistLabel || !delistProductsInput || !sourceSiteLabel || !languageHelp
     || !targetsHeading || !targetsHelp || !revisionModeTabs || !sameProductTab || !commonPartTab
@@ -55,12 +61,13 @@
   const languageNeedles = {
     hq: ["english"], us: ["english"], uk: ["english"], eu: ["english"],
     ca: ["english"], au: ["english"], in: ["english"], my: ["english"],
-    af: ["english"], cis: ["russian", "русский"],
+    af: ["english"], sas: ["english"], cis: ["russian", "русский"],
     de: ["german", "deutsch"], fr: ["france", "french", "français"],
     be: ["france", "french", "français"], it: ["italian", "italiano"],
     es: ["spanish-", "español"], pl: ["polish", "polski"],
     cz: ["czech", "český"], nl: ["dutch", "nederlands"],
     tr: ["turkish", "türkçe"], ro: ["romanian", "român"],
+    hu: ["hungarian", "magyar"], gr: ["greek", "ελληνικά"],
     th: ["thai", "ภาษาไทย"], vn: ["vietnamese", "tiếng việt"],
     jp: ["japanese", "日本語"], kr: ["korean", "한국어"],
     id: ["indonesian", "indonesia"],
@@ -541,6 +548,7 @@
   function inputSignature(targets) {
     const file = excelInput.files?.[0];
     const languageDatasheet = languageDatasheetInput.files?.[0];
+    const contentSyncAlbumImage = contentSyncAlbumImageInput.files?.[0];
     return JSON.stringify({
       operation: operationSelect.value,
       sourceSiteCode: sourceSiteSelect.value,
@@ -550,8 +558,12 @@
       languageDatasheet: languageDatasheet
         ? [languageDatasheet.name, languageDatasheet.size, languageDatasheet.lastModified]
         : null,
+      contentSyncAlbumImage: contentSyncAlbumImage
+        ? [contentSyncAlbumImage.name, contentSyncAlbumImage.size, contentSyncAlbumImage.lastModified]
+        : null,
       combinedWorkbookDetection: true,
       forceTranslationOverwrite: forceTranslationOverwriteInput.checked,
+      bindProductSupport: bindProductSupportInput.checked,
       folder: batchProducts.map((product) => [
         product.productName,
         product.files.specification.name,
@@ -577,6 +589,7 @@
     if (isBatchPublishing()) {
       if (!batchProducts.length) throw new Error("请选择并解析待上架产品文件夹。");
       form.append("forceTranslationOverwrite", forceTranslationOverwriteInput.checked ? "1" : "0");
+      form.append("bindProductSupport", bindProductSupportInput.checked ? "1" : "0");
       const manifest = [];
       let index = 0;
       batchProducts.forEach((product) => {
@@ -596,6 +609,8 @@
       const productName = productNameInput.value.trim();
       if (!productName) throw new Error("请填写产品名称。");
       form.append("productName", productName);
+      const albumImage = contentSyncAlbumImageInput.files?.[0];
+      if (albumImage) form.append("productAlbumImage", albumImage);
     } else {
     const file = excelInput.files?.[0];
     const languageDatasheet = languageDatasheetInput.files?.[0];
@@ -650,7 +665,9 @@
         ? `目标 ${result.targetCount}：待同步 ${result.readyCount}，内容相同 ${result.noChangeCount}，产品不存在 ${result.skippedCount}，失败 ${result.failedCount}`
         : `目标 ${result.targetCount}：完成 ${result.completedCount}，已同步但需核查 ${result.warningCount || 0}，已保存待核验 ${result.unverifiedCount || 0}，内容相同 ${result.noChangeCount}，产品不存在/无快照 ${result.skippedCount}，失败 ${result.failedCount}`,
       "",
-      "仅同步 PC Details → Overview；不修改 Specifications、语言包、Product Description 或其他配置。"
+      result.albumImageRequested
+        ? "同步 PC Details → Overview，并替换 Product Album 高清图；不修改 Specifications、语言包或 Product Description。"
+        : "仅同步 PC Details → Overview；不修改 Specifications、语言包、Product Description 或其他配置。"
     ];
     result.results.forEach((item) => {
       const label = item.status === "ready" ? "待同步"
@@ -662,6 +679,12 @@
       lines.push(`- ${item.site.name} (${item.site.siteCode}) | ${label}${item.error ? ` | ${item.error}` : ""}`);
       if (preview && item.status !== "skipped" && item.status !== "failed") {
         lines.push(`  · Details：${item.detailChanged ? "将替换" : "相同"} (${item.currentOverviewLength} → ${item.desiredOverviewLength} 字符)`);
+        if (result.albumImageRequested) {
+          lines.push(`  · Product Album 高清图：${item.albumChanged ? "将替换" : "未找到可替换字段"}`);
+        }
+      }
+      if (!preview && result.albumImageRequested) {
+        lines.push(`  · Product Album 高清图：${item.album === "passed" ? "回读通过" : item.album === "failed" ? `失败（${item.albumError || "未确认"}）` : "未执行"}`);
       }
       (item.customFieldChanges || []).forEach((change) => {
         lines.push(`  · 自定义字段 ${change.index}：${change.beforeName} → ${change.afterName}${change.valueChanged ? "，内容不同" : ""}`);
@@ -696,6 +719,23 @@
         .forEach((packageEntry) => lines.push(`${indent}    站点语言包英文原文`
           + `${packageEntry.location ? `（${packageEntry.location}）` : ""}：${packageEntry.source}`));
     });
+  }
+
+  function appendProductSupport(lines, productSupport, indent = "  · ") {
+    if (!productSupport) return;
+    const labels = {
+      ready: "将绑定",
+      completed: "已绑定并回读通过",
+      "no-change": "已是正确绑定",
+      "support-product-not-found": "未找到 Support Center 同名产品，跳过",
+      "ambiguous-support-product": "Support Center 存在多个同名产品，跳过",
+      "ambiguous-local-product": "目标站存在多个同名商城产品，跳过",
+      failed: "绑定检查失败，跳过"
+    };
+    lines.push(`${indent}Product Support：${labels[productSupport.status] || productSupport.status}`
+      + (productSupport.supportProductName
+        ? ` → ${productSupport.supportProductName} | ${productSupport.supportGoodsId}` : "")
+      + (productSupport.message ? `；${productSupport.message}` : ""));
   }
 
   function renderPreview(data) {
@@ -800,6 +840,7 @@
           lines.push(`    警告：${warning.message}`);
         });
       }
+      if (publishing) appendProductSupport(lines, item.productSupport);
       (item.warnings || []).slice(0, 5).forEach((warning) => {
         lines.push(`  · 警告：${warning.message}`);
       });
@@ -850,8 +891,10 @@
           + `Detail：${item.components?.detail || "未知"}；`
           + `Specification：${item.components?.specification || "未知"}；`
           + `Product Description：${item.components?.description || "未知"}；`
-          + `语言包：${item.components?.languagePackage || "未知"}`
+          + `语言包：${item.components?.languagePackage || "未知"}；`
+          + `Product Support：${item.components?.productSupport || "未知"}`
         );
+        appendProductSupport(lines, item.productSupport);
       } else if (item.status === "no-change") {
         lines.push(`- 跳过（内容相同）| ${item.site.name} (${item.site.siteCode})`);
       } else {
@@ -871,6 +914,7 @@
     const lines = [
       "批量产品上架预览（尚未复制或保存）",
       `语言包策略：${result.forceTranslationOverwrite ? "强制覆盖已有译文" : "只填空译文，保留已有译文"}`,
+      `Product Support：${result.bindProductSupport ? "上架后自动绑定（精确匹配）" : "不绑定"}`,
       `产品：${result.productCount}，可执行：${result.readyCount}，部分失败：${result.partialCount}，失败：${result.failedCount}`,
       ""
     ];
@@ -907,6 +951,7 @@
                 + (siteResult.languagePackage.preservedExisting || []).slice(0, 20)
                   .map((entry) => entry.key).join("、"))
           );
+          appendProductSupport(lines, siteResult.productSupport, "      ");
           (siteResult.languagePackage?.dependencyChecks || []).forEach((dependency) => lines.push(
             `      黄色行依赖：${dependency.productName} 在后台${dependency.exists ? "已存在" : "不存在"}；`
             + `后续 ${dependency.fieldCount} 个字段${result.forceTranslationOverwrite
@@ -927,6 +972,7 @@
     const lines = [
       "批量产品上架执行结果",
       `语言包策略：${result.forceTranslationOverwrite ? "强制覆盖已有译文" : "只填空译文，保留已有译文"}`,
+      `Product Support：${result.bindProductSupport ? "已执行自动绑定" : "未启用"}`,
       `产品：${result.productCount}，完成：${result.completedCount}，部分失败：${result.partialCount}，失败：${result.failedCount}`,
       ...(result.warnings?.length
         ? [`警告：${result.warnings.slice(0, 5).map((item) => item.message).join("；")}`]
@@ -949,6 +995,7 @@
         if (siteResult.targetProductName && siteResult.targetProductName !== item.productName) {
           lines.push(`    日本站产品名称：${siteResult.targetProductName}`);
         }
+        appendProductSupport(lines, siteResult.productSupport, "    ");
       });
     });
     showLines(lines, data);
@@ -1020,7 +1067,7 @@
     syncDescription.textContent = ({
       "publish-batch": "从本地文件夹识别多个产品，只显示 Specification 状态为 OK 的站点，再逐站执行国际站复制、Product Description 翻译、Overview/Specification 和语言包更新。",
       revision: "将一个源站点中已有产品的 Product Description、Detail、Specification 和语言包同步到多个已存在该产品的目标站点。只修订，不复制新产品。",
-      "content-sync": "以国际站同名产品为源，一键同步目标站点的 PC Details Overview；不修改 Specifications、语言包、Product Description 或其他配置，产品不存在时跳过。",
+      "content-sync": "以国际站同名产品为源，一键同步目标站点的 PC Details Overview；可同时上传 Product Album 高清图并逐站替换、回读。不修改 Specifications、语言包或 Product Description，产品不存在时跳过。",
       "specification-language": "只修改目标站点已有产品的 Specification 文案、Specification 输入框名称、Product Description 和语言包；不使用源站，不改 Overview。",
       "specification-only": "只修改目标站点已有产品的 Specification 内容和输入框名称；可上传普通 Specification Excel 或欧洲云盘双工作表 Excel。",
       "language-only": "只修改目标站点当前语言包；可上传普通 Datasheet 或欧洲云盘双工作表 Excel，系统自动读取 Datasheet 工作表。",
@@ -1035,12 +1082,15 @@
     excelInput.hidden = batch || delist || common || contentSync || packageOnly;
     languageDatasheetLabel.hidden = batch || delist || common || contentSync || specificationOnly;
     languageDatasheetInput.hidden = batch || delist || common || contentSync || specificationOnly;
+    contentSyncAlbumImageLabel.hidden = !contentSync;
+    contentSyncAlbumImageInput.hidden = !contentSync;
     delistLabel.hidden = !delist;
     delistProductsInput.hidden = !delist;
     sourceSiteLabel.hidden = !revision;
     sourceSiteSelect.hidden = !revision;
     languageHelp.hidden = delist || common || contentSync;
     forceTranslationOverwriteLabel.hidden = !batch;
+    bindProductSupportLabel.hidden = !batch;
     languageHelp.textContent = specificationOnly
       ? "只改 Specification：按目标站点选择 Specification 语言列；系统只更新 Specification 内容及 Custom Page Name 输入框，不改语言包、Overview 或 Product Description。"
       : packageOnly
@@ -1058,7 +1108,7 @@
     targetsHelp.textContent = delist
       ? "选择需要执行下架的国家站点；每个产品、每个站点都会独立预览、保存和回读。"
       : contentSync
-        ? "只需选择目标站点；系统固定从国际站读取同名产品，目标站没有该产品时自动跳过。"
+        ? "选择目标站点；系统固定从国际站读取同名产品。可选上传一张 Product Album 高清图，提交时上传一次并逐站替换；目标站没有该产品时自动跳过。"
       : specificationOnly
         ? "选择已有产品所在的目标站点，并核对每个站点使用的 Specification 语言列。"
         : packageOnly
@@ -1097,7 +1147,7 @@
     setStatus(({
       "publish-batch": "批量上架模式：选择资料文件夹后只显示所有产品 Specification 状态均为 OK 的站点；目标站已有同名产品时跳过复制，只更新 Specification / Product Description / 语言包。",
       revision: "修订同步模式：选择源站、目标站和两份 Excel，只修改目标站点已经存在的产品。",
-      "content-sync": "一键同步模式：填写产品名并选择目标站点，不需要 Excel；产品不存在的站点自动跳过。",
+      "content-sync": "一键同步模式：填写产品名、可选上传 Product Album 高清图并选择目标站点；产品不存在的站点自动跳过。",
       "specification-language": "文案更新模式：不读取源站，只更新目标站已有产品的 Specification / Product Description / 语言包。",
       "specification-only": "Specification 模式：上传普通 Specification Excel 或欧洲云盘双工作表 Excel，系统自动读取 Spec / Specification 工作表。",
       "language-only": "语言包模式：上传普通 Datasheet 或欧洲云盘双工作表 Excel，系统自动读取 Datasheet 工作表。",
@@ -1109,6 +1159,7 @@
   sameProductTab.addEventListener("click", () => showRevisionPanel("same"));
   commonPartTab.addEventListener("click", () => showRevisionPanel("common"));
   productNameInput.addEventListener("input", invalidatePreview);
+  contentSyncAlbumImageInput.addEventListener("change", invalidatePreview);
   forceTranslationOverwriteInput.addEventListener("change", () => {
     const shouldRefreshPreview = Boolean(validatedPreview) && isBatchPublishing();
     invalidatePreview(true);
@@ -1119,6 +1170,17 @@
     setStatus(forceTranslationOverwriteInput.checked
       ? "已选择覆盖当前冲突语言包译文；请执行预览确认具体覆盖清单。"
       : "已关闭冲突译文覆盖；产品上架只填空译文并保留已有译文。");
+  });
+  bindProductSupportInput.addEventListener("change", () => {
+    const shouldRefreshPreview = Boolean(validatedPreview) && isBatchPublishing();
+    invalidatePreview(true);
+    if (shouldRefreshPreview) {
+      previewButton.click();
+      return;
+    }
+    setStatus(bindProductSupportInput.checked
+      ? "已启用 Product Support 自动绑定；预览会显示精确匹配结果。"
+      : "已关闭 Product Support 自动绑定。请重新预览后再执行上架。");
   });
   delistProductsInput.addEventListener("input", invalidatePreview);
   folderInput.addEventListener("change", async () => {
@@ -1174,6 +1236,7 @@
     invalidatePreview(true);
     previewButton.disabled = true;
     forceTranslationOverwriteInput.disabled = true;
+    bindProductSupportInput.disabled = true;
     try {
       const request = buildForm();
       setStatus("正在执行只读预览，不会复制或保存产品...");
@@ -1189,6 +1252,7 @@
     } finally {
       previewButton.disabled = false;
       forceTranslationOverwriteInput.disabled = false;
+      bindProductSupportInput.disabled = false;
     }
   });
 
@@ -1249,11 +1313,11 @@
       return;
     }
     const confirmed = window.confirm(isBatchPublishing()
-      ? `将批量处理 ${validatedPreview.productCount} 个产品：未上架的先复制，已存在同名产品的跳过复制并只更新 Specification / Product Description / 语言包；语言包${forceTranslationOverwriteInput.checked ? "会强制覆盖已有译文" : "只填空译文"}。确认继续？`
+      ? `将批量处理 ${validatedPreview.productCount} 个产品：未上架的先复制，已存在同名产品的跳过复制并只更新 Specification / Product Description / 语言包；语言包${forceTranslationOverwriteInput.checked ? "会强制覆盖已有译文" : "只填空译文"}；Product Support ${bindProductSupportInput.checked ? "将按产品名精确匹配并绑定" : "不会绑定"}。确认继续？`
       : isDelisting()
         ? `将执行 ${validatedPreview.readyCount} 项下架：取消 Searchable，并把 Type of listing 改为 No Set Uptime。确认继续？`
         : isContentSync()
-          ? `将从国际站同步 ${validatedPreview.productName} 的 Details 到 ${validatedPreview.readyCount} 个待更新站点；不存在的站点会跳过。确认继续？`
+          ? `将从国际站同步 ${validatedPreview.productName} 的 Details 到 ${validatedPreview.readyCount} 个待更新站点${validatedPreview.albumImageRequested ? "，并替换 Product Album 高清图" : ""}；不存在的站点会跳过。确认继续？`
         : isSpecificationOnly()
           ? `将只更新 ${validatedPreview.productName} 在 ${validatedPreview.readyCount} 个目标站点的 Specification 内容和输入框名称。确认继续？`
         : isLanguageOnly()

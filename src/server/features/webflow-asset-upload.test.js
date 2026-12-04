@@ -5,6 +5,7 @@ const {
   createWebflowUploadToken,
   normalizeWebflowAssetUrl,
   normalizeSvgBuffer,
+  uploadWebflowAssetBuffer,
   validateWebflowUploadTarget
 } = require("./webflow-asset-upload");
 
@@ -39,4 +40,62 @@ test("only allows the verified Webflow upload endpoint", () => {
     () => validateWebflowUploadTarget("https://example.com/upload.php"),
     /restricted/
   );
+});
+
+test("uploads Webflow images, CSS and JS through the repaired mall static protocol", async () => {
+  const originalFetch = global.fetch;
+  const originalSecret = process.env.FS_UPLOAD_SECRET;
+  process.env.FS_UPLOAD_SECRET = "test-secret";
+  global.fetch = async (url, options) => {
+    assert.equal(url, "https://fs.ezvizlife.com/upload.php");
+    assert.equal(options.method, "POST");
+    assert.equal(options.body.get("app"), "mall");
+    assert.equal(options.body.get("appid"), "mall");
+    assert.equal(options.body.get("flag"), "static");
+    assert.equal(options.body.get("is_org_name"), "0");
+    assert.match(options.body.get("token"), /^[a-f0-9]{32}\d{5}webflow\.css$/);
+    assert.equal(options.body.get("file").name, "webflow.css");
+    return new Response(JSON.stringify({
+      status: true,
+      uri: "mfs.ezvizlife.com/mall/static/webflow.css"
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await uploadWebflowAssetBuffer(Buffer.from(".page{}"), {
+      originalname: "webflow.css",
+      mimetype: "text/css"
+    });
+    assert.equal(result.url, "https://mfs.ezvizlife.com/mall/static/webflow.css");
+  } finally {
+    global.fetch = originalFetch;
+    if (originalSecret === undefined) delete process.env.FS_UPLOAD_SECRET;
+    else process.env.FS_UPLOAD_SECRET = originalSecret;
+  }
+});
+
+test("retries the repaired Webflow upload up to three times", async () => {
+  const originalFetch = global.fetch;
+  const originalSecret = process.env.FS_UPLOAD_SECRET;
+  process.env.FS_UPLOAD_SECRET = "test-secret";
+  let attempts = 0;
+  global.fetch = async () => {
+    attempts += 1;
+    if (attempts < 3) return new Response("temporary failure", { status: 503 });
+    return new Response(JSON.stringify({ status: true, uri: "mfs.ezvizlife.com/mall/static/retried.png" }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const result = await uploadWebflowAssetBuffer(Buffer.from("image"), {
+      originalname: "retried.png",
+      mimetype: "image/png"
+    });
+    assert.equal(attempts, 3);
+    assert.equal(result.url, "https://mfs.ezvizlife.com/mall/static/retried.png");
+  } finally {
+    global.fetch = originalFetch;
+    if (originalSecret === undefined) delete process.env.FS_UPLOAD_SECRET;
+    else process.env.FS_UPLOAD_SECRET = originalSecret;
+  }
 });

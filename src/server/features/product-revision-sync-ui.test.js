@@ -15,6 +15,27 @@ const languagePackageScript = fs.readFileSync(
   path.resolve(__dirname, "../../../办公软件/111/src/module-language-package.js"),
   "utf8"
 );
+const style = fs.readFileSync(
+  path.resolve(__dirname, "../../../办公软件/111/assets/style.css"),
+  "utf8"
+);
+const campaignConfig = JSON.parse(fs.readFileSync(
+  path.resolve(__dirname, "../../../config/banner-check.json"),
+  "utf8"
+));
+
+test("Details sync target sites include South Asia, Hungary and Greece", () => {
+  const enabledCodes = new Set(campaignConfig.sites
+    .filter((site) => site.enabled !== false)
+    .map((site) => site.siteCode));
+  ["sas", "hu", "gr"].forEach((siteCode) => assert.ok(enabledCodes.has(siteCode)));
+  assert.match(script, /fetch\(serviceBase \+ "\/api\/campaign\/sites"\)/);
+  assert.match(script, /!isContentSync\(\) \|\| site\.siteCode !== "hq"/);
+});
+
+test("hidden product options stay hidden even when their component class sets display", () => {
+  assert.match(style, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
+});
 
 test("language-only selection stays in product revision and uses its own Datasheet input", () => {
   assert.match(html, /value="specification-only">只改 Specification/);
@@ -48,4 +69,13 @@ test("batch publishing exposes force translation overwrite and includes it in th
   assert.match(script, /forceTranslationOverwriteLabel\.hidden = !batch/);
   assert.match(script, /const shouldRefreshPreview = Boolean\(validatedPreview\) && isBatchPublishing\(\)/);
   assert.match(script, /invalidatePreview\(true\)/);
+});
+
+test("batch publishing enables exact Product Support binding by default", () => {
+  assert.match(html, /id="revisionBindProductSupport" type="checkbox" checked/);
+  assert.match(html, /仅按产品名称精确匹配，缺失或重名时告警并跳过/);
+  assert.match(script, /bindProductSupport: bindProductSupportInput\.checked/);
+  assert.match(script, /form\.append\("bindProductSupport", bindProductSupportInput\.checked \? "1" : "0"\)/);
+  assert.match(script, /bindProductSupportLabel\.hidden = !batch/);
+  assert.match(script, /appendProductSupport\(lines, siteResult\.productSupport/);
 });

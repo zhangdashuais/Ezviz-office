@@ -4,6 +4,8 @@ const {
   DEFAULT_EMPTY_DETAIL,
   parseProductNames,
   buildEmptyProductPayload,
+  buildNewShopEmptyDetailPayload,
+  isNewShopEditorUrl,
   legacyReferenceEditorUrl,
   normalizedDetailHtml,
   publicProductUrl
@@ -49,4 +51,31 @@ test("empty-link payload keeps product configuration and clears identity/detail 
     publicProductUrl("https://www.ezvizlife.com/inter/en/product/new-product/123"),
     "https://www.ezviz.com/inter/product/new-product/123"
   );
+});
+
+test("empty-link saves through the new product editor payload", () => {
+  const record = {
+    goodsId: 522926,
+    goodsCatId: 7,
+    goodsTypeId: 24,
+    goodsName: "DL02-JP",
+    goodsCode: "DL02-JP",
+    brandId: 1,
+    brief: "DL02-JP",
+    images: [{ imageId: 3, imageUrl: "https://mfs.ezvizlife.com/a.jpg", isDefault: true }],
+    products: [],
+    pcDetail: { summary: "old", ext: [] },
+    mobileDetail: { summary: "old mobile", ext: [] },
+    pcRelations: [],
+    mobileRelations: [],
+    recommend: [],
+    recommendedGoodsIds: [],
+    goodsExtraInfo: { goodsTitle: "DL02-JP", images: [] }
+  };
+  const result = buildNewShopEmptyDetailPayload(record, [], "DL02-JP", "<p>1<p>");
+  assert.equal(isNewShopEditorUrl("https://new-shop.ezvizlife.com/goods/edit/522926"), true);
+  assert.equal(result.goodsId, 522926);
+  assert.equal(result.pcDetail.summary, "<p>1</p>");
+  assert.equal(result.mobileDetail.summary, "<p>1</p>");
+  assert.equal(result.isSearch, false);
 });

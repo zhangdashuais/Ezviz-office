@@ -95,6 +95,12 @@
                       "siteCode":  "arg"
                   },
                   {
+                      "name":  "Mexico",
+                      "url":  "https://www.ezviz.com/mx",
+                      "enabled":  true,
+                      "siteCode":  "mx"
+                  },
+                  {
                       "name":  "Thailand",
                       "url":  "https://www.ezviz.com/th",
                       "enabled":  true,
@@ -117,6 +123,12 @@
                       "url":  "https://www.ezviz.com/in",
                       "enabled":  true,
                       "siteCode":  "in"
+                  },
+                  {
+                      "name":  "South Asia",
+                      "url":  "https://www.ezviz.com/sas",
+                      "enabled":  true,
+                      "siteCode":  "sas"
                   },
                   {
                       "name":  "Australia",
@@ -225,6 +237,18 @@
                       "url":  "https://www.ezviz.com/ro",
                       "enabled":  true,
                       "siteCode":  "ro"
+                  },
+                  {
+                      "name":  "Hungary",
+                      "url":  "https://www.ezviz.com/hu",
+                      "enabled":  true,
+                      "siteCode":  "hu"
+                  },
+                  {
+                      "name":  "Greece",
+                      "url":  "https://www.ezviz.com/gr",
+                      "enabled":  true,
+                      "siteCode":  "gr"
                   },
                   {
                       "name":  "Arabic States",

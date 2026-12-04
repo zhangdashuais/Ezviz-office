@@ -46,16 +46,18 @@ test("Product Album replacement only touches album/gallery fields", () => {
   assert.equal(collectAlbumImageMatches({ pcView: { summary: oldUrl } }, oldUrl).length, 0);
 });
 
-test("Detail batch ignores the removed Product Album image field", () => {
+test("Detail batch accepts a Product Album image source", () => {
   const request = validateRequest({
     items: [{
       productName: "CP8",
       replacements: [{ oldAddress: "old-image", newAddress: "new-image" }],
-      productAlbumImage: "https://mfs.ezvizlife.com/ignored.png"
+      productAlbumImage: "https://mfs.ezvizlife.com/hd.png"
     }]
   });
-  assert.equal(request.items[0].operations.length, 1);
+  assert.equal(request.items[0].operations.length, 2);
   assert.equal(request.items[0].operations[0].type, "replace");
+  assert.equal(request.items[0].operations[1].type, "replace-album-image-source");
+  assert.equal(request.items[0].operations[1].sourceType, "mfs-url");
 });
 
 test("Detail replacement accepts a relative path or fragment as address 1", () => {

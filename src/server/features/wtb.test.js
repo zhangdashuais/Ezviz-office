@@ -375,8 +375,20 @@ test("WTB reads the new editor channel API and preserves existing channel metada
   const page = {
     url: () => "https://new-shop.ezvizlife.com/goods/edit/351650",
     request: { async post(url, options) {
-      assert.match(url, /\/goods\/get-where-to-buy$/);
       assert.deepEqual(options.data, { goodsId: 351650 });
+      if (/\/goods\/get-detail$/.test(url)) return {
+        ok: () => true, status: () => 200, async json() { return {
+          code: 200,
+          data: {
+            goodsId: 351650, goodsName: "H8c", goodsCode: "H8c", brief: "",
+            pcDetail: { summary: "overview", ext: [] },
+            mobileDetail: { summary: "", ext: [] },
+            goodsExtraInfo: { goodsTitle: "H8c", images: [] },
+            images: [], products: []
+          }
+        }; }
+      };
+      assert.match(url, /\/goods\/get-where-to-buy$/);
       return { ok: () => true, status: () => 200, async json() { return {
         code: 200,
         data: [{ title: "amazon", hrefUrl: "https://old.example", sort: 5, src: "image.png" }]
@@ -390,10 +402,14 @@ test("WTB reads the new editor channel API and preserves existing channel metada
   const update = await feature._test.buildWtbDirectPayload(page, [
     { platform: "Amazon", url: "https://new.example" }
   ]);
-  assert.deepEqual(update.payload, {
-    __newShopWtbLinks: [{ platform: "amazon", url: "https://new.example" }],
-    goodsId: "351650"
-  });
+  assert.equal(update.payload.goodsId, 351650);
+  assert.equal(update.payload.goodsExtraInfo.goodsTitle, "H8c");
+  assert.deepEqual(update.payload.whereToBuy, [
+    { title: "amazon", hrefUrl: "https://new.example", sort: 5 }
+  ]);
+  assert.deepEqual(update.payload.__wtbApplied, [
+    { platform: "amazon", url: "https://new.example" }
+  ]);
   assert.equal(update.whereToBuy.amazon.sort, 5);
   assert.equal(update.whereToBuy.amazon.src, "image.png");
 });
@@ -410,12 +426,16 @@ test("WTB new editor fills the matched channel and verifies the modify response"
     },
     locator(selector) {
       assert.match(selector, /additional_whereToBuy_/);
+      if (selector.endsWith('_retailerName"]')) {
+        return {
+          async evaluateAll() {
+            return [{ id: "additional_whereToBuy_0_rows_3_retailerName", platform: "amazon" }];
+          }
+        };
+      }
       return {
-        async evaluateAll() { return ["additional_whereToBuy_amazon_url"]; },
-        nth(index) {
-          assert.equal(index, 0);
-          return { async fill(value) { filled.push(value); } };
-        }
+        async count() { return 1; },
+        async fill(value) { filled.push(value); }
       };
     },
     async waitForResponse(predicate) {
@@ -431,8 +451,9 @@ test("WTB new editor fills the matched channel and verifies the modify response"
     }
   };
   const result = await createPlanFeature()._test.postWtbDirectUpdate(page, {
-    goodsId: "351650",
-    __newShopWtbLinks: [{ platform: "amazon", url: "https://new.example" }]
+    goodsId: 351650,
+    whereToBuy: [{ title: "amazon", hrefUrl: "https://new.example", sort: 5 }],
+    __wtbApplied: [{ platform: "amazon", url: "https://new.example" }]
   });
   assert.deepEqual(filled, ["https://new.example"]);
   assert.equal(result.backendStatus, 200);

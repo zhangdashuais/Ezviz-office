@@ -7,7 +7,8 @@ function buildProductNameTemplate() {
     "New_Address_1",
     "Old_Address_2",
     "New_Address_2",
-    "Delete_Code_Block"
+    "Delete_Code_Block",
+    "Product_Album_Image"
   ]]);
   worksheet["!cols"] = [
     { wch: 28 },

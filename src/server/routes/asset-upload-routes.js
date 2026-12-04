@@ -19,6 +19,8 @@ const IMAGE_MIME_TO_EXT = {
   "image/webp": "webp"
 };
 const FS_UPLOAD_URL = "https://fs.ezvizlife.com/upload.php";
+const SHOP_FS_TOKEN_URL = "https://sgpshop-api.ezvizlife.com/system/get-fs-token";
+let cachedShopApiHeaders = null;
 
 async function uploadBufferToFs(target, buffer, file) {
   return uploadWebflowAssetBuffer(buffer, file, target);
@@ -26,6 +28,90 @@ async function uploadBufferToFs(target, buffer, file) {
 
 async function uploadToFs(target, file) {
   return uploadBufferToFs(target, fs.readFileSync(file.path), file);
+}
+
+function normalizeShopUploadCredentials(payload) {
+  const token = String(payload?.data?.token || "").trim();
+  const appid = String(payload?.data?.appid || "").trim();
+  if (Number(payload?.code) !== 200 || !token || !appid) {
+    throw new Error(payload?.msg || "商城后台未返回有效的图片上传令牌。");
+  }
+  return { token, appid };
+}
+
+function shopApiHeadersFromRequest(request) {
+  const headers = request?.headers?.() || {};
+  return {
+    ...(headers["operator-from"] ? { "operator-from": headers["operator-from"] } : {}),
+    ...(headers["operator-name"] ? { "operator-name": headers["operator-name"] } : {}),
+    referer: "https://new-shop.ezvizlife.com/"
+  };
+}
+
+async function captureShopApiHeaders(page) {
+  let matchedRequest = null;
+  const onRequest = (request) => {
+    if (request.url().includes("sgpshop-api.ezvizlife.com/system/get-info")) matchedRequest = request;
+  };
+  page.on("request", onRequest);
+  try {
+    await page.goto("https://new-shop.ezvizlife.com/goods/index", {
+      waitUntil: "domcontentloaded",
+      timeout: 60000
+    });
+    await page.waitForTimeout(2500);
+  } finally {
+    page.off("request", onRequest);
+  }
+  if (!matchedRequest) throw new Error("未能从新版商城后台读取图片上传认证信息。");
+  return shopApiHeadersFromRequest(matchedRequest);
+}
+
+async function requestShopUploadCredentials(context, page) {
+  if (!cachedShopApiHeaders) cachedShopApiHeaders = await captureShopApiHeaders(page);
+  let response = await context.request.post(SHOP_FS_TOKEN_URL, { headers: cachedShopApiHeaders });
+  let payload = await response.json().catch(() => null);
+  if (response.status() === 401 || Number(payload?.code) === 401) {
+    cachedShopApiHeaders = await captureShopApiHeaders(page);
+    response = await context.request.post(SHOP_FS_TOKEN_URL, { headers: cachedShopApiHeaders });
+    payload = await response.json().catch(() => null);
+  }
+  if (!response.ok()) throw new Error(`读取商城图片上传令牌失败：HTTP ${response.status()}`);
+  return normalizeShopUploadCredentials(payload);
+}
+
+async function uploadImageWithShopToken(buffer, file, credentials) {
+  const originalname = String(file.originalname || file.filename || "image.jpg");
+  const form = new FormData();
+  form.append("flag", "op_image");
+  form.append("app", "mall");
+  form.append("token", credentials.token);
+  form.append("appid", credentials.appid);
+  form.append("quality", "100");
+  form.append("type", "file");
+  form.append("file", new Blob([buffer], { type: file.mimetype || "application/octet-stream" }), originalname);
+
+  const response = await fetch(FS_UPLOAD_URL, {
+    method: "POST",
+    headers: {
+      origin: "https://new-shop.ezvizlife.com",
+      referer: "https://new-shop.ezvizlife.com/"
+    },
+    body: form
+  });
+  const text = await response.text();
+  let payload;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    throw new Error("图片服务返回格式异常：" + text.slice(0, 160));
+  }
+  if (!response.ok || payload.status === false) {
+    throw new Error(payload.message || payload.msg || `图片上传失败（HTTP ${response.status}）`);
+  }
+  const url = normalizeWebflowAssetUrl(payload);
+  if (!url) throw new Error("图片上传成功，但未返回文件地址。");
+  return { url, payload };
 }
 
 function isPdfDocument(file) {
@@ -184,15 +270,21 @@ async function uploadUrlToFs(target, rawUrl) {
   return uploadBufferToFs(target, downloaded.buffer, downloaded.file);
 }
 
-function registerAssetUploadRoutes(app, { upload }) {
+function registerAssetUploadRoutes(app, {
+  upload,
+  getShopContext,
+  getOpenPage,
+  ensureShopLoggedIn,
+  credentialDomainForSite,
+  readCampaignConfig,
+  getCampaignSites
+}) {
   app.post("/api/assets/upload-image", upload.single("file"), async (req, res) => {
     try {
       if (!req.file?.path || !fs.existsSync(req.file.path)) {
         throw new Error("No file received for upload.");
       }
-
       const target = validateWebflowUploadTarget(req.body?.uploadApi || WEBFLOW_UPLOAD_API);
-
       const result = await uploadToFs(target, req.file);
       res.json({ ok: true, url: result.url, payload: result.payload });
     } catch (error) {
@@ -236,6 +328,10 @@ module.exports = {
   buildDocumentListHtml,
   createServiceUploadToken,
   createWebflowUploadToken,
+  normalizeShopUploadCredentials,
+  requestShopUploadCredentials,
+  shopApiHeadersFromRequest,
+  uploadImageWithShopToken,
   validateRemoteImageUrl,
   isPrivateAddress
 };

@@ -2,6 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const XLSX = require("xlsx");
 const {
+  SITE_LANGUAGE_NEEDLES,
+  SITE_SPECIFICATION_TITLES,
   extractSpecificationImage,
   parseSpecificationWorkbook,
   resolveWorkbookLanguage,
@@ -32,6 +34,9 @@ const {
   contentSyncCustomFieldChanges,
   normalizeProductAvailabilityName,
   buildProductAvailabilityQueries,
+  japanProductAvailabilityNameVariants,
+  buildProductAvailabilityQueriesForSite,
+  productAvailabilityMatchNamesForSite,
   parseProductSearchResults,
   retryProductReadback,
   specificationTitleForSite,
@@ -42,6 +47,15 @@ const {
   publishingProductNameForSite,
   LEGACY_INT_GOODS_URL
 } = require("./product-revision-sync");
+
+test("new selectable sites have language and Specification mappings", () => {
+  assert.deepEqual(SITE_LANGUAGE_NEEDLES.sas, ["english"]);
+  assert.deepEqual(SITE_LANGUAGE_NEEDLES.hu, ["hungarian", "magyar"]);
+  assert.deepEqual(SITE_LANGUAGE_NEEDLES.gr, ["greek", "ελληνικά"]);
+  assert.equal(SITE_SPECIFICATION_TITLES.sas, "Specifications");
+  assert.equal(SITE_SPECIFICATION_TITLES.hu, "Műszaki adatok");
+  assert.equal(SITE_SPECIFICATION_TITLES.gr, "Προδιαγραφές");
+});
 
 test("new editor revision payload changes only requested product fields", () => {
   const source = {
@@ -461,6 +475,21 @@ test("different products can share one exact Detail operation", () => {
   assert.equal(request.detailHtml, "");
   assert.equal(result.value, "before NEW BLOCK after");
   assert.equal(result.results[0].matchCount, 1);
+});
+
+test("Japan product availability searches and matches both K and MP resolution names", () => {
+  assert.deepEqual(japanProductAvailabilityNameVariants("H9c 3K"), ["H9c 3K", "H9c 5MP"]);
+  assert.deepEqual(japanProductAvailabilityNameVariants("H9c 5MP"), ["H9c 5MP", "H9c 3K"]);
+  assert.deepEqual(japanProductAvailabilityNameVariants("H8c Pro 4K"), ["H8c Pro 4K", "H8c Pro 8MP"]);
+  assert.deepEqual(japanProductAvailabilityNameVariants("H6c 2K+"), ["H6c 2K+", "H6c 4MP"]);
+  assert.deepEqual(buildProductAvailabilityQueriesForSite("H8c Pro 4K (New)", "jp"), [
+    "H8c Pro 4K (New)", "H8c Pro 8MP (New)", "H8c Pro 4K", "H8c Pro 8MP"
+  ]);
+  assert.deepEqual(buildProductAvailabilityQueriesForSite("H8c Pro 4K", "de"), ["H8c Pro 4K"]);
+  assert.equal(productAvailabilityMatchNamesForSite("H9c 3K", "jp")
+    .has(normalizeProductAvailabilityName("H9c 5MP")), true);
+  assert.equal(productAvailabilityMatchNamesForSite("H9c 3K", "de")
+    .has(normalizeProductAvailabilityName("H9c 5MP")), false);
 });
 
 test("Detail responsive normalization merges desktop and mobile breakpoints without changing body HTML", () => {

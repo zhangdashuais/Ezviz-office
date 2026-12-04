@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Akiitu 一键内联工具</title>
-  <link rel="stylesheet" href="assets/style.css?v=20260730-1">
+  <link rel="stylesheet" href="assets/style.css?v=20261201-1">
 </head>
 <body>
   <div class="sidebar">
@@ -588,6 +588,8 @@
             <input id="revisionSyncExcel" type="file" accept=".xlsx,.xls">
             <label id="revisionSyncLanguageDatasheetLabel" for="revisionSyncLanguageDatasheet">语言包 Datasheet</label>
             <input id="revisionSyncLanguageDatasheet" type="file" accept=".xlsx,.xls">
+            <label id="revisionContentSyncAlbumImageLabel" for="revisionContentSyncAlbumImage" hidden>Product Album 高清图</label>
+            <input id="revisionContentSyncAlbumImage" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>
             <label id="revisionSyncFolderLabel" for="revisionSyncFolder">待上架产品文件夹</label>
             <div id="revisionSyncFolderGroup">
               <input id="revisionSyncFolder" type="file" webkitdirectory directory multiple>
@@ -599,6 +601,7 @@
           </div>
           <p id="revisionSyncLanguageHelp" class="desc">产品上架语言包操作：先按目标站点选择 Datasheet 语种列 → 下载该站当前总语言包 → 以站点包的字段键和原文列为准，仅把 Datasheet 对应译文覆盖到目标列 → 上传新语言包 → 再次下载回读验证。</p>
           <label id="revisionForceTranslationOverwriteLabel" class="check-row" hidden><input id="revisionForceTranslationOverwrite" type="checkbox"> 覆盖当前冲突语言包译文（默认关闭；仅覆盖目标译文，不修改英文原文或 Sheet1）</label>
+          <label id="revisionBindProductSupportLabel" class="check-row" hidden><input id="revisionBindProductSupport" type="checkbox" checked> 上架后绑定 Product Support（默认开启；仅按产品名称精确匹配，缺失或重名时告警并跳过）</label>
           <div class="row">
             <button id="revisionSyncSelectMatched" type="button">一键选择全部可执行站点</button>
             <button id="revisionSyncClearTargets" type="button">清空目标站点</button>
@@ -1045,12 +1048,14 @@
 
         <div class="card">
           <h3>指定国家 Banner / Popup 链接检查</h3>
-          <p class="desc">选择一个国家站点，读取前台当前显示的全部 Banner / Popup 跳转链接，检查可达性、最终地址和 UTM；此功能只读，不修改后台。</p>
+          <p class="desc">可多选国家站点，批量读取前台当前显示的全部 Banner / Popup 跳转链接，检查可达性、最终地址和 UTM；此功能只读，不修改后台。读取首个链接和修复 Banner UTM 时仍须只选一个国家。</p>
           <div class="row">
-            <label>目标国家</label>
-            <select id="campaignAuditSiteSelect">
-              <option value="">请先加载站点</option>
+            <label for="campaignAuditSiteSelect">目标国家（可多选）</label>
+            <select id="campaignAuditSiteSelect" multiple size="7" aria-label="Banner Popup 巡查目标国家">
+              <option value="" disabled>请先加载站点</option>
             </select>
+            <button id="campaignAuditSelectAllBtn" type="button">全选国家</button>
+            <button id="campaignAuditClearBtn" type="button">清空国家</button>
             <label>巡查类型</label>
             <select id="campaignAuditPlacementSelect">
               <option value="all" selected>banner + popup</option>

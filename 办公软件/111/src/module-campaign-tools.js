@@ -52,6 +52,8 @@
     wtbBuildPlan: "wtbBuildPlanBtn",
     wtbSubmit: "wtbSubmitBtn",
     auditSite: "campaignAuditSiteSelect",
+    auditSelectAll: "campaignAuditSelectAllBtn",
+    auditClear: "campaignAuditClearBtn",
     auditPlacement: "campaignAuditPlacementSelect",
     auditPopupWait: "campaignPopupWaitInput",
     runAudit: "campaignRunAuditBtn",
@@ -390,10 +392,17 @@
     if (enabledSites.some((site) => site.siteCode === "hq")) el.wtbSiteSelect.value = "hq";
   }
 
+  function selectedAuditSiteCodes() {
+    if (!el.auditSite) return [];
+    return Array.from(el.auditSite.selectedOptions || [])
+      .map((option) => option.value)
+      .filter(Boolean);
+  }
+
   function renderAuditSites() {
     if (!el.auditSite) return;
     const enabledSites = sites.filter((site) => site.enabled !== false);
-    el.auditSite.innerHTML = '<option value="">请选择国家站点</option>';
+    el.auditSite.innerHTML = "";
     enabledSites.forEach((site) => {
       const option = document.createElement("option");
       option.value = site.siteCode;
@@ -745,14 +754,13 @@
     }
   }
   async function runAudit() {
-    const siteCode = el.auditSite ? el.auditSite.value : "";
-    if (!siteCode) {
-      setStatus("请选择要检查的国家站点。", "warn");
+    const selected = selectedAuditSiteCodes();
+    if (!selected.length) {
+      setStatus("请至少选择一个要检查的国家站点。", "warn");
       return;
     }
-    const selected = [siteCode];
     el.runAudit.disabled = true;
-    setStatus("正在检查所选国家的 Banner / Popup 链接...");
+    setStatus(`正在检查 ${selected.length} 个国家的 Banner / Popup 链接...`);
     writeProgress("巡查任务启动中...");
     try {
       const response = await fetch(serviceBase + "/api/campaign/audit-job", {
@@ -824,12 +832,11 @@
     return lines.join("\n");
   }
   async function inspectFirstLink() {
-    const siteCode = el.auditSite ? el.auditSite.value : "";
-    if (!siteCode) {
-      setStatus("请选择要检查的国家站点。", "warn");
+    const selected = selectedAuditSiteCodes();
+    if (selected.length !== 1) {
+      setStatus("读取首个跳转链接时请只选择一个国家站点。", "warn");
       return;
     }
-    const selected = [siteCode];
     el.inspectFirstLink.disabled = true;
     setStatus("正在读取首页首个活动跳转链接...");
     writeOutput("正在打开所选站点首页并检查链接，请稍候...");
@@ -856,7 +863,7 @@
     }
   }
   async function fixBannerUtm() {
-    const selected = selectedSiteCodes();
+    const selected = selectedAuditSiteCodes();
     if (selected.length !== 1) {
       setStatus("修复 Banner UTM 请只勾选一个站点。", "warn");
       return;
@@ -896,6 +903,22 @@
     el.sites.querySelectorAll("input[type='checkbox']").forEach((input) => {
       input.checked = false;
     });
+  });
+  if (el.auditSelectAll) el.auditSelectAll.addEventListener("click", () => {
+    Array.from(el.auditSite.options || []).forEach((option) => {
+      if (option.value) option.selected = true;
+    });
+    setStatus(`已选择 ${selectedAuditSiteCodes().length} 个巡查国家。`, "ok");
+  });
+  if (el.auditClear) el.auditClear.addEventListener("click", () => {
+    Array.from(el.auditSite.options || []).forEach((option) => {
+      option.selected = false;
+    });
+    setStatus("已清空巡查国家。", "warn");
+  });
+  if (el.auditSite) el.auditSite.addEventListener("change", () => {
+    const count = selectedAuditSiteCodes().length;
+    setStatus(count ? `已选择 ${count} 个巡查国家。` : "请至少选择一个巡查国家。", count ? "ok" : "warn");
   });
   if (el.wtbSiteSelect) el.wtbSiteSelect.addEventListener("change", () => {
     const label = el.wtbSiteSelect.selectedOptions?.[0]?.textContent || "";

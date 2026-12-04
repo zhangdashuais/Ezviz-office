@@ -15,6 +15,7 @@ const DEFAULT_TEMPLATE_PATH = "D:\\产品\\HB90 Dual 3K Kit\\upload\\HB90 Dual 3
 const HEADER_STYLE_REFERENCE_PATH = "D:\\产品\\HB90f Triple Kit\\upload\\HB90f Triple Kit datasheet.xlsx";
 const PATH_CONFIG_FILE = path.resolve(__dirname, "../../../runtime/local-i18n-paths.json");
 const YELLOW = "FFFF00";
+const ENGLISH_HEADER = "1_English (English-英文)";
 const PATH_KEYS = ["htmlFile", "productFile", "globalFile", "templateFile", "outputDir", "outputFile"];
 
 function text(value) {
@@ -193,12 +194,33 @@ function parseProductDatasheet(file) {
   const sheet = workbook.Sheets[sheetName];
   if (!sheet?.["!ref"]) throw new Error("单产品 Excel 没有可读取的工作表。");
   const range = XLSX.utils.decode_range(sheet["!ref"]);
-  const headers = [];
+  let headers = [];
   for (let column = range.s.c + 1; column <= range.e.c; column += 1) {
     const header = value(sheet, range.s.r, column);
     if (header) headers.push({ header, column });
   }
   if (!headers.length) throw new Error("单产品 Excel 未识别到 Datasheet 语种列。");
+  const hasEnglishHeader = headers.some(({ header }) => /\benglish\b/i.test(header));
+  if (!hasEnglishHeader) {
+    const firstLanguageColumn = range.s.c + 1;
+    const firstColumnValues = [];
+    for (let row = range.s.r + 1; row <= range.e.r; row += 1) {
+      const source = value(sheet, row, firstLanguageColumn);
+      if (source) firstColumnValues.push(source);
+    }
+    const englishValueCount = firstColumnValues.filter((source) => i18nRules.containsEnglishText(source)).length;
+    const missingEnglishHeader = firstColumnValues.length > 0
+      && englishValueCount / firstColumnValues.length >= 0.6;
+    if (!missingEnglishHeader) {
+      throw new Error("单产品 Excel 缺少 English 语种列，且无法确认首个语种列是否为英文原文。");
+    }
+    // Repair older generated files whose English values remained in column B while
+    // the English header was omitted and all other language headers shifted left.
+    headers = [
+      { header: ENGLISH_HEADER, column: firstLanguageColumn },
+      ...headers.map(({ header, column }) => ({ header, column: column + 1 }))
+    ];
+  }
   const rows = new Map();
   for (let row = range.s.r + 1; row <= range.e.r; row += 1) {
     const key = value(sheet, row, range.s.c);

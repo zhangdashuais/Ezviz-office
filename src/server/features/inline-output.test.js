@@ -7,6 +7,7 @@ const {
   requiredListItemStyleValue,
   ensureMarker,
   restoreAmpersands,
+  compactCssForUpload,
   wrap
 } = require("../../../办公软件/111/src/inline-output.js");
 
@@ -25,6 +26,14 @@ test("restores ampersands in the final inline HTML without changing other entiti
   assert.equal(
     restoreAmpersands('<a href="/page?a=1&amp;b=2">A &amp; B &lt; C</a>'),
     '<a href="/page?a=1&b=2">A & B &lt; C</a>'
+  );
+});
+
+test("compacts only the CSS upload copy to avoid text/plain content sniffing", () => {
+  const css = ".hero {\n  color: red;\n}\n@media (max-width: 767px) {\n  .hero { display: none; }\n}";
+  assert.equal(
+    compactCssForUpload(css),
+    ".hero { color: red; } @media (max-width: 767px) { .hero { display: none; } }"
   );
 });
 

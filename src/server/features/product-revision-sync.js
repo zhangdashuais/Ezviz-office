@@ -22,6 +22,7 @@ const {
   hasUnmergedMobileBreakpointsInStyleTags,
   mergeMobileBreakpointsInStyleTags
 } = require("../../../办公软件/111/src/css-scope");
+const { productSupportBindingEnabled } = require("./product-support-binding");
 
 const SITE_LANGUAGE_NEEDLES = {
   hq: ["english"],
@@ -33,6 +34,7 @@ const SITE_LANGUAGE_NEEDLES = {
   in: ["english"],
   my: ["english"],
   af: ["english"],
+  sas: ["english"],
   cis: ["russian", "русский"],
   de: ["german", "deutsch"],
   fr: ["france", "french", "français"],
@@ -44,6 +46,8 @@ const SITE_LANGUAGE_NEEDLES = {
   nl: ["dutch", "nederlands"],
   tr: ["turkish", "türkçe"],
   ro: ["romanian", "român"],
+  hu: ["hungarian", "magyar"],
+  gr: ["greek", "ελληνικά"],
   th: ["thai", "ภาษาไทย"],
   vn: ["vietnamese", "tiếng việt"],
   jp: ["japanese", "日本語"],
@@ -60,7 +64,7 @@ const SITE_LANGUAGE_NEEDLES = {
 const SITE_SPECIFICATION_TITLES = {
   hq: "Specifications", us: "Specifications", ca: "Specifications", in: "Specifications",
   au: "Specifications", my: "Specifications", uk: "Specifications", eu: "Specifications",
-  af: "Specifications",
+  af: "Specifications", sas: "Specifications",
   la: "Especificaciones", arg: "Especificaciones", es: "Especificaciones",
   br: "Especificações",
   th: "ข้อมูลจำเพาะ",
@@ -78,6 +82,8 @@ const SITE_SPECIFICATION_TITLES = {
   nl: "Specificaties",
   tr: "Teknik Özellikler",
   ro: "Specificații",
+  hu: "Műszaki adatok",
+  gr: "Προδιαγραφές",
   ar: "المواصفات", sa: "المواصفات"
 };
 
@@ -586,6 +592,45 @@ function buildProductAvailabilityQueries(value) {
   ].filter(Boolean))];
 }
 
+const JAPAN_AVAILABILITY_RESOLUTION_PAIRS = [
+  { k: /(^|[^A-Za-z0-9])1080\s*P(?=$|[^A-Za-z0-9])/gi, mp: /(^|[^A-Za-z0-9])2\s*MP(?=$|[^A-Za-z0-9])/gi, kValue: "1080P", mpValue: "2MP" },
+  { k: /(^|[^A-Za-z0-9])2\s*K\s*\+(?=$|[^A-Za-z0-9])/gi, mp: /(^|[^A-Za-z0-9])4\s*MP(?=$|[^A-Za-z0-9])/gi, kValue: "2K+", mpValue: "4MP" },
+  { k: /(^|[^A-Za-z0-9])2\s*K(?!\s*\+)(?=$|[^A-Za-z0-9])/gi, mp: /(^|[^A-Za-z0-9])3\s*MP(?=$|[^A-Za-z0-9])/gi, kValue: "2K", mpValue: "3MP" },
+  { k: /(^|[^A-Za-z0-9])3\s*K(?=$|[^A-Za-z0-9])/gi, mp: /(^|[^A-Za-z0-9])5\s*MP(?=$|[^A-Za-z0-9])/gi, kValue: "3K", mpValue: "5MP" },
+  { k: /(^|[^A-Za-z0-9])4\s*K(?=$|[^A-Za-z0-9])/gi, mp: /(^|[^A-Za-z0-9])8\s*MP(?=$|[^A-Za-z0-9])/gi, kValue: "4K", mpValue: "8MP" }
+];
+
+function japanProductAvailabilityNameVariants(value) {
+  const productName = normalize(value);
+  const variants = [productName];
+  for (const pair of JAPAN_AVAILABILITY_RESOLUTION_PAIRS) {
+    pair.k.lastIndex = 0;
+    if (pair.k.test(productName)) {
+      pair.k.lastIndex = 0;
+      variants.push(productName.replace(pair.k, (_match, lead) => `${lead}${pair.mpValue}`));
+    }
+    pair.mp.lastIndex = 0;
+    if (pair.mp.test(productName)) {
+      pair.mp.lastIndex = 0;
+      variants.push(productName.replace(pair.mp, (_match, lead) => `${lead}${pair.kValue}`));
+    }
+  }
+  return [...new Set(variants.filter(Boolean))];
+}
+
+function buildProductAvailabilityQueriesForSite(value, siteCode) {
+  const queries = buildProductAvailabilityQueries(value);
+  if (normalize(siteCode).toLowerCase() !== "jp") return queries;
+  return [...new Set(queries.flatMap(japanProductAvailabilityNameVariants))];
+}
+
+function productAvailabilityMatchNamesForSite(value, siteCode) {
+  const names = normalize(siteCode).toLowerCase() === "jp"
+    ? japanProductAvailabilityNameVariants(value)
+    : [normalize(value)];
+  return new Set(names.map(normalizeProductAvailabilityName));
+}
+
 function parseProductSearchResults(html) {
   const $ = cheerio.load(String(html || ""));
   const seen = new Set();
@@ -636,10 +681,11 @@ function revisionPreviewStatus({
   specificationChanged,
   descriptionChanged,
   languagePackageChanged,
-  productNameChanged = false
+  productNameChanged = false,
+  productSupportChanged = false
 }) {
   return copyRequired || detailChanged || specificationChanged
-    || descriptionChanged || languagePackageChanged || productNameChanged
+    || descriptionChanged || languagePackageChanged || productNameChanged || productSupportChanged
     ? "ready"
     : "no-change";
 }
@@ -1052,7 +1098,9 @@ function createProductRevisionSyncFeature(deps) {
     productExistsInCurrentSite,
     findInternationalProduct,
     copyInternationalProduct,
-    languagePackageFeature
+    languagePackageFeature,
+    productSupportBindingFeature,
+    detailAddressReplacementFeature
   } = deps;
   if (!languagePackageFeature?.downloadCurrentLanguagePackageForPage
     || !languagePackageFeature?.uploadLanguagePackageForPage) {
@@ -1839,9 +1887,42 @@ function createProductRevisionSyncFeature(deps) {
     }
   }
 
-  async function previewContentSync(body, logs) {
+  function contentSyncAlbumImageSource(body, file) {
+    return String(file?.path || body?.productAlbumImageUrl || "").trim();
+  }
+
+  async function previewContentSyncAlbum(site, productName, imageSource, body, logs) {
+    if (!imageSource) return null;
+    if (!detailAddressReplacementFeature?.preview) {
+      throw new Error("Details 一键同步缺少 Product Album 高清图预览能力。");
+    }
+    return detailAddressReplacementFeature.preview({
+      ...(body || {}),
+      sites: [site.siteCode],
+      items: [{ productName, productAlbumImage: imageSource }]
+    }, logs);
+  }
+
+  async function submitContentSyncAlbum(site, productName, imageSource, body, logs) {
+    if (!imageSource) return null;
+    if (!detailAddressReplacementFeature?.submit) {
+      throw new Error("Details 一键同步缺少 Product Album 高清图替换能力。");
+    }
+    return detailAddressReplacementFeature.submit({
+      ...(body || {}),
+      sites: [site.siteCode],
+      items: [{ productName, productAlbumImage: imageSource }]
+    }, logs);
+  }
+
+  async function previewContentSync(body, productAlbumImageFile, logs) {
+    if (Array.isArray(productAlbumImageFile) && logs === undefined) {
+      logs = productAlbumImageFile;
+      productAlbumImageFile = null;
+    }
     const request = contentSyncRequest(body);
     const source = await readSource(request, body, logs);
+    const albumImageSource = contentSyncAlbumImageSource(body, productAlbumImageFile);
     const results = [];
     for (const target of request.targets) {
       try {
@@ -1855,14 +1936,20 @@ function createProductRevisionSyncFeature(deps) {
           session.page, request.productName, logs, "", { requireSpecifications: false }
         );
         const detailChanged = current.detail.overview !== source.snapshot.detail.overview;
+        const albumPreview = await previewContentSyncAlbum(
+          target.site, request.productName, albumImageSource, body, logs
+        );
+        const albumChanged = Boolean(albumPreview?.matchCount);
         const specificationChanged = false;
         results.push({
-          status: detailChanged ? "ready" : "no-change",
+          status: detailChanged || albumChanged ? "ready" : "no-change",
           site: target.site,
           productName: request.productName,
           goodsId: current.goodsId,
           fingerprint: contentSyncFingerprint(current),
           detailChanged,
+          albumChanged,
+          albumMatchCount: albumPreview?.matchCount || 0,
           specificationChanged,
           currentOverviewLength: current.detail.overview.length,
           desiredOverviewLength: source.snapshot.detail.overview.length,
@@ -1887,6 +1974,7 @@ function createProductRevisionSyncFeature(deps) {
         overviewLength: source.snapshot.detail.overview.length,
         specificationLength: source.snapshot.detail.specifications.length
       },
+      albumImageRequested: Boolean(albumImageSource),
       targetCount: results.length,
       readyCount: results.filter((item) => item.status === "ready").length,
       noChangeCount: results.filter((item) => item.status === "no-change").length,
@@ -1896,9 +1984,14 @@ function createProductRevisionSyncFeature(deps) {
     };
   }
 
-  async function submitContentSync(body, logs) {
+  async function submitContentSync(body, productAlbumImageFile, logs) {
+    if (Array.isArray(productAlbumImageFile) && logs === undefined) {
+      logs = productAlbumImageFile;
+      productAlbumImageFile = null;
+    }
     const request = contentSyncRequest(body);
     const source = await readSource(request, body, logs);
+    const albumImageSource = contentSyncAlbumImageSource(body, productAlbumImageFile);
     const expectedSourceFingerprint = normalize(body?.expectedSourceFingerprint);
     if (!expectedSourceFingerprint
       || expectedSourceFingerprint !== contentSyncFingerprint(source.snapshot)) {
@@ -1931,32 +2024,42 @@ function createProductRevisionSyncFeature(deps) {
           throw new Error("目标产品内容在预览后发生变化，请重新预览。");
         }
         const detailChanged = before.detail.overview !== source.snapshot.detail.overview;
-        if (!detailChanged) {
+        if (!detailChanged && !albumImageSource) {
           results.push({ status: "no-change", site: target.site, productName: request.productName, goodsId: before.goodsId });
           continue;
         }
-        const saved = await saveProductContentAndVerify({
-          page: session.page,
-          productName: request.productName,
-          logs,
-          overview: source.snapshot.detail.overview,
-          specifications: before.detail.specifications,
-          productDescription: before.productDescription,
-          currentSpecificationFieldName: before.detail.specificationsFieldName,
-          nextSpecificationFieldName: before.detail.specificationsFieldName,
-          goodsId: before.goodsId,
-          requireSpecificationField: false,
-          fillAdsProductTitle: false
-        });
+        const saved = detailChanged
+          ? await saveProductContentAndVerify({
+              page: session.page,
+              productName: request.productName,
+              logs,
+              overview: source.snapshot.detail.overview,
+              specifications: before.detail.specifications,
+              productDescription: before.productDescription,
+              currentSpecificationFieldName: before.detail.specificationsFieldName,
+              nextSpecificationFieldName: before.detail.specificationsFieldName,
+              goodsId: before.goodsId,
+              requireSpecificationField: false,
+              fillAdsProductTitle: false
+            })
+          : { after: before, readback: { verification: { detail: true } } };
+        const albumSubmit = await submitContentSyncAlbum(
+          target.site, request.productName, albumImageSource, body, logs
+        );
+        const albumFailed = Boolean(albumSubmit && albumSubmit.completedCount !== 1);
         const customFieldChanges = contentSyncCustomFieldChanges(
           before.pcView.customs, saved.after.pcView.customs
         );
         results.push({
-          status: customFieldChanges.length ? "completed-with-warning" : "completed",
+          status: customFieldChanges.length || albumFailed ? "completed-with-warning" : "completed",
           site: target.site,
           productName: request.productName,
           goodsId: saved.after.goodsId,
           detail: saved.readback.verification.detail ? "passed" : "failed",
+          album: albumImageSource ? (albumFailed ? "failed" : "passed") : "not-requested",
+          albumError: albumFailed
+            ? albumSubmit?.results?.[0]?.error || albumSubmit?.error || "Product Album 高清图替换失败。"
+            : "",
           specification: customFieldChanges.length ? "changed-after-save" : "preserved",
           customFieldChanges
         });
@@ -1982,6 +2085,7 @@ function createProductRevisionSyncFeature(deps) {
       mode: "product-content-sync-submit",
       productName: request.productName,
       sourceSite: request.sourceSite,
+      albumImageRequested: Boolean(albumImageSource),
       targetCount: results.length,
       completedCount: results.filter((item) => item.status === "completed").length,
       warningCount: results.filter((item) => item.status === "completed-with-warning").length,
@@ -1996,8 +2100,6 @@ function createProductRevisionSyncFeature(deps) {
   async function searchProductAvailability(body, logs) {
     const productName = normalize(body?.productName);
     if (!productName) throw new Error("请填写产品名称。");
-    const normalizedTarget = normalizeProductAvailabilityName(productName);
-    const searchTerms = buildProductAvailabilityQueries(productName);
     const sites = getCampaignSites(readCampaignConfig()).filter((site) => site.enabled !== false);
     const results = new Array(sites.length);
     let nextIndex = 0;
@@ -2006,6 +2108,8 @@ function createProductRevisionSyncFeature(deps) {
         const index = nextIndex;
         nextIndex += 1;
         const site = sites[index];
+        const searchTerms = buildProductAvailabilityQueriesForSite(productName, site.siteCode);
+        const normalizedTargets = productAvailabilityMatchNamesForSite(productName, site.siteCode);
         const searchUrls = [];
         try {
           const items = [];
@@ -2028,7 +2132,7 @@ function createProductRevisionSyncFeature(deps) {
               }
             }
             matches = items.filter((item) =>
-              normalizeProductAvailabilityName(item.name) === normalizedTarget);
+              normalizedTargets.has(normalizeProductAvailabilityName(item.name)));
             if (matches.length) break;
           }
           results[index] = {
@@ -2057,7 +2161,7 @@ function createProductRevisionSyncFeature(deps) {
     return {
       mode: "product-availability-search",
       productName,
-      matchRule: "忽略大小写和所有空格；其他字符必须一致",
+      matchRule: "忽略大小写和所有空格；其他字符必须一致；日本站同时搜索并匹配 K/MP 等价分辨率",
       siteCount: sites.length,
       matchedCount: results.filter((item) => item.status === "matched").length,
       notFoundCount: results.filter((item) => item.status === "not-found").length,
@@ -2226,6 +2330,7 @@ function createProductRevisionSyncFeature(deps) {
 
   async function preview(body, excelFile, languageDatasheetFile, logs, options = {}) {
     const publishing = options.publishing === true;
+    const bindProductSupport = publishing && productSupportBindingEnabled(body);
     const forceOverwriteExisting = publishing && isForceTranslationOverwrite(body);
     const publishingLanguageRules = usesPublishingLanguageRules(body, publishing);
     const specificationLanguageOnly = !publishing && isSpecificationLanguageOnly(body);
@@ -2248,6 +2353,7 @@ function createProductRevisionSyncFeature(deps) {
 
     for (const target of request.targets) {
       let languagePackage = null;
+      let productSupport = null;
       const warnings = [];
       const targetProductName = publishingProductNameForSite(
         request.productName,
@@ -2398,6 +2504,22 @@ function createProductRevisionSyncFeature(deps) {
         const languagePackageChanged = Boolean(languagePackage
           && (languagePackage.plan.changedCellCount
             || (publishingLanguageRules && languagePackage.plan.newFields.length)));
+        if (bindProductSupport) {
+          try {
+            productSupport = await productSupportBindingFeature.plan(session.page, {
+              productName: request.productName,
+              targetProductName,
+              cache: options.sharedSupportCatalogs,
+              cacheKey: target.site.siteCode
+            });
+            if (!["ready", "no-change"].includes(productSupport.status)) {
+              warnings.push({ type: "product-support", message: productSupport.message });
+            }
+          } catch (error) {
+            productSupport = { status: "failed", message: error?.message || String(error) };
+            warnings.push({ type: "product-support", message: productSupport.message });
+          }
+        }
         results.push({
           status: revisionPreviewStatus({
             publishing,
@@ -2406,7 +2528,8 @@ function createProductRevisionSyncFeature(deps) {
             specificationChanged,
             descriptionChanged,
             languagePackageChanged,
-            productNameChanged
+            productNameChanged,
+            productSupportChanged: productSupport?.status === "ready"
           }),
           site: target.site,
           authenticatedIdentity: session.authenticatedIdentity,
@@ -2440,6 +2563,7 @@ function createProductRevisionSyncFeature(deps) {
             langCode: languagePackage.downloaded.langCode,
             sourceFingerprint: languagePackage.packageInfo.contentFingerprint
           } : null,
+          productSupport,
           warnings
         });
       } catch (error) {
@@ -2458,6 +2582,7 @@ function createProductRevisionSyncFeature(deps) {
     return {
       mode: publishing ? "product-publishing-preview" : "product-revision-sync-preview",
       forceTranslationOverwrite: forceOverwriteExisting,
+      bindProductSupport,
       productName: request.productName,
       updateScope: normalize(body?.updateScope),
       source: publishing || targetOnly ? null : {
@@ -2699,7 +2824,10 @@ function createProductRevisionSyncFeature(deps) {
         detail: "pending",
         specification: "pending",
         description: "pending",
-        languagePackage: "pending"
+        languagePackage: "pending",
+        productSupport: publishing
+          ? (productSupportBindingEnabled(body) ? "pending" : "not-requested")
+          : "not-required"
       };
       const warnings = [];
       const targetProductName = publishingProductNameForSite(
@@ -2872,7 +3000,7 @@ function createProductRevisionSyncFeature(deps) {
           && (languagePackage.plan.changedCellCount
             || (publishingLanguageRules && languagePackage.plan.newFields.length)));
         if (!copyRequired && !productNameChanged && !detailChanged && !specificationChanged
-          && !descriptionChanged && !languagePackageChanged) {
+          && !descriptionChanged && !languagePackageChanged && !productSupportBindingEnabled(body)) {
           components.detail = "no-change";
           components.specification = "no-change";
           components.description = "no-change";
@@ -2891,6 +3019,7 @@ function createProductRevisionSyncFeature(deps) {
             localeHeader: desired.language.header,
             languagePackageHeader: languagePackage?.translationHeader || target.languagePackageHeader,
             languagePackage: languagePackage ? summarizeLanguagePackagePlan(languagePackage.plan) : null,
+            productSupport: null,
             warnings,
             components
           });
@@ -3019,6 +3148,29 @@ function createProductRevisionSyncFeature(deps) {
               ? "warning"
               : "no-change";
         }
+        let productSupport = null;
+        if (publishing && productSupportBindingEnabled(body)) {
+          try {
+            productSupport = await productSupportBindingFeature.bind(session.page, {
+              productName: request.productName,
+              targetProductName,
+              logs
+            });
+            components.productSupport = productSupport.status === "completed"
+              ? "passed"
+              : productSupport.status === "no-change"
+                ? "no-change"
+                : "warning";
+            if (!["completed", "no-change"].includes(productSupport.status)) {
+              warnings.push({ type: "product-support", message: productSupport.message });
+            }
+          } catch (error) {
+            productSupport = { status: "failed", message: error?.message || String(error) };
+            components.productSupport = "warning";
+            warnings.push({ type: "product-support", message: productSupport.message });
+            logLine(logs, `${target.site.name} Product Support 绑定警告：${productSupport.message}`);
+          }
+        }
         results.push({
           status: "completed",
           site: target.site,
@@ -3040,6 +3192,7 @@ function createProductRevisionSyncFeature(deps) {
           save,
           languagePackageUpload,
           languagePackage: languagePackage ? summarizeLanguagePackagePlan(languagePackage.plan) : null,
+          productSupport,
           warnings,
           components
         });
@@ -3071,6 +3224,7 @@ function createProductRevisionSyncFeature(deps) {
     );
     return {
       mode: publishing ? "product-publishing-submit" : "product-revision-sync-submit",
+      bindProductSupport: publishing && productSupportBindingEnabled(body),
       updateScope: normalize(body?.updateScope),
       productName: request.productName,
       sourceSite: request.sourceSite,
@@ -3083,11 +3237,12 @@ function createProductRevisionSyncFeature(deps) {
   }
 
   const previewPublishing = (body, excelFile, languageDatasheetFile, logs,
-    sharedLanguagePackages, sharedDependencyChecks) =>
+    sharedLanguagePackages, sharedDependencyChecks, sharedSupportCatalogs) =>
     preview(body, excelFile, languageDatasheetFile, logs, {
       publishing: true,
       sharedLanguagePackages,
-      sharedDependencyChecks
+      sharedDependencyChecks,
+      sharedSupportCatalogs
     });
   const submitPublishing = (body, excelFile, languageDatasheetFile, logs) =>
     submit(body, excelFile, languageDatasheetFile, logs, { publishing: true });
@@ -3131,6 +3286,9 @@ module.exports = {
   contentSyncCustomFieldChanges,
   normalizeProductAvailabilityName,
   buildProductAvailabilityQueries,
+  japanProductAvailabilityNameVariants,
+  buildProductAvailabilityQueriesForSite,
+  productAvailabilityMatchNamesForSite,
   parseProductSearchResults,
   retryProductReadback,
   fillAdsAdditionalProductTitle,

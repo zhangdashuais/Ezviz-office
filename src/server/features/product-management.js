@@ -9,6 +9,7 @@ const INT_GOODS_CATEGORY_PRIORITY = ["WiFi Cameras", "For Home"];
 const INT_GOODS_SOURCE_SITE_VALUE = "0";
 const LEGACY_SHOP_HOSTNAME = "shop.ezvizlife.com";
 const LEGACY_GOODS_INDEX_URL = "https://shop.ezvizlife.com/goods/index";
+const NEW_GOODS_LIST_API = "https://sgpshop-api.ezvizlife.com/goods/get-goods-list";
 
 function shopUrlForPage(_page, pathname) {
   return new URL(pathname, LEGACY_GOODS_INDEX_URL).href;
@@ -257,6 +258,86 @@ function createProductManagement({ logLine, normalizeBool }) {
     }
     logLine(logs, `${targetName} 在当前站点${result.exists ? "已存在" : "不存在"}。`);
     return { ...result, productName: targetName };
+  }
+
+  async function inspectCurrentSiteProducts(page) {
+    await openLegacyProductIndex(page, { settleMs: 1800 });
+    if (/^https:\/\/new(?:-[a-z]{2,3})?-shop\.ezvizlife\.com\/goods\/index\/?(?:\?|$)/i.test(page.url())) {
+      const products = [];
+      const pageSize = 100;
+      let fieldKeys = [];
+      for (let pageNumber = 1; pageNumber <= 500; pageNumber += 1) {
+        const response = await page.request.post(NEW_GOODS_LIST_API, {
+          data: { page: pageNumber, pageSize }, timeout: 60000
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok() || Number(result?.code) !== 200 || !Array.isArray(result?.data)) {
+          throw new Error(`产品列表接口读取失败（HTTP ${response.status()}）。`);
+        }
+        if (!fieldKeys.length && result.data[0]) fieldKeys = Object.keys(result.data[0]);
+        for (const item of result.data) {
+          const firstValue = (...keys) => keys.map((key) => item?.[key]).find((value) => value !== undefined && value !== null && value !== "");
+          products.push({
+            goodsId: String(firstValue("goodsId", "goods_id", "id") || ""),
+            name: String(firstValue("name", "goodsName", "goods_name", "title") || ""),
+            createTime: String(firstValue("createTime", "create_time", "createdAt", "created_at", "addTime", "add_time") || ""),
+            updateTime: String(firstValue("updateTime", "update_time", "updatedAt", "updated_at") || ""),
+            isOnsale: firstValue("isOnsale", "is_onsale", "onSale", "status") ?? null,
+            url: String(firstValue("url", "link", "productUrl", "product_url") || "")
+          });
+        }
+        const total = Number(result.meta?.total);
+        if (!result.data.length || (Number.isFinite(total) && products.length >= total) || result.data.length < pageSize) break;
+      }
+      return { source: "new-goods-list-api", currentUrl: page.url(), fieldKeys, products };
+    }
+
+    const products = [];
+    const seenPages = new Set();
+    for (let pageNumber = 0; pageNumber < 500; pageNumber += 1) {
+      const snapshot = await page.evaluate(() => {
+        const visible = (element) => Boolean(element && (element.offsetWidth || element.offsetHeight || element.getClientRects().length));
+        const rows = [...document.querySelectorAll("tr, .goods-item.ng-scope")].filter(visible);
+        const items = rows.map((row) => {
+          const scope = window.angular && window.angular.element(row).scope();
+          const good = scope?.good || scope?.item || scope?.goods || null;
+          const edit = [...row.querySelectorAll("a[href]")].find((link) => /\/goods\/(?:add\?id=|edit)/i.test(link.getAttribute("href") || ""));
+          const nameCell = row.querySelector("td.lb, .goods-name, .product-name, [ng-bind*='name']");
+          if (!edit && !good) return null;
+          return {
+            goodsId: String(good?.goods_id ?? good?.goodsId ?? ""),
+            name: String(good?.name ?? good?.goods_name ?? nameCell?.textContent ?? "").trim(),
+            createTime: String(good?.create_time ?? good?.createTime ?? ""),
+            updateTime: String(good?.update_time ?? good?.updateTime ?? ""),
+            isOnsale: good?.is_onsale ?? good?.isOnsale ?? null,
+            url: String(good?.url ?? ""),
+            editUrl: edit?.href || ""
+          };
+        }).filter(Boolean);
+        const next = [...document.querySelectorAll("a,button")].find((element) => {
+          const text = (element.textContent || "").trim();
+          const marker = `${element.className || ""} ${element.getAttribute("aria-label") || ""}`;
+          return visible(element) && (/^(next|下一页|›|»|>)$/i.test(text) || /\bnext\b/i.test(marker));
+        });
+        const disabled = !next || next.disabled || next.getAttribute("aria-disabled") === "true" || /disabled/.test(next.className || "");
+        return { items, signature: items.map((item) => item.goodsId + ":" + item.name).join("|"), hasNext: !disabled };
+      });
+      if (!snapshot.signature || seenPages.has(snapshot.signature)) break;
+      seenPages.add(snapshot.signature);
+      products.push(...snapshot.items);
+      if (!snapshot.hasNext) break;
+      await page.evaluate(() => {
+        const visible = (element) => Boolean(element && (element.offsetWidth || element.offsetHeight || element.getClientRects().length));
+        const next = [...document.querySelectorAll("a,button")].find((element) => {
+          const text = (element.textContent || "").trim();
+          const marker = `${element.className || ""} ${element.getAttribute("aria-label") || ""}`;
+          return visible(element) && (/^(next|下一页|›|»|>)$/i.test(text) || /\bnext\b/i.test(marker));
+        });
+        next?.click();
+      });
+      await page.waitForTimeout(1200);
+    }
+    return { source: "legacy-goods-page", currentUrl: page.url(), fieldKeys: [], products };
   }
 
   async function openFirstProductEditPage(page, logs) {
@@ -541,6 +622,16 @@ function createProductManagement({ logLine, normalizeBool }) {
   }
 
   async function openProductAdditionalInformation(page, logs) {
+    if (/^https:\/\/new(?:-[a-z]{2,3})?-shop\.ezvizlife\.com\/goods\/edit\/\d+/i.test(page.url())) {
+      const tab = page.getByRole("tab", { name: /^Additional Information$/i });
+      if (!(await tab.count())) throw new Error("没有找到 Additional Information");
+      await tab.click();
+      await page.waitForTimeout(1200);
+      const active = await tab.getAttribute("aria-selected");
+      if (active !== "true") throw new Error("Additional Information tab did not switch in new shop editor.");
+      logLine(logs, "已进入新版 Additional Information。 ");
+      return page.url();
+    }
     const clicked = await page.evaluate(() => {
       const candidates = [...document.querySelectorAll('ul.nav-tabs a[role="tab"], a[ng-click]')].filter((el) => {
         const text = (el.innerText || el.textContent || "").trim();
@@ -638,6 +729,37 @@ function createProductManagement({ logLine, normalizeBool }) {
     page.on("response", onResponse);
     try {
       await openProductAdditionalInformation(page, logs);
+      if (/^https:\/\/new(?:-[a-z]{2,3})?-shop\.ezvizlife\.com\/goods\/edit\/\d+/i.test(page.url())) {
+        const fields = await page.evaluate(() => [...document.querySelectorAll(
+          '#rc-tabs-0-panel-additional input, [role="tabpanel"][aria-hidden="false"] input'
+        )].map((input) => {
+          const item = input.closest('.ant-form-item');
+          const label = item?.querySelector('label')?.textContent?.trim() || "";
+          return { id: input.id, name: input.getAttribute('name') || "", label, placeholder: input.getAttribute('placeholder') || "", value: input.value || "", visible: Boolean(input.offsetWidth || input.offsetHeight || input.getClientRects().length) };
+        }));
+        let modifyWhereToBuy = null;
+        if (normalizeBool(options.clickComplete)) {
+          const responsePromise = page.waitForResponse((response) =>
+            /\/goods\/modify$/i.test(response.url()) && response.request().method() === "POST", {
+            timeout: 60000
+          });
+          await page.getByRole("button", { name: /^Submit$/i }).click();
+          await responsePromise;
+          const modifyRequest = [...captured].reverse().find((item) =>
+            item.type === "request" && /\/goods\/modify$/i.test(item.url) && item.postData
+          );
+          if (modifyRequest?.postData) {
+            try { modifyWhereToBuy = JSON.parse(modifyRequest.postData)?.whereToBuy || null; } catch {}
+          }
+        }
+        return {
+          currentUrl: page.url(),
+          captured: captured.map(({ postData, ...item }) => item),
+          fields,
+          modifyWhereToBuy,
+          visibleText: await visibleTextSafe(page, 2500)
+        };
+      }
       await clickTextInProductEditor(page, /wheretobuy\s*settings/i, "WhereToBuy Settings", logs);
       await page.waitForTimeout(3000);
 
@@ -664,7 +786,7 @@ function createProductManagement({ logLine, normalizeBool }) {
 
   async function productEditorKeywordSnapshot(page) {
     return page.evaluate(() => {
-      const keyword = /buy|where|purchase|setting|shop|store|additional/i;
+      const keyword = /buy|where|purchase|setting|shop|store|additional|product title/i;
       return [...document.querySelectorAll("a, button, li, span, label, div, input, textarea")]
         .map((el) => ({
           tag: el.tagName,
@@ -694,6 +816,7 @@ function createProductManagement({ logLine, normalizeBool }) {
     openByName: openProductEditorByName,
     copy: copyIntGoodsProductDirect, copyViaUi: copyIntGoodsProduct,
     findIntGoodsProduct, existsInCurrentSite: productExistsInCurrentSite,
+    inspectCurrentSiteProducts,
     openAdditionalInformation: openProductAdditionalInformation,
     clickText: clickTextInProductEditor, probeWhereToBuySettings: probeProductWhereToBuySettings,
     keywordSnapshot: productEditorKeywordSnapshot,

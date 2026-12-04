@@ -76,13 +76,15 @@ function registerCampaignRoutes(app, deps) {
         await backendPage.waitForTimeout(1500);
       }
       const intGoodsCopySnapshot = normalizeBool(req.body?.inspectIntGoodsCopy) ? await product.inspectCopyPage(backendPage) : null;
+      const goodsListSnapshot = normalizeBool(req.body?.inspectGoodsList)
+        ? await product.inspectCurrentSiteProducts(backendPage) : null;
       const intGoodsCopyResult = normalizeBool(req.body?.copyIntGoodsProduct)
         ? await product.copy(backendPage, req.body?.productName, logs) : null;
       const accountText = await backendPage.evaluate(() => document.querySelector("#username > a")?.textContent
         || document.querySelector(".clearfix.login-bar")?.innerText
         || document.querySelector(".login-bar")?.innerText || document.body.innerText.slice(0, 500)).catch(() => "");
       res.json({ ok: true, site, logs, currentUrl: backendPage.url(), accountText, bannerDiagnostic,
-        wtbProbe: whereToBuyProbe, productKeywordSnapshot, languageUploadProbe, intGoodsCopySnapshot, intGoodsCopyResult });
+        wtbProbe: whereToBuyProbe, productKeywordSnapshot, languageUploadProbe, intGoodsCopySnapshot, goodsListSnapshot, intGoodsCopyResult });
     } catch (error) {
       logLine(logs, "商城登录检查失败：" + errorMessage(error));
       res.status(500).json({ ok: false, error: errorMessage(error), logs });

@@ -42,7 +42,7 @@ utm_campaign=web_fr_popup
 
 ## 使用方式
 
-后台管理页面进入“Banner / Popup / 巡查”，只勾选一个站点，选择 `banner`、`popup` 或 `banner + popup`，然后点击“读取首个跳转链接”。结果区会显示：
+后台管理页面进入“Banner / Popup / 巡查”，可在独立国家列表多选站点，选择 `banner`、`popup` 或 `banner + popup`，然后点击“检查所选国家链接”进行批量巡查。若使用“读取首个跳转链接”，仍须只选择一个站点。结果区会显示：
 
 - 页面实际渲染的跳转地址
 - 活动位置和文案

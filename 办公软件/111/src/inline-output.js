@@ -116,11 +116,23 @@
     return String(content || "").replace(/&amp;/gi, "&");
   }
 
+  function compactCssForUpload(content) {
+    return String(content || "").replace(/\s*\n\s*/g, " ").trim();
+  }
+
   function wrap(content, headContent, options = {}) {
     const body = options.includeBody ? `<body>\n${content}\n</body>` : content;
     const head = options.includeHead ? `<head>\n${headContent}\n</head>` : "";
     return ensureMarker([head, body].filter(Boolean).join("\n"));
   }
 
-  return { normalizeNumberedClasses, appendRequiredCss, requiredListItemStyleValue, ensureMarker, restoreAmpersands, wrap };
+  return {
+    normalizeNumberedClasses,
+    appendRequiredCss,
+    requiredListItemStyleValue,
+    ensureMarker,
+    restoreAmpersands,
+    compactCssForUpload,
+    wrap
+  };
 });

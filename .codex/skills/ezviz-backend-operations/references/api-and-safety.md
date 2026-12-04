@@ -30,7 +30,7 @@
 | POST | `/api/campaign/audit-job` | 创建异步巡查 |
 | GET | `/api/campaign/audit-job/:jobId` | 读取巡查进度 |
 
-`audit-job` 可只传一个指定国家并将 `placement` 设为 `all`（界面默认），完成后的 `job.result.issues.links` 返回全部当前可见 Banner/Popup 链接及 HTTP 状态、最终地址和 UTM 校验；`brokenLinks` 与 `invalidUtmLinks` 仍分别提供问题清单。该流程只读。
+`audit-job` 的 `sites` 可传一个或多个指定国家，`placement` 可设为 `all`（界面默认）。完成后的 `job.result.issues.links` 返回全部所选国家当前可见的 Banner/Popup 链接及 HTTP 状态、最终地址和 UTM 校验；`brokenLinks` 与 `invalidUtmLinks` 仍分别提供问题清单。该流程只读。`first-link` 与 Banner UTM 修复仍只允许单站点。
 
 Popup 为单资源位。提交前先读取列表：无记录时直接新增；唯一记录的 `Period` 已过期时删除并回读确认后新增；未过期、日期无法解析或出现多条记录时停止并汇报。
 Popup 新建固定使用 Playwright 操作真实后台页面：填写表单、通过文件控件上传图片、点击 Submit，并在列表页点击 Enable；不调用创建、启用或图片上传接口模拟提交。
@@ -96,8 +96,8 @@ Blog HTML 图片标识：`POST /api/blog-ai-badge?text=AI%20GENERATED`，请求�
 | POST | `/api/product-revision/submit` | 携带预览指纹保存单产品修订并回读验证 |
 | POST | `/api/product-revision/common-preview` | 多站点 × 多产品的相同 Detail/Specification 片段删除或替换预览；也支持只按站点固定文案预览 Specification 的 Custom Page Name |
 | POST | `/api/product-revision/common-submit` | 按逐站点、逐产品预览指纹执行相同片段修订或 Specification 输入框名称修订并分别回读 |
-| POST | `/api/product-content-sync/preview` | 以国际站同名产品为源，只读比较所选站点的 PC Details Overview；产品不存在时跳过 |
-| POST | `/api/product-content-sync/submit` | 按源站和目标站预览指纹同步 Overview 并回读；目标站规格字段名未识别时仍可只处理 Overview，不修改 Specifications、语言包、Product Description 或其他配置。Overview 已回读通过但自定义字段名/内容改变时返回 `completed-with-warning` 和字段差异；保存接口成功但回读未确认时返回 `saved-unverified` 和 Overview 首处差异；保存前或保存接口失败才返回 `failed`，不得因此重复提交 |
+| POST | `/api/product-content-sync/preview` | 以国际站同名产品为源，只读比较所选站点的 PC Details Overview；可附带 `productAlbumImage` 文件，只检查 Product Album 可替换字段，不上传；产品不存在时跳过 |
+| POST | `/api/product-content-sync/submit` | 按源站和目标站预览指纹同步 Overview 并回读；附带 `productAlbumImage` 时提交上传并逐站替换 Product Album 高清图、回读。目标站规格字段名未识别时仍可处理 Overview/高清图，不修改 Specifications、语言包、Product Description 或其他配置。Overview 已回读通过但自定义字段名/内容改变，或高清图替换失败时返回 `completed-with-warning`；保存接口成功但回读未确认时返回 `saved-unverified`；保存前或保存接口失败才返回 `failed`，不得因此重复提交 |
 | POST | `/api/product-availability/search` | 逐个搜索全部启用的 EZVIZ 国家官网，读取普通结果及组合产品卡片全部规格 Tab，按忽略大小写和所有空格的产品名精确匹配并返回产品链接；带括号后缀的名称会追加一次去后缀检索以兼容官网搜索；只读，不登录商城后台 |
 | POST | `/api/detail-address-replacement/preview` | 读取多个产品 PC Details，返回旧地址命中路径和次数 |
 | POST | `/api/detail-address-replacement/submit` | 精确替换命中地址，保存后逐产品回读 |
@@ -110,8 +110,10 @@ Blog HTML 图片标识：`POST /api/blog-ai-badge?text=AI%20GENERATED`，请求�
 | POST | `/api/product-publishing/batch-submit` | 逐站合并语言包并回读；默认仅填空译文，`forceTranslationOverwrite=1` 时覆盖已有目标译文；仅对语言包通过且该产品预览通过的站点继续复制/更新 |
 
 产品上架的“强制覆盖已有译文”默认关闭；批量上架页面先预览现有译文与候选译文的对比，再在结果区显示此选项。切换选项自动重新预览，预览、提交必须使用相同的 `forceTranslationOverwrite` 值。无论是否开启，英文源列和语言包 `Sheet1` 都必须保持不变：预览时若待写单元格或新字段会落入 `Sheet1`，直接停止；生成后还要逐格比对 `Sheet1`，不一致不得上传。
+
+批量产品上架的 Product Support 绑定默认开启，预览与提交必须使用相同的 `bindProductSupport` 值。只允许在 `/support/inter-goods-list` 中取得唯一的精确名称候选，并在 `/support/goods-list` 中取得唯一的目标商城产品；缺失或重名时不得模糊猜测。写入 `/support/edit-config` 后必须重新读取目标分页核对绑定。绑定失败只作为独立告警，不得把已成功的复制、内容保存或语言包上传回滚或误报为失败。
 | POST | `/api/product-empty-link/preview` | 国际站产品空链接只读预览：读取参考产品配置并检查新产品重名 |
-| POST | `/api/product-empty-link/submit` | 按预览指纹通过 Manual Add 原生新增接口创建国际站产品，写入 PC/移动端占位详情、固定关闭 Searchable 并逐条回读 |
+| POST | `/api/product-empty-link/submit` | 按预览指纹通过 Manual Add 原生新增接口创建国际站产品；新版编辑页使用 `sgpshop-api` 写入 PC/移动端占位详情并关闭 Searchable，旧版继续使用旧接口，最后逐条回读 |
 
 `/api/campaign/shop-login-check` 携带 `targetUrl=/goods/int-goods-list` 与 `inspectIntGoodsCopy=true` 时可只读检查国际产品复制列表；快照返回 `goods_id` 等列表字段。响应未包含 `isSearchable` 时，不得据此推断 Detail 开关状态。
 
@@ -130,7 +132,7 @@ Blog HTML 图片标识：`POST /api/blog-ai-badge?text=AI%20GENERATED`，请求�
 | POST | `/api/language-package/hg2-400-4-submit` | 按预览指纹逐站修改、上传并重新下载回读；失败时回滚原包 |
 | POST | `/api/ecadmin/run` | 按所选动作处理/上传资料 |
 | POST | `/api/ecadmin/upload-video` | 单个 MP4 上传到 UMP 视频上传-海外所用的文件服务；需 ecadmin 登录态，成功返回 MFS 地址 |
-| POST | `/api/assets/upload-image` | 上传图片 |
+| POST | `/api/assets/upload-image` | 复用国际站商城登录态，从新版商城 `/system/get-fs-token` 取得临时 `token/appid`，再按 `op_image` 上传图片并返回 MFS 地址；不得回退到旧静态签名 |
 | POST | `/api/doc-upload` | 使用文件服务 `service/attach` 动态 token 批量上传 PDF，并为成功文件返回多个独立的 `<li><a target="_blank" ...></a></li>` 标签；链接文字为文件名去掉 `.pdf`，不包含外层 `<ul>` |
 
 视频上传页面实测先 `POST https://ecadmin-api.ys7.com/common/ovs-file-token`，再将 `app=mall`、`flag=file`、`tl=mp4`、`adapt=1`、`appid=ecadmin-api`、临时 `token` 和文件发送至 `POST https://fs.ezvizlife.com/upload.php`。项目通过原页面上传控件发起这两步，不存储 token 或签名；仅接受成功响应中的 `https://mfs.ezvizlife.com/mall/*.mp4`。上传是正式写操作，页面无对应删除入口，勿将实验文件当作可自动回滚的临时记录。

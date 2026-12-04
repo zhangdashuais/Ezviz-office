@@ -6,6 +6,9 @@ const {
   createWebflowUploadToken,
   isPdfDocument,
   isPrivateAddress,
+  normalizeShopUploadCredentials,
+  shopApiHeadersFromRequest,
+  uploadImageWithShopToken,
   validateRemoteImageUrl
 } = require("./asset-upload-routes");
 
@@ -17,6 +20,50 @@ test("Webflow upload token keeps the filename outside the digest", () => {
 test("DOC upload accepts PDF extensions and rejects other document types", () => {
   assert.equal(isPdfDocument({ originalname: "Datasheet.PDF", mimetype: "application/octet-stream" }), true);
   assert.equal(isPdfDocument({ originalname: "document.docx", mimetype: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), false);
+});
+
+test("new shop image upload credentials require token and appid", () => {
+  assert.deepEqual(normalizeShopUploadCredentials({
+    code: 200,
+    data: { token: "temporary-token", appid: "shop-api" }
+  }), { token: "temporary-token", appid: "shop-api" });
+  assert.throws(() => normalizeShopUploadCredentials({ code: 401 }), /有效|令牌/);
+});
+
+test("new shop API headers retain operator identity without unrelated browser headers", () => {
+  assert.deepEqual(shopApiHeadersFromRequest({ headers: () => ({
+    "operator-from": "shop",
+    "operator-name": "account",
+    "sec-ch-ua": "ignored"
+  }) }), {
+    "operator-from": "shop",
+    "operator-name": "account",
+    referer: "https://new-shop.ezvizlife.com/"
+  });
+});
+
+test("new shop image uploader sends dynamic credentials and the required source headers", async () => {
+  const originalFetch = global.fetch;
+  global.fetch = async (url, options) => {
+    assert.equal(url, "https://fs.ezvizlife.com/upload.php");
+    assert.equal(options.headers.origin, "https://new-shop.ezvizlife.com");
+    assert.equal(options.body.get("flag"), "op_image");
+    assert.equal(options.body.get("appid"), "shop-api");
+    assert.equal(options.body.get("token"), "temporary-token");
+    return new Response(JSON.stringify({
+      status: true,
+      uri: "mfs.ezvizlife.com/mall/image.jpg"
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await uploadImageWithShopToken(Buffer.from("image"), {
+      originalname: "image.jpg",
+      mimetype: "image/jpeg"
+    }, { token: "temporary-token", appid: "shop-api" });
+    assert.equal(result.url, "https://mfs.ezvizlife.com/mall/image.jpg");
+  } finally {
+    global.fetch = originalFetch;
+  }
 });
 
 test("DOC upload uses a service-scoped upload token", () => {

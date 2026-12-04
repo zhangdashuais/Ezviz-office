@@ -410,8 +410,13 @@ function normalizeBatchItem(item, index) {
     );
     if (operation) operations.push(operation);
   });
+  const albumImage = validateAlbumImageSource(
+    item?.productAlbumImage ?? item?.Product_Album_Image,
+    productName
+  );
+  if (albumImage) operations.push(albumImage);
   if (!operations.length) {
-    throw new Error(`${productName} 没有填写地址替换或待删除代码块。`);
+    throw new Error(`${productName} 没有填写地址替换、待删除代码块或 Product Album 高清图。`);
   }
   validateOperationConflicts(operations, productName);
   return { productName, operations };

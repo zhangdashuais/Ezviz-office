@@ -31,7 +31,8 @@
     "New_Address_1",
     "Old_Address_2",
     "New_Address_2",
-    "Delete_Code_Block"
+    "Delete_Code_Block",
+    "Product_Album_Image"
   ];
   let importedItems = null;
   let validatedPreview = null;
@@ -187,14 +188,16 @@
         }
       });
       const deleteCodeBlock = readCell(row, indexes, "Delete_Code_Block");
+      const productAlbumImage = readCell(row, indexes, "Product_Album_Image").trim();
       if (!replacements.some((replacement) => replacement.oldAddress)
-        && !deleteCodeBlock.trim()) {
+        && !deleteCodeBlock.trim() && !productAlbumImage) {
         throw new Error(`${productName} 没有填写任何 Detail 操作。`);
       }
       items.push({
         productName,
         replacements,
-        deleteCodeBlock
+        deleteCodeBlock,
+        productAlbumImage
       });
     });
     if (!items.length) throw new Error("Excel 中没有可执行的产品数据。");
@@ -212,9 +215,11 @@
       0
     );
     const codeCount = items.filter((item) => item.deleteCodeBlock.trim()).length;
+    const albumCount = items.filter((item) => item.productAlbumImage).length;
     setStatus(
       `已导入 ${items.length} 个产品、${addressCount} 组地址替换、`
       + `${codeCount} 个代码块删除。`
+      + `${albumCount} 个 Product Album 高清图替换。`
       + "将以 Excel 数据为准。",
       "ok"
     );
@@ -223,10 +228,12 @@
       `产品数：${items.length}`,
       `地址替换：${addressCount} 组`,
       `代码块删除：${codeCount} 个`,
+      `Product Album 高清图：${albumCount} 个`,
       "",
       ...items.map((item) => {
         const operationCount = item.replacements.filter((pair) => pair.oldAddress).length
-          + (item.deleteCodeBlock.trim() ? 1 : 0);
+          + (item.deleteCodeBlock.trim() ? 1 : 0)
+          + (item.productAlbumImage ? 1 : 0);
         return `- ${item.productName}：${operationCount} 项操作`;
       })
     ].join("\n");

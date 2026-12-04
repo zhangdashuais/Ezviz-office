@@ -210,77 +210,13 @@
       }
 
       async function uploadImage(file, uploadApi) {
-        try {
-          const localForm = new FormData();
-          localForm.append("file", file, file.name);
-          localForm.append("uploadApi", uploadApi);
-          const localResponse = await fetch("/api/assets/upload-image", { method: "POST", body: localForm });
-          const localPayload = await localResponse.json();
-          if (localResponse.ok && localPayload.ok && localPayload.url) return localPayload.url;
-          throw new Error(localPayload.error || "本地图片上传代理失败");
-        } catch (error) {
-          console.warn("本地图片上传代理不可用，尝试浏览器直传：", error);
-        }
-
-        const mimeCandidates = Array.from(new Set([
-          file.type,
-          "image/png",
-          "image/jpeg",
-          "application/octet-stream"
-        ].filter(Boolean)));
-
-        const dataCandidates = [
-          { app: "mall", flag: "op_image", quality: "100", adapt: "1" },
-          { app: "mall", mall: "1", flag: "1", cover: "1", quality: "100", adapt: "1" },
-          { app: "mall", quality: "100", adapt: "1" },
-          { quality: "100", adapt: "1" },
-          {}
-        ];
-
-        let lastError = "";
-        const maxAttempts = 6;
-        let attempts = 0;
-
-        for (const data of dataCandidates) {
-          for (const mime of mimeCandidates) {
-            attempts += 1;
-            if (attempts > maxAttempts) {
-              break;
-            }
-
-            const formData = new FormData();
-            Object.entries(data).forEach(([k, v]) => formData.append(k, v));
-            formData.append("file", new File([file], file.name, { type: mime }));
-
-            try {
-              const resp = await fetch(uploadApi, {
-                method: "POST",
-                body: formData
-              });
-
-              const text = await resp.text();
-              let payload;
-              try {
-                payload = JSON.parse(text);
-              } catch (_) {
-                payload = { raw_text: text };
-              }
-
-              if (payload.full_url) {
-                return payload.full_url;
-              }
-              if (payload.uri) {
-                return "https://mfs.ezvizlife.com/" + String(payload.uri).replace(/^\/+/, "");
-              }
-
-              lastError = "status=" + resp.status + ", payload=" + text;
-            } catch (err) {
-              lastError = err && err.message ? err.message : String(err);
-            }
-          }
-        }
-
-        throw new Error(lastError || "上传接口未返回 full_url/uri");
+        const localForm = new FormData();
+        localForm.append("file", file, file.name);
+        localForm.append("uploadApi", uploadApi);
+        const localResponse = await fetch("/api/assets/upload-image", { method: "POST", body: localForm });
+        const localPayload = await localResponse.json().catch(() => ({}));
+        if (localResponse.ok && localPayload.ok && localPayload.url) return localPayload.url;
+        throw new Error(localPayload.error || `素材上传失败（HTTP ${localResponse.status}）`);
       }
 
       function replaceAttrUrls(htmlText, mapping) {
@@ -674,7 +610,10 @@
             );
             normalizedCssContent = uploadedCssImages.content;
             imageWarnings.push(...uploadedCssImages.warnings);
-            const cssFile = new File([normalizedCssContent], "webflow.css", { type: "text/css" });
+            // The shared Webflow uploader relies on content sniffing. Keeping the
+            // uploaded CSS on one line prevents it being rejected as text/plain.
+            const uploadCssContent = window.EzvizInlineOutput.compactCssForUpload(normalizedCssContent);
+            const cssFile = new File([uploadCssContent], "webflow.css", { type: "text/css" });
             try {
               cssUrl = await uploadImage(cssFile, uploadApi);
             } catch (err) {

@@ -71,14 +71,14 @@ TDK 当前会从 `shop.ezvizlife.com/tdk/index` 跳转到 `new-eu-shop.ezvizlife
 
 普通 Banner 对所有站点（含波兰）插入轮播第 1 位；PC/Mobile 图片使用项目共用的带签名文件服务上传方式，避免旧版 `op_image` 参数被拒绝。
 Banner UTM 修复按前台当前可见顺序匹配后台轮播链接，兼容新版后台存储的 `/category/...` 相对链接并保留其相对格式，跳过定时隐藏的轮播；`banner-fix-utm` 可带 `dryRun=1` 只读预览。官网巡查请求带一次性查询参数，避免误读发布前的缓存页面。
-本地“指定国家 Banner / Popup 链接检查”使用独立国家下拉框，默认同时检查两类资源，返回全部当前可见链接的 HTTP 状态、最终地址和 UTM 校验结果；它只读前台，不保存商城后台。
+本地“指定国家 Banner / Popup 链接检查”使用独立的国家多选列表，支持任意勾选多个国家，也可全选或清空；默认同时检查 Banner 与 Popup，按站点汇总全部当前可见链接的 HTTP 状态、最终地址和 UTM 校验结果。该检查只读前台，不保存商城后台；读取首个跳转链接和修复 Banner UTM 仍要求只选择一个国家。
 新版 Banner 只调用 `website-theme/get-detail`、`modify`、`publish` 处理 `swipeBanner` 组件；保存前确认组件未被并发修改，保存后回读字段。旧版仍沿用 widget 接口。检查期间不要点击后台 Save/Publish。
 
 DTC 德法西意荷批量入口只要求本地素材绝对路径和统一上线/下线时间，并可在界面选择“Banner + Popup”“仅 Banner”或“仅 Popup”；选择 Banner 时还可指定 White / Black 字体颜色。它不读取普通 Banner/Popup 表单：标题固定为空白占位，Model 使用五国固定文案，链接固定为 `https://www.ezviz.com/{siteCode}/store/topic/hot-sale` 并分别添加 Banner/Popup UTM；Banner 通过后台当前 WebUploader 上传，默认隐藏 More、新窗口打开、直接发布，Popup 通过 Playwright 填写真实后台表单、文件控件上传图片、点击 Submit 并在列表页点击 Enable。接口可用 `includeBanner=false` 或 `includePopup=false` 只执行另一类资源，并用 `bannerColor=White|Black` 选择颜色。根目录下按 `de/fr/es/it/nl`（亦支持国家英文名、本地名和中文名）分类；文件名或子目录名用 `banner-pc`、`banner-mobile`、`popup` 标识用途。`POST /api/campaign/dtc-assets` 只读预检目录；单文件超过 10 MB、必需素材缺失或同一用途匹配多个文件时，该国家会被跳过并返回原因，不影响其他国家继续执行。
 
 ## 添加产品特殊入口
 
-国际站创建占位产品使用本地工具“产品空链接创建”。预览接口为 `POST /api/product-empty-link/preview`，提交接口为 `POST /api/product-empty-link/submit`。它读取一个现有国际站产品作为配置参考，经 Manual Add 对应的 `/goods/do-add` 新增产品，保留分类、类型、品牌、相册、规格、价格和库存，重置产品名称、序列号、SEO 与推荐关系，把 PC / Mobile Details 写为指定占位 HTML，并固定写入 `is_search=0`（取消勾选 Searchable）。提交前检查重名和预览指纹；创建后按 `goods_id` 调用 `/goods/edit-goods` 回读详情与 Searchable 状态，不因前台缓存未刷新而重复创建。预览所需账号表可从桌面、项目 `credentials/`、`EZVIZ_CREDENTIAL_DIR` 或当前用户 `Documents/HikLink_Files/*/received/` 读取；同目录多份账号表优先选最近修改的一份。
+国际站创建占位产品使用本地工具“产品空链接创建”。预览接口为 `POST /api/product-empty-link/preview`，提交接口为 `POST /api/product-empty-link/submit`。它读取一个现有国际站产品作为配置参考，经 Manual Add 对应的 `/goods/do-add` 新增产品，保留分类、类型、品牌、相册、规格、价格和库存，重置产品名称、序列号、SEO 与推荐关系，把 PC / Mobile Details 写为指定占位 HTML，并固定取消 Searchable。创建后若进入新版 `new-shop` 编辑页，则通过 `sgpshop-api` 的详情、购买渠道和保存接口写入并回读；旧版编辑页仍使用原生旧接口。提交前检查重名和预览指纹，不因后续保存失败或前台缓存未刷新而重复创建。预览所需账号表可从桌面、项目 `credentials/`、`EZVIZ_CREDENTIAL_DIR` 或当前用户 `Documents/HikLink_Files/*/received/` 读取；同目录多份账号表优先选最近修改的一份。
 
 从国际站复制产品到当前国家站时，直接打开 `/goods/int-goods-list`，无需先进入 `/goods/index`。默认按 `WiFi Cameras → For Home → 其他有效类目` 查找产品。只读页面快照同时返回列表产品的 `goods_id`、型号、类型、上架状态、创建时间、URL，以及响应中实际存在的 Searchable 字段；未返回该字段时不得由列表数据推断 Detail 开关。页面的 `Copy → Complete` 最终提交 `POST /goods/save-cite`，表单字段为 `cite=` 和 `copy=<goods_id>,`。WTB 登录后从 `https://shop.ezvizlife.com/goods/index` 读取账号并查找产品；旧入口重定向至新版商品列表时继续按新版页面和接口操作。
 
@@ -97,6 +97,8 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 
 独立的“只改语言包”按 Datasheet 的非空译文默认覆盖目标站已有译文；预览会列出实际待覆盖字段，相同译文显示为不变。该规则不影响产品上架默认只填空译文的保护策略。对于后台下载的 `.xls`，提交使用 Excel 原生写入，逐格核对 Sheet1 的实际内容，避免通用 BIFF8 写入截断长文案。
 
+批量产品上架可传 `bindProductSupport=1`，页面默认开启。预览只读 `/support/goods-list` 与 `/support/inter-goods-list`，按忽略大小写、空格、常见连接符和 `⁺/+` 差异后的完整产品名精确匹配；提交在产品保存后调用 `/support/edit-config` 并回读 `goods_id` 对应的 `inter_goods_id`。候选缺失或同名候选不唯一时仅告警并跳过，不猜测绑定，也不回滚已完成的产品上架。预览与提交的 `bindProductSupport` 值必须一致。
+
 “本地 i18n Datasheet 生成”从产品 HTML 提取未 i18n 化的英文文案，将当前产品的新字段放在黄色提示行上方；HTML 已引用或按英文原文复用的旧字段放在黄色提示行下方。生成成功后先备份原 HTML，再把硬编码文案写回对应的 `goods.*` 字段；重复执行会复用现有输出并保持字段归类不变。
 生成 Datasheet、导出语言字段结果和向站点语言包写入译文时，单元格内的回车、换行及 `_x000d_` 转为空格；没有换行的单元格保留原样。仅填空模式遇到已有译文的换行时，只清理该译文的换行，不使用 Datasheet 候选文案覆盖其余文字。
 “i18n 语言转换”的最终代码始终以 `<!-- product detail webflow -->` 开头，且只保留一个该标记。处理 HTML 片段时会原样保留全部 `<link>` 标签，包括样式表、预加载字体以及属性顺序或引号写法不同的 CSS 引用，避免浏览器解析时将其移入临时 `head` 后从片段输出中丢失。
@@ -105,7 +107,9 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 重复生成会读取输出目录中的既有 Datasheet 和备份，为 HTML 已引用但当前输出缺少的产品字段恢复源文案。
 页面开放 HTML、单产品 Excel、总语言包、样式模板、输出目录和最终保存文件六个可编辑路径。“同步所有默认路径”会一次保存全部字段到忽略 Git 的 `runtime/local-i18n-paths.json`，清空某个字段后同步即可恢复该项自动匹配。最终保存文件必须是绝对 `.xlsx` 路径并优先于输出目录；生成请求中的路径优先于已保存默认值，已保存默认值优先于内置自动匹配。自动匹配不到单产品 Excel 时仍执行 i18n 语言转换，只是不加载单产品历史字段作为参考；输出的语言列沿用样式模板。
 
-Detail 批量替换默认选择“全选”，可在一次预览中同时处理地址替换和代码块删除，也可切换为单项操作。替换前后值按精确文本处理，可填写完整 URL、相对路径或地址片段，不要求以 `http://` 或 `https://` 开头。页面和六列 Excel 不再包含或处理 Product Album 高清图。
+Detail 批量替换默认选择“全选”，可在一次预览中同时处理地址替换、代码块删除和 Product Album 高清图覆盖，也可切换为单项操作。替换前后值按精确文本处理，可填写完整 URL、相对路径或地址片段，不要求以 `http://` 或 `https://` 开头。七列 Excel 的 `Product_Album_Image` 可填写本机 `jpg/jpeg/png/webp` 绝对路径或 HTTPS 图片地址；预览只检查字段，提交时才上传并逐站回读。
+
+“一键同步 Details”固定以国际站同名产品为 Overview 源，并可选上传一张 Product Album 高清图。预览阶段只读取目标产品并检查高清图字段，不上传；提交阶段上传高清图并在每个目标站替换、回读。Specifications、语言包和 Product Description 保持不变。
 
 产品批量上架遇到带翻译状态行的 Specification 时，目标站点列表只显示全部所选产品对应语言列状态均为 `OK` 的站点；没有状态行的普通独立 Specification 文件保持原有兼容行为。
 
@@ -113,9 +117,9 @@ Detail 批量替换默认选择“全选”，可在一次预览中同时处理�
 
 多产品文件夹流程使用 `/api/product-publishing/batch-preview` 和 `/api/product-publishing/batch-submit`；每个产品配对 Datasheet 与 Specifications，语言表头从实际工作簿读取并由页面选择。目标站已有同名产品时跳过复制，只更新 Specification、Product Description 和语言包，保留 Overview。批量上架先读取 Datasheet 黄色的 `If you have proofread …` 依赖说明，若依赖产品同批次上架则先处理依赖产品；预览和提交均逐站查询依赖产品是否已存在。黄色行后续字段与其他字段一样按 Key 处理：默认只补后台空译文或追加缺失字段，勾选“强制覆盖已有译文”后用 Datasheet 覆盖目标译文列；即使英文原文不匹配也始终保留后台英文源列并提示差异。批量提交逐站合并语言包，一站一次上传；默认保留的已有译文列入人工校对 CSV。预览和提交的 `forceTranslationOverwrite` 值必须一致，否则拒绝执行并要求重新预览。产品上架不允许修改语言包 `Sheet1`：预览阻止写入，生成后逐格比对，不一致不上传。读取译文时将 Excel `_x000d_`、回车和换行统一转为单个空格；一次上传后最多下载回读 6 次，不重复上传，正文不同仍判失败。语言包处理失败的站点不再执行产品复制或保存，其他通过站点可继续。每个产品还须在该站预览通过，才进入产品操作。明确提供 Product Description 时写入目标译文；缺少时首次上架保留国际复制源描述，已存在产品保留目标站当前描述。Detail 规格字段兼容 `Specification/Specifications`、本地化标题与日本站 `仕様`。产品下架仍使用 `/api/product-delisting/preview` 和 `/api/product-delisting/submit`，关闭 `isSearchable` 并设 `whenType=0` 后回读。
 
-无需 Excel 的产品内容同步使用 `/api/product-content-sync/preview` 和 `/api/product-content-sync/submit`。源固定为国际站 `hq`，按同名产品只把 PC Details 的 Overview 原样同步到所选目标站；目标站不存在产品时跳过，不复制产品，也不修改 Specifications、语言包、Product Description、Specification 字段名或其他配置。目标站的规格自定义字段名即使未识别，也可只比较和同步 Overview。提交前同时校验源站与目标站 Overview 指纹；保存后逐站回读 Overview，并按自定义字段名与内容比较原字段（忽略后台附加元数据）。Overview 已通过但其他字段变化时列为“已同步但需核查”并列出差异；保存接口成功但回读未确认时列为“已保存待核验”，不误报为未保存，也不重复提交。
+无需 Excel 的产品内容同步使用 `/api/product-content-sync/preview` 和 `/api/product-content-sync/submit`。源固定为国际站 `hq`，目标站点从全局启用站点配置读取，包含 South Asia (`sas`)、Hungary (`hu`)和 Greece (`gr`)。按同名产品只把 PC Details 的 Overview 原样同步到所选目标站；目标站不存在产品时跳过，不复制产品，也不修改 Specifications、语言包、Product Description、Specification 字段名或其他配置。目标站的规格自定义字段名即使未识别，也可只比较和同步 Overview。提交前同时校验源站与目标站 Overview 指纹；保存后逐站回读 Overview，并按自定义字段名与内容比较原字段（忽略后台附加元数据）。Overview 已通过但其他字段变化时列为“已同步但需核查”并列出差异；保存接口成功但回读未确认时列为“已保存待核验”，不误报为未保存，也不重复提交。
 
-左侧“后台运营”分组中的独立 Tab“产品上线站点搜索”使用只读接口 `POST /api/product-availability/search`，不再放在“产品资料操作”的流程下拉框中。它访问全部启用站点的官网 `/search?keywords=` 页面，同时读取普通搜索结果和组合产品卡片 `data-jsond` 内全部规格 Tab。按 Unicode NFKC、忽略大小写和所有空格后的完整产品名精确匹配；括号后缀仍参与最终匹配，但会追加一次去后缀搜索以兼容官网检索。单站搜索失败独立记录，不影响其他站点。
+左侧“后台运营”分组中的独立 Tab“产品上线站点搜索”使用只读接口 `POST /api/product-availability/search`，不再放在“产品资料操作”的流程下拉框中。它访问全部启用站点的官网 `/search?keywords=` 页面，同时读取普通搜索结果和组合产品卡片 `data-jsond` 内全部规格 Tab；启用站点包含 South Asia (`sas`)、Saudi Arabia (`sa`)、Mexico (`mx`)、Hungary (`hu`) 和 Greece (`gr`)。按 Unicode NFKC、忽略大小写和所有空格后的完整产品名精确匹配；括号后缀仍参与最终匹配，但会追加一次去后缀搜索以兼容官网检索。日本站对 `1080P/2MP`、`2K/3MP`、`2K+/4MP`、`3K/5MP`、`4K/8MP` 分别使用 K 与 MP 两种关键词搜索，并把对应名称视为同一分辨率。单站搜索失败独立记录，不影响其他站点。
 
 ## 后台会话与产品查询复用
 
@@ -138,6 +142,8 @@ HTML 文本节点中的换行、缩进和连续空格会压缩为单个空格后
 本地入口 `POST /api/ecadmin/local-files` 根据产品名读取 `D:\产品\<产品名称>\upload`；`POST /api/ecadmin/run` 支持按选项创建下载资料、补全多语言和更新产品背景图，不再接收浏览器上传文件，也不再生成 SharePoint 归档计划。补全多语言会在 UMP 的“服务中心 → 下载中心管理 → 程序下载管理”中按标题精确搜索资料并提交弹窗标题。该流程只依赖 ecadmin 登录，不读取或写入 Google Sheet。
 
 基础工具新增“视频上传-海外”：`POST /api/ecadmin/upload-video` 通过已登录的 UMP 视频上传页面上传单个 MP4（不超过 500 MB），并返回经校验的 MFS 视频地址。页面实际先取 `/common/ovs-file-token`，再上传至 `https://fs.ezvizlife.com/upload.php`；项目不保存临时 token，也不创建产品记录。
+
+“图片上传”使用 `POST /api/assets/upload-image`。接口复用内部 Webflow 工具的文件服务协议：服务端从当前 Webflow 前端包读取签名配置，按原始文件名生成 `mall` token，以 `app=mall`、`appid=mall`、`flag=static`、`is_org_name=0` 上传到 `https://fs.ezvizlife.com/upload.php`。图片、一键内联生成的 CSS 和 Webflow JS 共用该通道，不需商城登录态；CSS 上传副本会先压成一行，避免文件服务误判为 `text/plain`，本地下载版 CSS 保持原样。
 
 ## 商城后台登录兼容
 

@@ -19,6 +19,7 @@ function registerProductRevisionSyncRoutes(app, deps) {
   };
   const batchArgs = (req) => [req.body || {}, req.files || []];
   const delistingArgs = (req) => [req.body || {}];
+  const contentSyncArgs = (req) => [req.body || {}, req.file || null];
 
   async function handle(req, res, operation, label, buildArgs, allowServerError) {
     const logs = [];
@@ -47,8 +48,8 @@ function registerProductRevisionSyncRoutes(app, deps) {
     ["/api/product-catalog/search", upload.none(), feature.searchBackendProducts, "product catalog search", delistingArgs, true],
     ["/api/product-revision/common-preview", upload.none(), feature.previewCommonRevision, "common revision preview", delistingArgs, true],
     ["/api/product-revision/common-submit", upload.none(), feature.submitCommonRevision, "common revision submit", delistingArgs, true],
-    ["/api/product-content-sync/preview", upload.none(), feature.previewContentSync, "product content sync preview", delistingArgs, true],
-    ["/api/product-content-sync/submit", upload.none(), feature.submitContentSync, "product content sync submit", delistingArgs, true],
+    ["/api/product-content-sync/preview", upload.single("productAlbumImage"), feature.previewContentSync, "product content sync preview", contentSyncArgs, true],
+    ["/api/product-content-sync/submit", upload.single("productAlbumImage"), feature.submitContentSync, "product content sync submit", contentSyncArgs, true],
     ["/api/product-availability/search", upload.none(), feature.searchProductAvailability, "product availability search", delistingArgs, true],
     ["/api/product-publishing/preview", excelUpload, feature.previewPublishing, "product publishing preview", excelArgs, true],
     ["/api/product-publishing/submit", excelUpload, feature.submitPublishing, "product publishing submit", excelArgs, true],

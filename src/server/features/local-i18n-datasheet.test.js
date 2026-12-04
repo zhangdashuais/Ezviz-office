@@ -303,6 +303,31 @@ test("generates the text-translation workbook with the reference header and no l
   assert.ok(JSON.parse(fontResult.stdout).every((font) => font === "Calibri"));
 });
 
+test("repairs a missing English header without treating English copy as Russian", (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "local-i18n-missing-english-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const productFile = path.join(folder, "HP7 Battery datasheet.xlsx");
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+    ["", "2_Русский (Russian-俄语)", "5_Magyar (Hungarian-匈牙利语)"],
+    ["HP7_BATTERY_1", "Smart Wireless Video Doorphone", ""]
+  ]), "Datasheet");
+  XLSX.writeFile(workbook, productFile);
+
+  const productData = initializeProductData(productFile, productFile);
+
+  assert.deepEqual(productData.headers, [
+    "1_English (English-英文)",
+    "2_Русский (Russian-俄语)",
+    "5_Magyar (Hungarian-匈牙利语)"
+  ]);
+  assert.deepEqual(productData.rows.get("hp7_battery_1").values, {
+    "1_English (English-英文)": "Smart Wireless Video Doorphone",
+    "2_Русский (Russian-俄语)": "",
+    "5_Magyar (Hungarian-匈牙利语)": ""
+  });
+});
+
 test("generated Datasheet writes each source and translation on one line", (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "local-i18n-single-line-"));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));

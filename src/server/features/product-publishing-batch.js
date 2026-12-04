@@ -4,6 +4,7 @@ const {
 } = require("../../../办公软件/111/src/product-publishing-input-rules");
 const fs = require("node:fs");
 const { parseLanguageDatasheet } = require("./language-package-workbook");
+const { productSupportBindingEnabled } = require("./product-support-binding");
 
 const MAX_BATCH_PRODUCTS = 20;
 
@@ -156,6 +157,7 @@ function createProductPublishingBatchFeature(deps) {
     const results = [];
     const sharedLanguagePackages = new Map();
     const sharedDependencyChecks = new Map();
+    const sharedSupportCatalogs = new Map();
     for (const product of products) {
       try {
         logLine(logs, `预览上架产品：${product.productName}`);
@@ -165,7 +167,8 @@ function createProductPublishingBatchFeature(deps) {
           product.files.datasheet,
           logs,
           sharedLanguagePackages,
-          sharedDependencyChecks
+          sharedDependencyChecks,
+          sharedSupportCatalogs
         );
         const executable = Number(result.readyCount || 0) > 0;
         results.push({
@@ -181,6 +184,7 @@ function createProductPublishingBatchFeature(deps) {
     return {
       mode: "product-publishing-batch-preview",
       forceTranslationOverwrite: forceTranslationOverwrite(body),
+      bindProductSupport: productSupportBindingEnabled(body),
       productCount: products.length,
       readyCount: results.filter((item) => ["ready", "partial"].includes(item.status)).length,
       partialCount: results.filter((item) => item.status === "partial").length,
@@ -204,6 +208,11 @@ function createProductPublishingBatchFeature(deps) {
     if (products.some((product) => forceTranslationOverwrite(expected[product.productName])
       !== overwriteExisting)) {
       throw new Error("强制覆盖译文选项与预览时不一致，请重新预览。");
+    }
+    const bindProductSupport = productSupportBindingEnabled(body);
+    if (products.some((product) => Boolean(expected[product.productName]?.bindProductSupport)
+      !== bindProductSupport)) {
+      throw new Error("Product Support 绑定选项与预览时不一致，请重新预览。");
     }
     const expectedLanguagePackageFingerprints = {};
     products.forEach((product) => {
@@ -296,6 +305,7 @@ function createProductPublishingBatchFeature(deps) {
     return {
       mode: "product-publishing-batch-submit",
       forceTranslationOverwrite: overwriteExisting,
+      bindProductSupport,
       productCount: products.length,
       completedCount: results.filter((item) => item.status === "completed").length,
       partialCount: results.filter((item) => item.status === "partial").length,
