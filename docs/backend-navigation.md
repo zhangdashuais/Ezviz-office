@@ -143,7 +143,7 @@ HTML 文本节点中的换行、缩进和连续空格会压缩为单个空格后
 
 基础工具新增“视频上传-海外”：`POST /api/ecadmin/upload-video` 通过已登录的 UMP 视频上传页面上传单个 MP4（不超过 500 MB），并返回经校验的 MFS 视频地址。页面实际先取 `/common/ovs-file-token`，再上传至 `https://fs.ezvizlife.com/upload.php`；项目不保存临时 token，也不创建产品记录。
 
-“图片上传”使用 `POST /api/assets/upload-image`。接口复用内部 Webflow 工具的文件服务协议：服务端从当前 Webflow 前端包读取签名配置，按原始文件名生成 `mall` token，以 `app=mall`、`appid=mall`、`flag=static`、`is_org_name=0` 上传到 `https://fs.ezvizlife.com/upload.php`。图片、一键内联生成的 CSS 和 Webflow JS 共用该通道，不需商城登录态；CSS 上传副本会先压成一行，避免文件服务误判为 `text/plain`，本地下载版 CSS 保持原样。
+“图片上传”使用 `POST /api/assets/upload-image`。接口复用内部 Webflow 工具的文件服务协议：服务端从当前 Webflow 页面发现前端包并读取签名配置，按原始文件名生成 `mall` token，以 `app=mall`、`appid=mall`、`flag=static`、`is_org_name=0` 上传到 `https://fs.ezvizlife.com/upload.php`，并携带该 Webflow 页面的 Origin 和 Referer。图片、一键内联生成的 CSS 和 Webflow JS 共用该通道，不需商城登录态；SVG 上传前补齐 XML 声明，CSS 上传副本会先压成一行，避免文件服务误判为 `text/plain`，本地下载版 CSS 保持原样。
 
 ## 商城后台登录兼容
 

@@ -132,7 +132,7 @@ Blog HTML 图片标识：`POST /api/blog-ai-badge?text=AI%20GENERATED`，请求�
 | POST | `/api/language-package/hg2-400-4-submit` | 按预览指纹逐站修改、上传并重新下载回读；失败时回滚原包 |
 | POST | `/api/ecadmin/run` | 按所选动作处理/上传资料 |
 | POST | `/api/ecadmin/upload-video` | 单个 MP4 上传到 UMP 视频上传-海外所用的文件服务；需 ecadmin 登录态，成功返回 MFS 地址 |
-| POST | `/api/assets/upload-image` | 复用国际站商城登录态，从新版商城 `/system/get-fs-token` 取得临时 `token/appid`，再按 `op_image` 上传图片并返回 MFS 地址；不得回退到旧静态签名 |
+| POST | `/api/assets/upload-image` | 使用内部 Webflow 页面的当前脚本签名与来源标头，按 `mall/static` 上传图片、SVG、CSS 和 JS 并返回 MFS 地址；SVG 自动补齐 XML 声明，打包工具把 CSS 上传副本压成一行；此接口不依赖商城登录态 |
 | POST | `/api/doc-upload` | 使用文件服务 `service/attach` 动态 token 批量上传 PDF，并为成功文件返回多个独立的 `<li><a target="_blank" ...></a></li>` 标签；链接文字为文件名去掉 `.pdf`，不包含外层 `<ul>` |
 
 视频上传页面实测先 `POST https://ecadmin-api.ys7.com/common/ovs-file-token`，再将 `app=mall`、`flag=file`、`tl=mp4`、`adapt=1`、`appid=ecadmin-api`、临时 `token` 和文件发送至 `POST https://fs.ezvizlife.com/upload.php`。项目通过原页面上传控件发起这两步，不存储 token 或签名；仅接受成功响应中的 `https://mfs.ezvizlife.com/mall/*.mp4`。上传是正式写操作，页面无对应删除入口，勿将实验文件当作可自动回滚的临时记录。

@@ -1,10 +1,8 @@
 const crypto = require("crypto");
-const { Agent } = require("undici");
-
 const WEBFLOW_UPLOAD_API = "https://fs.ezvizlife.com/upload.php";
-const WEBFLOW_UPLOAD_BUNDLE_URL = "http://h5-v2.ezviz-mall.com:8800/static/js/module/home.3bbb70eae65b09cf092c.js";
+const WEBFLOW_HOME_URL = "http://h5-v2.ezviz-mall.com:8800/module/home.html#/webflow";
+const WEBFLOW_ORIGIN = new URL(WEBFLOW_HOME_URL).origin;
 let webflowUploadSecret;
-const directAssetDispatcher = new Agent();
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -34,29 +32,27 @@ async function getWebflowUploadSecret() {
   if (process.env.FS_UPLOAD_SECRET) return process.env.FS_UPLOAD_SECRET;
   if (webflowUploadSecret) return webflowUploadSecret;
 
-  let response;
   let lastError;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      response = await fetch(WEBFLOW_UPLOAD_BUNDLE_URL, {
-        dispatcher: directAssetDispatcher,
-        signal: AbortSignal.timeout(15000)
-      });
-      break;
+      const pageResponse = await fetch(WEBFLOW_HOME_URL, { signal: AbortSignal.timeout(15000) });
+      if (!pageResponse.ok) throw new Error(`Webflow page HTTP ${pageResponse.status}`);
+      const html = await pageResponse.text();
+      const bundlePath = html.match(/<script\b[^>]*\bsrc=["'](\/static\/js\/module\/home\.[^"']+\.js)["']/i)?.[1];
+      if (!bundlePath) throw new Error("Webflow page did not expose its current upload script");
+      const bundleResponse = await fetch(new URL(bundlePath, WEBFLOW_ORIGIN), { signal: AbortSignal.timeout(15000) });
+      if (!bundleResponse.ok) throw new Error(`Webflow upload script HTTP ${bundleResponse.status}`);
+      const source = await bundleResponse.text();
+      const match = source.match(/const r=n\(\d+\),i="mall",a="([^"]+)";function s\(e\)/);
+      if (!match) throw new Error("Webflow upload configuration was not found in the current script");
+      webflowUploadSecret = match[1];
+      return webflowUploadSecret;
     } catch (error) {
       lastError = error;
       if (attempt < 2) await wait(300 * (attempt + 1));
     }
   }
-  if (!response) {
-    throw new Error("无法读取 Webflow 上传配置：" + (lastError?.cause?.message || lastError?.message || String(lastError)));
-  }
-  if (!response.ok) throw new Error(`无法读取 Webflow 上传配置：HTTP ${response.status}`);
-  const source = await response.text();
-  const match = source.match(/const r=n\(456\),i="mall",a="([^"]+)";function s\(e\)/);
-  if (!match) throw new Error("无法读取 Webflow 上传配置。");
-  webflowUploadSecret = match[1];
-  return webflowUploadSecret;
+  throw new Error("无法读取 Webflow 上传配置：" + (lastError?.cause?.message || lastError?.message || String(lastError)));
 }
 
 function createWebflowUploadToken(fileName, secret, now = Date.now()) {
@@ -109,21 +105,32 @@ async function uploadWebflowAssetBuffer(buffer, file, rawTarget = WEBFLOW_UPLOAD
     form.append("file", new Blob([normalizedBuffer], { type: inferAssetMimeType(file) }), originalname);
 
     try {
-      const response = await fetch(target, { dispatcher: directAssetDispatcher, method: "POST", body: form });
+      const response = await fetch(target, {
+        method: "POST",
+        headers: { origin: WEBFLOW_ORIGIN, referer: WEBFLOW_HOME_URL },
+        body: form,
+        signal: AbortSignal.timeout(120000)
+      });
       const text = await response.text();
       let payload;
       try {
         payload = JSON.parse(text);
       } catch {
+        if (response.status >= 500 && attempt < 2) continue;
         throw new Error("Asset upload failed: " + text.slice(0, 200));
       }
       if (!response.ok || !(payload.full_url || payload.uri)) {
-        throw new Error("Asset upload failed: " + text.slice(0, 200));
+        if (response.status >= 500 && attempt < 2) continue;
+        throw new Error("Asset upload failed: " + (payload.msg || payload.message || text.slice(0, 200)));
       }
       return { url: normalizeWebflowAssetUrl(payload), payload };
     } catch (error) {
       lastError = error;
-      if (attempt < 2) await wait(300 * (attempt + 1));
+      if (attempt < 2 && /fetch failed|timeout|terminated/i.test(error?.message || "")) {
+        await wait(300 * (attempt + 1));
+        continue;
+      }
+      break;
     }
   }
 

@@ -49,6 +49,8 @@ test("uploads Webflow images, CSS and JS through the repaired mall static protoc
   global.fetch = async (url, options) => {
     assert.equal(url, "https://fs.ezvizlife.com/upload.php");
     assert.equal(options.method, "POST");
+    assert.equal(options.headers.origin, "http://h5-v2.ezviz-mall.com:8800");
+    assert.equal(options.headers.referer, "http://h5-v2.ezviz-mall.com:8800/module/home.html#/webflow");
     assert.equal(options.body.get("app"), "mall");
     assert.equal(options.body.get("appid"), "mall");
     assert.equal(options.body.get("flag"), "static");
@@ -66,6 +68,33 @@ test("uploads Webflow images, CSS and JS through the repaired mall static protoc
       mimetype: "text/css"
     });
     assert.equal(result.url, "https://mfs.ezvizlife.com/mall/static/webflow.css");
+  } finally {
+    global.fetch = originalFetch;
+    if (originalSecret === undefined) delete process.env.FS_UPLOAD_SECRET;
+    else process.env.FS_UPLOAD_SECRET = originalSecret;
+  }
+});
+
+test("uploads an SVG with the XML declaration required by the file service", async () => {
+  const originalFetch = global.fetch;
+  const originalSecret = process.env.FS_UPLOAD_SECRET;
+  process.env.FS_UPLOAD_SECRET = "test-secret";
+  global.fetch = async (_url, options) => {
+    const file = options.body.get("file");
+    assert.equal(file.name, "icon.svg");
+    assert.equal(file.type, "image/svg+xml");
+    assert.match(Buffer.from(await file.arrayBuffer()).toString("utf8"), /^<\?xml version="1.0" encoding="UTF-8"\?>\n<svg/);
+    return new Response(JSON.stringify({ status: true, uri: "mfs.ezvizlife.com/mall/static/icon.svg" }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const result = await uploadWebflowAssetBuffer(Buffer.from("<svg viewBox=\"0 0 1 1\"/>"), {
+      originalname: "icon.svg",
+      mimetype: "image/svg+xml"
+    });
+    assert.equal(result.url, "https://mfs.ezvizlife.com/mall/static/icon.svg");
   } finally {
     global.fetch = originalFetch;
     if (originalSecret === undefined) delete process.env.FS_UPLOAD_SECRET;
