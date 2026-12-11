@@ -66,9 +66,21 @@ test("batch publishing exposes force translation overwrite and includes it in th
   assert.match(html, /覆盖当前冲突语言包译文（默认关闭；仅覆盖目标译文，不修改英文原文或 Sheet1）/);
   assert.match(script, /forceTranslationOverwrite: forceTranslationOverwriteInput\.checked/);
   assert.match(script, /form\.append\("forceTranslationOverwrite", forceTranslationOverwriteInput\.checked \? "1" : "0"\)/);
-  assert.match(script, /forceTranslationOverwriteLabel\.hidden = !batch/);
-  assert.match(script, /const shouldRefreshPreview = Boolean\(validatedPreview\) && isBatchPublishing\(\)/);
+  assert.match(script, /forceTranslationOverwriteLabel\.hidden = !isPublishing\(\)/);
+  assert.match(script, /const shouldRefreshPreview = Boolean\(validatedPreview\) && isPublishing\(\)/);
   assert.match(script, /invalidatePreview\(true\)/);
+});
+
+test("single-product publishing accepts separate Spec and Datasheet uploads", () => {
+  assert.match(html, /value="publish-single">产品上架（单产品：Spec \+ Datasheet）/);
+  assert.match(script, /workbookHeaders\(file, "specification", isSinglePublishing\(\)\)/);
+  assert.match(script, /if \(isSinglePublishing\(\)\) return `\/api\/product-publishing\/\$\{action\}`/);
+  assert.match(script, /form\.append\("specExcel", file\)/);
+  assert.match(script, /form\.append\("languageDatasheet", languageDatasheet\)/);
+  assert.match(script, /if \(isSinglePublishing\(\)\) \{[\s\S]*form\.append\("forceTranslationOverwrite"/);
+  assert.match(script, /form\.append\("bindProductSupport", bindProductSupportInput\.checked/);
+  assert.match(script, /forceTranslationOverwriteLabel\.hidden = !isPublishing\(\)/);
+  assert.match(script, /bindProductSupportLabel\.hidden = !isPublishing\(\)/);
 });
 
 test("batch publishing enables exact Product Support binding by default", () => {
@@ -76,6 +88,6 @@ test("batch publishing enables exact Product Support binding by default", () => 
   assert.match(html, /仅按产品名称精确匹配，缺失或重名时告警并跳过/);
   assert.match(script, /bindProductSupport: bindProductSupportInput\.checked/);
   assert.match(script, /form\.append\("bindProductSupport", bindProductSupportInput\.checked \? "1" : "0"\)/);
-  assert.match(script, /bindProductSupportLabel\.hidden = !batch/);
+  assert.match(script, /bindProductSupportLabel\.hidden = !isPublishing\(\)/);
   assert.match(script, /appendProductSupport\(lines, siteResult\.productSupport/);
 });

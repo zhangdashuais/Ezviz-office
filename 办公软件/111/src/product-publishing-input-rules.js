@@ -23,11 +23,52 @@
       : values;
   }
 
+  function preferredPublishingLanguageHeader(siteCode, headers) {
+    const languageId = { es: "15", la: "42", arg: "42" }[siteCode];
+    if (!languageId) return "";
+    const matches = (headers || []).filter((header) =>
+      String(header).trim().startsWith(`${languageId}_`));
+    return matches.length === 1 ? matches[0] : "";
+  }
+
   function productNameFromCombinedWorkbook(fileName) {
     return String(fileName || "").replace(/\.[^.]+$/, "")
-      .replace(/(?:网站翻译表|website\s*translation(?:\s*table)?|translation\s*table)/ig, " ")
-      .replace(/[\s_-]+website$/i, "")
-      .replace(/[\s_-]+$/g, "").trim();
+      .replace(/(?:网站翻译表|website\s*translation(?:\s*table)?|translation\s*table)(?:\s*\(\d+\))?/ig, " ")
+      .replace(/[\s_-]+website(?:\s*\(\d+\))?$/i, "")
+      .replace(/[\s_-]+$/g, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function productNameFromDatasheetKey(key) {
+    const value = String(key || "").trim();
+    const match = /^([\p{L}\p{N}]+(?:_[\p{L}\p{N}+⁺]+)*)_\d+$/u.exec(value);
+    return match ? match[1].replace(/_/g, " ") : "";
+  }
+
+  function resolveCombinedPublishingProductName(fileName, firstKey) {
+    const fromFile = productNameFromCombinedWorkbook(fileName);
+    const fromKey = productNameFromDatasheetKey(firstKey);
+    if (!fromKey) return fromFile;
+    if (!fromFile) return fromKey;
+    const fileTokens = publishingProductMatchKey(fromFile).split(" ").filter(Boolean);
+    const keyTokens = publishingProductMatchKey(fromKey).split(" ").filter(Boolean);
+    if (fileTokens.join(" ") === keyTokens.join(" ")) {
+      const orderedFile = fromFile.normalize("NFKC").replace(/[_\s-]+/g, " ").toLowerCase();
+      const orderedKey = fromKey.normalize("NFKC").replace(/[_\s-]+/g, " ").toLowerCase();
+      return orderedFile === orderedKey ? fromFile : fromKey;
+    }
+    // A copied filename may carry a trailing Website/version suffix. Only trim it
+    // when the complete key-derived model is still present at the start.
+    const normalizedFile = fromFile.normalize("NFKC").replace(/[_\s-]+/g, " ").toLowerCase();
+    const normalizedKey = fromKey.normalize("NFKC").replace(/[_\s-]+/g, " ").toLowerCase();
+    if (normalizedFile.startsWith(`${normalizedKey} `)) {
+      const remainder = normalizedFile.slice(normalizedKey.length).trim();
+      if (/^(?:website|translation|copy|draft|final|v\d+|\(\d+\))(?:\s+(?:website|translation|copy|draft|final|v\d+|\(\d+\)))*$/i.test(remainder)) {
+        return fromKey;
+      }
+    }
+    // Older/newer variants can legitimately reuse a field prefix. Do not let a
+    // shared i18n key silently redirect publishing to a different product.
+    return fromFile;
   }
 
   function isOfficeTemporaryWorkbook(fileName) {
@@ -45,7 +86,8 @@
     if (!marker) return { kind: "", productName: "" };
     return {
       kind: /^datasheet$/i.test(marker[0]) ? "datasheet" : "specification",
-      productName: base.slice(0, marker.index).replace(/[\s_-]+$/g, "").trim()
+      productName: base.slice(0, marker.index).replace(/[\s_-]+$/g, "")
+        .replace(/_/g, " ").replace(/\s+/g, " ").trim()
     };
   }
 
@@ -63,7 +105,10 @@
     hasCombinedPublishingSheets,
     publishingSheetName,
     readyPublishingHeaders,
+    preferredPublishingLanguageHeader,
     productNameFromCombinedWorkbook,
+    productNameFromDatasheetKey,
+    resolveCombinedPublishingProductName,
     isOfficeTemporaryWorkbook,
     publishingWorkbookInfo,
     publishingProductMatchKey

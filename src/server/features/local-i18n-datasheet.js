@@ -254,7 +254,7 @@ function mergeGeneratedOutputHistory(productData, destination, productName, outp
   });
 }
 
-function recoverRowsFromHtmlBackup(htmlFile, html, productName, productData) {
+function recoverRowsFromHtmlBackup(htmlFile, html, productName, productData, globalEntries = new Map()) {
   const extension = path.extname(htmlFile);
   const prefix = `${path.basename(htmlFile, extension)}.before-i18n-`;
   const backupFile = fs.readdirSync(path.dirname(htmlFile), { withFileTypes: true })
@@ -274,10 +274,12 @@ function recoverRowsFromHtmlBackup(htmlFile, html, productName, productData) {
   const backupNodes = collect(fs.readFileSync(backupFile, "utf8"));
   if (currentNodes.length !== backupNodes.length) return;
   currentNodes.forEach((current, index) => {
-    const match = String(current || "").match(/\{\{t\(\s*['"]goods\.([^'"]+)['"]\s*\)\}\}/);
+    const match = String(current || "").match(/\{\{t\(\s*(?:['"]|&#39;)goods\.([^'"\s)]+)(?:['"]|&#39;)\s*\)\}\}/i);
     if (!match || productData.rows.has(match[1].toLowerCase())) return;
     const raw = text(backupNodes[index]);
-    const source = i18nRules.extractTranslatableText(raw, productName);
+    const oldToken = raw.match(/\{\{t\(\s*(?:['"]|&#39;)goods\.([^'"\s)]+)(?:['"]|&#39;)\s*\)\}\}/i);
+    const recoveredSource = oldToken && globalEntries.get(oldToken[1].toLowerCase())?.source;
+    const source = recoveredSource || i18nRules.extractTranslatableText(raw, productName);
     if (!source || isProductNameOnlyText(source, productName)) return;
     productData.rows.set(match[1].toLowerCase(), {
       key: match[1],
@@ -286,7 +288,7 @@ function recoverRowsFromHtmlBackup(htmlFile, html, productName, productData) {
   });
 }
 
-function extractHtmlKeys(html, entries) {
+function extractHtmlKeys(html, entries, globalEntries = new Map()) {
   const candidates = new Set();
   const explicitTokens = new Map();
   const quoted = /["'`]([a-z][a-z0-9_]{2,})["'`]/gi;
@@ -299,7 +301,16 @@ function extractHtmlKeys(html, entries) {
     candidates.add(match[1].toLowerCase());
     explicitTokens.set(match[1].toLowerCase(), match[1]);
   }
-  return [...candidates].map((key) => entries.get(key) || (explicitTokens.has(key) ? { key: explicitTokens.get(key), source: "" } : null)).filter(Boolean);
+  return [...candidates].map((key) => {
+    const knownEntry = entries.get(key);
+    if (knownEntry) return knownEntry;
+    if (!explicitTokens.has(key)) return null;
+    const totalPackageEntry = globalEntries.get(key);
+    return {
+      key: explicitTokens.get(key),
+      source: totalPackageEntry?.source || ""
+    };
+  }).filter(Boolean);
 }
 
 function rekeyUnmatchedHtmlTokens(html, htmlKeys, referenceRows, productData, productKey, globalEntries, generatedRows) {
@@ -492,14 +503,14 @@ function generateLocalI18nDatasheet(input = {}) {
     const previousOutput = parseProductDatasheet(outputFile);
     previousOutput.rows.forEach((entry, key) => productData.rows.set(key, entry));
   }
-  recoverRowsFromHtmlBackup(htmlFile, fs.readFileSync(htmlFile, "utf8"), cleanName, productData);
+  recoverRowsFromHtmlBackup(htmlFile, fs.readFileSync(htmlFile, "utf8"), cleanName, productData, globalEntries);
   const knownEntries = new Map();
   productData.rows.forEach((entry, key) => knownEntries.set(key, {
     key: entry.key,
     source: entry.values[productData.headers[0]] || ""
   }));
   const html = fs.readFileSync(htmlFile, "utf8");
-  const htmlKeys = extractHtmlKeys(html, knownEntries);
+  const htmlKeys = extractHtmlKeys(html, knownEntries, globalEntries);
   const extracted = extractNewProductRows(html, cleanName, productKey, productData, globalEntries, referenceRows);
   const convertedHtml = replaceHtmlText(html, extracted.replacements);
   const rekeyed = rekeyUnmatchedHtmlTokens(convertedHtml, htmlKeys, referenceRows, productData, productKey, globalEntries, extracted.newRows);

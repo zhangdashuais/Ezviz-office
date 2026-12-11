@@ -571,6 +571,7 @@
             <label id="revisionSyncOperationLabel" for="revisionSyncOperation">操作流程</label>
             <select id="revisionSyncOperation">
               <option value="publish-batch" selected>产品上架（文件夹批量）</option>
+              <option value="publish-single">产品上架（单产品：Spec + Datasheet）</option>
               <option value="revision">修订已上架产品（源站同步）</option>
               <option value="content-sync">一键同步 Details</option>
               <option value="specification-only">只改 Specification</option>
@@ -593,7 +594,7 @@
             <label id="revisionSyncFolderLabel" for="revisionSyncFolder">待上架产品文件夹</label>
             <div id="revisionSyncFolderGroup">
               <input id="revisionSyncFolder" type="file" webkitdirectory directory multiple>
-              <div class="desc">默认自动判断 Excel：同时包含 <code>Datasheet</code> 和 <code>Spec / Specification</code> 工作表时，按文件名识别产品并自动拆分；否则按“产品名 Datasheet.xlsx / 产品名 Specifications.xlsx”成对识别。欧洲云盘文件名末尾的 <code>- Website</code> 会自动移除。Datasheet 必须包含 <code>Product Description</code> 行及各站点译文。</div>
+              <div class="desc">默认自动判断 Excel：同时包含 <code>Datasheet</code> 和 <code>Spec / Specification</code> 工作表时，结合文件名和 Datasheet 首列字段识别产品并自动拆分；否则按“产品名 Datasheet.xlsx / 产品名 Specifications.xlsx”成对识别，以下划线分隔的文件名会转换为空格，并以 Datasheet 文件名作为产品名。欧洲云盘文件名末尾的 <code>- Website</code> 及下载副本编号会自动移除；若首列字段可能复用旧产品型号，则保留文件名，不猜测相近产品。Datasheet 必须包含 <code>Product Description</code> 行及各站点译文。</div>
               <label class="check-row"><input id="revisionSyncEuropeDrive" type="checkbox" checked disabled> 从欧洲云盘获取并自动识别双工作表 Excel（默认启用）</label>
             </div>
             <label id="revisionSyncDelistLabel" for="revisionSyncDelistProducts" hidden>下架产品名称</label>
@@ -1229,10 +1230,10 @@
   <script src="src/module-ecadmin-platform.js"></script>
   <script src="src/module-ecadmin-video.js?v=20261027-1"></script>
   <script src="src/module-language-package.js?v=20260911-1"></script>
-  <script src="src/product-publishing-input-rules.js?v=20261019-2"></script>
+  <script src="src/product-publishing-input-rules.js?v=20261209-4"></script>
   <script src="src/module-product-empty-link.js?v=20261008-1"></script>
   <script src="src/module-product-availability.js?v=20261015-1"></script>
-  <script src="src/module-product-revision-sync.js?v=20261019-4"></script>
+  <script src="src/module-product-revision-sync.js?v=20261209-3"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
   <script src="src/module-detail-address-replacement.js?v=20260814-6"></script>
   <script src="src/module-tdk-config.js"></script>

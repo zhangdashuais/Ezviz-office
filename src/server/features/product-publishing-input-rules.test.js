@@ -4,7 +4,10 @@ const {
   hasCombinedPublishingSheets,
   publishingSheetName,
   readyPublishingHeaders,
+  preferredPublishingLanguageHeader,
   productNameFromCombinedWorkbook,
+  productNameFromDatasheetKey,
+  resolveCombinedPublishingProductName,
   isOfficeTemporaryWorkbook,
   publishingWorkbookInfo,
   publishingProductMatchKey
@@ -19,6 +22,20 @@ test("detects and names a combined Europe-drive publishing workbook", () => {
     productNameFromCombinedWorkbook("CB90f Triple Kit 3K - Website.xlsx"),
     "CB90f Triple Kit 3K"
   );
+  assert.equal(
+    productNameFromCombinedWorkbook("HB60 Dual 4G Kit - Website (1).xlsx"),
+    "HB60 Dual 4G Kit"
+  );
+  assert.equal(
+    productNameFromCombinedWorkbook("HB60 Dual 4G Kit - Website (2).xlsx"),
+    "HB60 Dual 4G Kit"
+  );
+  assert.equal(
+    productNameFromCombinedWorkbook("TY8 2K 网站翻译表 (3).xlsx"),
+    "TY8 2K"
+  );
+  assert.equal(productNameFromCombinedWorkbook("Camera (1).xlsx"), "Camera (1)");
+  assert.equal(productNameFromCombinedWorkbook("CB90x_Dual_4G_Kit - Website.xlsx"), "CB90x Dual 4G Kit");
   assert.equal(publishingSheetName(["Datasheet", "Specifications"], "specification"), "Specifications");
   assert.equal(publishingSheetName(["Specifications", "Datasheet"], "datasheet"), "Datasheet");
   assert.equal(publishingSheetName(["Sheet1"], "datasheet"), "Sheet1");
@@ -32,6 +49,39 @@ test("detects and names a combined Europe-drive publishing workbook", () => {
   );
 });
 
+test("Spanish publishing headers distinguish Spain from Latin America", () => {
+  const headers = [
+    "15_Español (Spanish-西班牙语)",
+    "42_Español (Latinoamérica)(Spanish(Latin)_拉美西班牙语）"
+  ];
+  assert.equal(preferredPublishingLanguageHeader("es", headers), headers[0]);
+  assert.equal(preferredPublishingLanguageHeader("la", headers), headers[1]);
+  assert.equal(preferredPublishingLanguageHeader("arg", headers), headers[1]);
+  assert.equal(preferredPublishingLanguageHeader("nl", headers), "");
+});
+
+test("uses the first Datasheet field as a safe additional product-name rule", () => {
+  assert.equal(productNameFromDatasheetKey("CB8_Lite_4G_3K_Kit_2"), "CB8 Lite 4G 3K Kit");
+  assert.equal(productNameFromDatasheetKey("CP8_1"), "CP8");
+  assert.equal(productNameFromDatasheetKey("goods.CP8_1"), "");
+  assert.equal(
+    resolveCombinedPublishingProductName("HB60 Dual 4G Kit - Website (1).xlsx", "HB60_DUAL_4G_KIT_1"),
+    "HB60 Dual 4G Kit"
+  );
+  assert.equal(
+    resolveCombinedPublishingProductName("CB8 Lite 4G 3K Kit Website draft.xlsx", "CB8_Lite_4G_3K_Kit_2"),
+    "CB8 Lite 4G 3K Kit"
+  );
+  assert.equal(
+    resolveCombinedPublishingProductName("CB90 Dual Kit 3K - Website.xlsx", "CB90_DUAL_3K_KIT_2"),
+    "CB90 DUAL 3K KIT"
+  );
+  assert.equal(
+    resolveCombinedPublishingProductName("HB60 Dual 4G Kit - Website.xlsx", "HB60_DUAL_4G_1"),
+    "HB60 Dual 4G Kit"
+  );
+});
+
 test("parses batch workbook type and product name from the filename", () => {
   assert.deepEqual(publishingWorkbookInfo("Folder/CP8 datasheet.xlsx"), {
     kind: "datasheet", productName: "CP8"
@@ -41,6 +91,12 @@ test("parses batch workbook type and product name from the filename", () => {
   });
   assert.deepEqual(publishingWorkbookInfo("CP8 Specifications_VN_revised.xlsx"), {
     kind: "specification", productName: "CP8"
+  });
+  assert.deepEqual(publishingWorkbookInfo("CB90x_Dual_4G_Kit_datasheet.xlsx"), {
+    kind: "datasheet", productName: "CB90x Dual 4G Kit"
+  });
+  assert.deepEqual(publishingWorkbookInfo("CB90x_Dual_4G_Kit_spec.xlsx"), {
+    kind: "specification", productName: "CB90x Dual 4G Kit"
   });
   assert.deepEqual(publishingWorkbookInfo("Spectra datasheet.xlsx"), {
     kind: "datasheet", productName: "Spectra"

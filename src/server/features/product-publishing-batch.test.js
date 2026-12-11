@@ -51,6 +51,21 @@ test("pairs workbooks by the normalized product name in each filename", () => {
   assert.equal(products[0].productName, "CB90 Dual 3K Kit");
 });
 
+test("uses the Datasheet filename as the product name after replacing underscores", () => {
+  const files = [
+    { originalname: "0000__CB90x_Dual_4G_Kit_spec.xlsx", path: "spec" },
+    { originalname: "0001__CB90x_Dual_4G_Kit_datasheet.xlsx", path: "data" }
+  ];
+  const products = groupProductFiles(files, files.map((file) => ({
+    uploadName: file.originalname,
+    relativePath: `CB90x Dual 4G Kit/${file.originalname.slice(6)}`
+  })));
+  assert.equal(products.length, 1);
+  assert.equal(products[0].productName, "CB90x Dual 4G Kit");
+  assert.equal(products[0].files.datasheet.path, "data");
+  assert.equal(products[0].files.specification.path, "spec");
+});
+
 test("ignores Office lock files in an uploaded product folder", () => {
   const files = [
     { originalname: "0000__Alarm Light Camera Datasheet.xlsx", path: "datasheet" },

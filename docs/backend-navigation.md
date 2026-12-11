@@ -113,6 +113,12 @@ Detail 批量替换默认选择“全选”，可在一次预览中同时处理�
 
 产品批量上架遇到带翻译状态行的 Specification 时，目标站点列表只显示全部所选产品对应语言列状态均为 `OK` 的站点；没有状态行的普通独立 Specification 文件保持原有兼容行为。
 
+“后台产品资料操作”新增单产品上架模式：输入产品名称，分别上传 Spec 与 Datasheet（也可将同一个含 `Spec`、`Datasheet` 双工作表的文件分别选入两个输入框），核对目标语言列后调用既有单产品 `/api/product-publishing/preview` 与 `/api/product-publishing/submit`。单产品也可选择冲突译文覆盖和 Product Support 绑定，必须预览后才能提交；文件夹批量模式保持不变。
+
+文件夹批量模式读取双工作表 `- Website.xlsx` 时，也会去掉下载副本编号（如 `- Website (1).xlsx`），再以完整产品名查询商城；相似产品只作为诊断提示，不自动把 Kit、非 Kit 等不同型号当作同一产品。
+
+上架表格同时有西班牙语和拉美西班牙语列时，`es` 精确匹配语言编号 `15_`，`la` / `arg` 精确匹配 `42_`；只有缺少唯一编号匹配时才退回语言名称匹配，避免西班牙站因两个 Español 表头同时命中而被隐藏。
+
 批量上架的“覆盖当前冲突语言包译文”选项直接显示在“后台产品资料操作”的上架表单中，默认关闭。未预览时切换只改变本次策略并提示先预览具体清单；已有有效预览时切换会自动重新执行只读预览。只有当前选项对应的预览通过后才能提交；开启后仍只覆盖目标译文列，不修改英文原文或 `Sheet1`。
 
 多产品文件夹流程使用 `/api/product-publishing/batch-preview` 和 `/api/product-publishing/batch-submit`；每个产品配对 Datasheet 与 Specifications，语言表头从实际工作簿读取并由页面选择。目标站已有同名产品时跳过复制，只更新 Specification、Product Description 和语言包，保留 Overview。批量上架先读取 Datasheet 黄色的 `If you have proofread …` 依赖说明，若依赖产品同批次上架则先处理依赖产品；预览和提交均逐站查询依赖产品是否已存在。黄色行后续字段与其他字段一样按 Key 处理：默认只补后台空译文或追加缺失字段，勾选“强制覆盖已有译文”后用 Datasheet 覆盖目标译文列；即使英文原文不匹配也始终保留后台英文源列并提示差异。批量提交逐站合并语言包，一站一次上传；默认保留的已有译文列入人工校对 CSV。预览和提交的 `forceTranslationOverwrite` 值必须一致，否则拒绝执行并要求重新预览。产品上架不允许修改语言包 `Sheet1`：预览阻止写入，生成后逐格比对，不一致不上传。读取译文时将 Excel `_x000d_`、回车和换行统一转为单个空格；一次上传后最多下载回读 6 次，不重复上传，正文不同仍判失败。语言包处理失败的站点不再执行产品复制或保存，其他通过站点可继续。每个产品还须在该站预览通过，才进入产品操作。明确提供 Product Description 时写入目标译文；缺少时首次上架保留国际复制源描述，已存在产品保留目标站当前描述。Detail 规格字段兼容 `Specification/Specifications`、本地化标题与日本站 `仕様`。产品下架仍使用 `/api/product-delisting/preview` 和 `/api/product-delisting/submit`，关闭 `isSearchable` 并设 `whenType=0` 后回读。
@@ -133,9 +139,9 @@ HTML 文本节点中的换行、缩进和连续空格会压缩为单个空格后
 
 离线分享版位于 `outputs/i18n-converter-sheet1-20261028.zip`：解压后直接打开 `index.html`。总语言包仅读取 Sheet1，将 Category 与 Single word 拼成完整字段名，不读取 Sheet2；单产品语言包仍按 Datasheet 结构读取。支持转换后 HTML 与字段结果 Excel 下载，不包含需本地服务和绝对路径的 Datasheet 生成。
 
-本地页面的 i18n 工具将 HTML 英文文案生成新字段；单独出现的纯数字跳过，完整文案中的数字保留在原句内一起转换。单独出现的单位值、产品名称、数字上下角标、AES/TLS、度数和纯标点节点也跳过。新字段与英文原文在页面单独展示。只有单产品语言包的原文或 Key 可以判定为复用；总包仅用于字段名冲突规避，不参与复用判定。HTML 已有 Key 若不在单产品包，也归入新字段，英文原文留空提示人工补充；结果 Excel 分列“新语言包字段”和“产品包复用字段”。
+本地页面的 i18n 工具将 HTML 英文文案生成新字段；单独出现的纯数字跳过，完整文案中的数字保留在原句内一起转换。单独出现的单位值、产品名称、数字上下角标、AES/TLS、度数和纯标点节点也跳过。新字段与英文原文在页面单独展示。硬编码文案的字段复用仍只依据单产品语言包；总包不参与复用判定。HTML 已有 Key 若不在单产品包，页面转换模式仍保留原 Key、归入新字段并提示人工补英文原文；本地按路径生成 Datasheet 时会按该 Key 从总语言包回查英文原文，HTML 备份保留旧 Key 时也会尝试按旧 Key 回查，再将英文原文填入当前产品的新字段。结果 Excel 分列“新语言包字段”和“产品包复用字段”。
 
-上传单产品语言包后，解析器只接受 Datasheet 布局（第 1 列字段键、第 2 列英文原文）；硬编码英文文案会先按原文精确匹配并复用原字段，未匹配文案按用户设置的产品名称生成新字段。HTML 原有 Key 只按单产品包检查，缺失时在页面转换模式保留 Key 但列为新字段，需人工补英文原文。页面和结果 Excel 会单独列出“产品包复用字段”。本地按路径生成 Datasheet 也只用原始单产品包决定复用，不把总包或之前生成的工作簿作为复用依据；若原 HTML 使用了单产品包未收录的其他产品 Key，本地生成会从既有输出或 HTML 备份取得英文原文，改为当前产品前缀的新 Key，并同步改写 HTML。当前产品已有 Key 的译文予以保留；由其他产品 Key 新建的字段不沿用旧译文。
+上传单产品语言包后，解析器只接受 Datasheet 布局（第 1 列字段键、第 2 列英文原文）；硬编码英文文案会先按原文精确匹配并复用原字段，未匹配文案按用户设置的产品名称生成新字段。HTML 原有 Key 在页面转换模式仍只按单产品包检查，缺失时保留 Key 并列为新字段，需人工补英文原文。本地按路径生成 Datasheet 时，若 HTML 引用的 Key 不在单产品包，会按 Key 从总语言包补英文原文；HTML 备份保留了旧 Key 时也会按旧 Key 回查总语言包，再将原文迁移到当前产品的新 Key 并同步改写 HTML。当前产品已有 Key 的译文予以保留；总语言包没有可直接沿用的其他语种译文。
 
 ## 服务中心资料平台
 
@@ -156,6 +162,9 @@ HTML 文本节点中的换行、缩进和连续空格会压缩为单个空格后
 规格 HTML 的主图地址支持标准 `src` 以及常见懒加载属性 `data-src`、`data-original`、`data-lazy-src` 和 `srcset`。
 若源规格明确包含无地址的空图片占位标签，则视为源产品无规格图，目标规格会省略图片块；不会猜测或生成图片地址。
 后台产品资料操作页面用同一个操作类型下拉承载文件夹批量上架、源站同步修订、只改 Specification、只改语言包、多产品相同内容修订和产品下架；页面按模式显示必要字段。“只改语言包”留在当前页面，使用本页 Datasheet 输入和目标站点映射，仅更新语言包，不读取产品 Detail/Spec。只改 Specification 可上传欧洲云盘双工作表 Excel 并自动选择 Spec / Specification；只改语言包自动读取 Datasheet，普通单工作表文件也兼容。多产品相同部分修订可同时选择多个国家站点，对最多 50 个产品的 Detail 或 Specification 执行同一条精确删除/替换，也可只把 Specification 的 Custom Page Name 输入框修成站点固定文案，并按国家 × 产品逐项预览、保存和回读。直接修订接口可只更新 Basic Information 的 Product Description，或只更新 Specification 自定义字段名；Overview 与 Specification 内容会原样保留。
+
+文件夹批量上架遇到 Datasheet + Spec 双工作表 Excel 时，同时核对文件名和 Datasheet 首列首个有效产品 Key；Key 的末尾数字是字段序号，不属于产品型号。文件名尾部多余下载标识或词序不一致时可用 Key 收敛；实质型号不一致时保留文件名，不自动模糊选中 Kit/非 Kit 等相近产品。
+独立的 Spec 与 Datasheet 文件名中的下划线按单词空格处理；配对后以 Datasheet 文件名决定产品名，例如 `CB90x_Dual_4G_Kit_datasheet.xlsx` 识别为 `CB90x Dual 4G Kit`，不让缺少 `Dual` 的语言字段 Key 改写产品型号。
 
 已上架产品只需更新资料文案和语言包时，`/api/product-revision-sync/preview` 与 `/api/product-revision-sync/submit` 可传 `updateScope=specification-language`。该范围不读取或复制国际站源产品，明确保留目标站当前 Overview 和规格图；Product Description 若在 Datasheet 中存在或能由当前后台文案反查到唯一字段行，则按目标语种更新，缺失时才保留现值；Specification 自定义字段名按官网 tab 固定映射，HTML 顶部标题按规格内容标题映射，正文按目标语言列生成，并按稳定 Key 更新总语言包。新增语言键只追加到与本次既有键匹配最多的语言工作表，避免跨工作表重复。
 产品预览、修订、上架与回读查找产品时从 `https://shop.ezvizlife.com/goods/index` 发起。后台可能重定向到 `new-shop` 或区域新版的 `/goods/index`；最终地址、HTTP 状态及商品列表控件都验证通过才继续。旧版表格行和新版商品卡片均支持查找；真正的 404 或空后台壳仍停止。

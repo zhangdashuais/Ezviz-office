@@ -89,6 +89,8 @@
 
   const currentMode = () => operationSelect.value;
   const isBatchPublishing = () => currentMode() === "publish-batch";
+  const isSinglePublishing = () => currentMode() === "publish-single";
+  const isPublishing = () => isBatchPublishing() || isSinglePublishing();
   const isDelisting = () => currentMode() === "delist";
   const isSpecificationLanguageOnly = () => currentMode() === "specification-language";
   const isSpecificationOnly = () => currentMode() === "specification-only";
@@ -245,6 +247,11 @@
   }
 
   function autoLanguageHeader(siteCode, headers) {
+    // Spanish and Latin-American Spanish both contain "español"; prefer their
+    // distinct language IDs before falling back to the text-based match.
+    const preferred = window.productPublishingInputRules
+      .preferredPublishingLanguageHeader(siteCode, headers);
+    if (preferred) return preferred;
     const needles = languageNeedles[siteCode] || [siteCode];
     const matches = headers.filter((header) => {
       const value = header.toLowerCase();
@@ -380,7 +387,7 @@
   }
 
   async function parseExcel(file) {
-    specificationHeaders = file ? await workbookHeaders(file, "specification") : [];
+    specificationHeaders = file ? await workbookHeaders(file, "specification", isSinglePublishing()) : [];
     if (!specificationHeaders.length) {
       if (file) throw new Error("没有识别到语言列；每种语言应占相邻两列。");
     }
@@ -474,6 +481,29 @@
     return window.productPublishingInputRules.hasCombinedPublishingSheets(workbook.SheetNames);
   }
 
+  async function combinedPublishingProductName(file) {
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const sheetName = window.productPublishingInputRules.publishingSheetName(
+      workbook.SheetNames, "datasheet"
+    );
+    const sheet = workbook.Sheets[sheetName];
+    const range = sheet?.["!ref"] ? XLSX.utils.decode_range(sheet["!ref"]) : null;
+    let firstKey = "";
+    if (range) {
+      for (let row = range.s.r + 2; row <= range.e.r; row += 1) {
+        const cell = sheet[XLSX.utils.encode_cell({ r: row, c: range.s.c })];
+        const candidate = String(cell?.w ?? cell?.v ?? "").trim();
+        if (window.productPublishingInputRules.productNameFromDatasheetKey(candidate)) {
+          firstKey = candidate;
+          break;
+        }
+      }
+    }
+    return window.productPublishingInputRules.resolveCombinedPublishingProductName(
+      file.name, firstKey
+    );
+  }
+
   async function parseBatchFolder() {
     if (!window.XLSX) throw new Error("Excel 解析库尚未加载，请刷新页面后重试。");
     const groups = new Map();
@@ -482,8 +512,7 @@
       if (window.productPublishingInputRules.isOfficeTemporaryWorkbook(file.name)) continue;
       if (!/\.xlsx?$/i.test(file.name)) continue;
       if (await isCombinedPublishingWorkbook(file)) {
-        const productName = window.productPublishingInputRules
-          .productNameFromCombinedWorkbook(file.name);
+        const productName = await combinedPublishingProductName(file);
         if (!productName) throw new Error(`无法从文件名识别产品名称：${file.name}`);
         const key = productNameMatchKey(productName);
         if (groups.has(key)) throw new Error(`${productName} 存在多份欧洲云盘翻译表。`);
@@ -623,6 +652,10 @@
       form.append("languageDatasheet", languageDatasheet);
     }
     form.append("productName", productName);
+    if (isSinglePublishing()) {
+      form.append("forceTranslationOverwrite", forceTranslationOverwriteInput.checked ? "1" : "0");
+      form.append("bindProductSupport", bindProductSupportInput.checked ? "1" : "0");
+    }
     }
     Object.entries(extra || {}).forEach(([key, value]) => form.append(key, value));
     return { form, targets, signature: inputSignature(targets) };
@@ -641,6 +674,7 @@
 
   function productEndpoint(action) {
     if (isBatchPublishing()) return `/api/product-publishing/batch-${action}`;
+    if (isSinglePublishing()) return `/api/product-publishing/${action}`;
     if (isDelisting()) return `/api/product-delisting/${action}`;
     if (isContentSync()) return `/api/product-content-sync/${action}`;
     return `/api/product-revision-sync/${action}`;
@@ -1066,6 +1100,7 @@
     syncHeading.textContent = "后台产品资料操作";
     syncDescription.textContent = ({
       "publish-batch": "从本地文件夹识别多个产品，只显示 Specification 状态为 OK 的站点，再逐站执行国际站复制、Product Description 翻译、Overview/Specification 和语言包更新。",
+      "publish-single": "填写一个产品名称，分别上传 Spec 和 Datasheet；只显示 Specification 状态为 OK 的站点，再逐站预览并上架。",
       revision: "将一个源站点中已有产品的 Product Description、Detail、Specification 和语言包同步到多个已存在该产品的目标站点。只修订，不复制新产品。",
       "content-sync": "以国际站同名产品为源，一键同步目标站点的 PC Details Overview；可同时上传 Product Album 高清图并逐站替换、回读。不修改 Specifications、语言包或 Product Description，产品不存在时跳过。",
       "specification-language": "只修改目标站点已有产品的 Specification 文案、Specification 输入框名称、Product Description 和语言包；不使用源站，不改 Overview。",
@@ -1089,8 +1124,8 @@
     sourceSiteLabel.hidden = !revision;
     sourceSiteSelect.hidden = !revision;
     languageHelp.hidden = delist || common || contentSync;
-    forceTranslationOverwriteLabel.hidden = !batch;
-    bindProductSupportLabel.hidden = !batch;
+    forceTranslationOverwriteLabel.hidden = !isPublishing();
+    bindProductSupportLabel.hidden = !isPublishing();
     languageHelp.textContent = specificationOnly
       ? "只改 Specification：按目标站点选择 Specification 语言列；系统只更新 Specification 内容及 Custom Page Name 输入框，不改语言包、Overview 或 Product Description。"
       : packageOnly
@@ -1118,6 +1153,8 @@
         : "每一行都是独立映射：目标站点 → Specification 语言列 → 本站使用的 Datasheet 译文列。系统会自动匹配，执行前可逐站核对。";
     previewButton.textContent = batch
       ? "预览批量上架（不复制）"
+      : isSinglePublishing()
+        ? "预览单产品上架（不复制）"
       : delist
         ? "预览下架（不保存）"
         : contentSync
@@ -1132,6 +1169,8 @@
     submitButton.hidden = false;
     submitButton.textContent = batch
       ? "确认并批量上架"
+      : isSinglePublishing()
+        ? "确认并上架单产品"
       : delist
         ? "确认并执行下架"
         : contentSync
@@ -1146,6 +1185,7 @@
     renderTargets();
     setStatus(({
       "publish-batch": "批量上架模式：选择资料文件夹后只显示所有产品 Specification 状态均为 OK 的站点；目标站已有同名产品时跳过复制，只更新 Specification / Product Description / 语言包。",
+      "publish-single": "单产品上架：填写产品名，分别上传 Spec 和 Datasheet，再核对目标站点与语言列。",
       revision: "修订同步模式：选择源站、目标站和两份 Excel，只修改目标站点已经存在的产品。",
       "content-sync": "一键同步模式：填写产品名、可选上传 Product Album 高清图并选择目标站点；产品不存在的站点自动跳过。",
       "specification-language": "文案更新模式：不读取源站，只更新目标站已有产品的 Specification / Product Description / 语言包。",
@@ -1161,7 +1201,7 @@
   productNameInput.addEventListener("input", invalidatePreview);
   contentSyncAlbumImageInput.addEventListener("change", invalidatePreview);
   forceTranslationOverwriteInput.addEventListener("change", () => {
-    const shouldRefreshPreview = Boolean(validatedPreview) && isBatchPublishing();
+    const shouldRefreshPreview = Boolean(validatedPreview) && isPublishing();
     invalidatePreview(true);
     if (shouldRefreshPreview) {
       previewButton.click();
@@ -1172,7 +1212,7 @@
       : "已关闭冲突译文覆盖；产品上架只填空译文并保留已有译文。");
   });
   bindProductSupportInput.addEventListener("change", () => {
-    const shouldRefreshPreview = Boolean(validatedPreview) && isBatchPublishing();
+    const shouldRefreshPreview = Boolean(validatedPreview) && isPublishing();
     invalidatePreview(true);
     if (shouldRefreshPreview) {
       previewButton.click();
@@ -1314,6 +1354,8 @@
     }
     const confirmed = window.confirm(isBatchPublishing()
       ? `将批量处理 ${validatedPreview.productCount} 个产品：未上架的先复制，已存在同名产品的跳过复制并只更新 Specification / Product Description / 语言包；语言包${forceTranslationOverwriteInput.checked ? "会强制覆盖已有译文" : "只填空译文"}；Product Support ${bindProductSupportInput.checked ? "将按产品名精确匹配并绑定" : "不会绑定"}。确认继续？`
+      : isSinglePublishing()
+        ? `将上架 ${validatedPreview.productName} 到 ${validatedPreview.readyCount} 个目标站点：未上架的先复制，已存在的更新资料；语言包${forceTranslationOverwriteInput.checked ? "会覆盖已有译文" : "只填空译文"}；Product Support ${bindProductSupportInput.checked ? "将按产品名精确匹配并绑定" : "不会绑定"}。确认继续？`
       : isDelisting()
         ? `将执行 ${validatedPreview.readyCount} 项下架：取消 Searchable，并把 Type of listing 改为 No Set Uptime。确认继续？`
         : isContentSync()
