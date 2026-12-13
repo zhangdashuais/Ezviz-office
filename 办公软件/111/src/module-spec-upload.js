@@ -4,6 +4,9 @@
   const langSelect = document.getElementById("specLangSelect");
   const titleInput = document.getElementById("specTitleInput");
   const imageSrcInput = document.getElementById("specImageSrcInput");
+  const imageFileInput = document.getElementById("specImageFileInput");
+  const imageUploadBtn = document.getElementById("specImageUploadBtn");
+  const imageUploadStatus = document.getElementById("specImageUploadStatus");
   const imageAltInput = document.getElementById("specImageAltInput");
   const generateBtn = document.getElementById("specGenerateBtn");
   const statusEl = document.getElementById("specStatus");
@@ -234,7 +237,7 @@
     }
   });
 
-  generateBtn.addEventListener("click", () => {
+  function generate() {
     const langIndex = Number(langSelect.value || 0);
     const excelData = excelDataByLang[langIndex] || [];
 
@@ -256,7 +259,44 @@
     copyPcBtn.disabled = false;
     copyMobileBtn.disabled = false;
     setStatus("生成完成，已按标准表格结构输出并忽略 OK 状态行。", "ok");
-  });
+  }
+
+  generateBtn.addEventListener("click", generate);
+  if (imageFileInput && window.EzvizAssetUpload) {
+    const { supportedImage, uploadImage } = window.EzvizAssetUpload;
+
+    function setUploadStatus(message, type = "") {
+      imageUploadStatus.hidden = false;
+      imageUploadStatus.textContent = message;
+      imageUploadStatus.className = "status" + (type ? " " + type : "");
+    }
+
+    imageUploadBtn.addEventListener("click", () => imageFileInput.click());
+    imageFileInput.addEventListener("change", async () => {
+      const file = imageFileInput.files[0];
+      if (!file) return;
+      imageFileInput.value = "";
+      if (!supportedImage.test(file.name)) {
+        setUploadStatus("请选择 AVIF、GIF、JPG、PNG、SVG 或 WebP 图片。", "warn");
+        return;
+      }
+
+      imageUploadBtn.disabled = generateBtn.disabled = true;
+      imageSrcInput.readOnly = true;
+      setUploadStatus("正在上传图片…");
+      try {
+        imageSrcInput.value = await uploadImage(file);
+        const hasSpec = Boolean(excelDataByLang[Number(langSelect.value || 0)]?.length);
+        if (hasSpec) generate();
+        setUploadStatus(hasSpec ? "图片已上传，PC 和 Mobile HTML 已更新。" : "图片已上传，地址已填入。请选择 Excel 文件。", "ok");
+      } catch (error) {
+        setUploadStatus("图片上传失败：" + error.message, "warn");
+      } finally {
+        imageSrcInput.readOnly = false;
+        imageUploadBtn.disabled = generateBtn.disabled = false;
+      }
+    });
+  }
 
   copyPcBtn.addEventListener("click", () => copyText(pcOutput.value, "PC HTML"));
   copyMobileBtn.addEventListener("click", () => copyText(mobileOutput.value, "Mobile HTML"));

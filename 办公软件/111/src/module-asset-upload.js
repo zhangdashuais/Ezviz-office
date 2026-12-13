@@ -9,7 +9,7 @@
 
   if (!filesInput || !folderInput || !uploadBtn || !copyBtn || !clearBtn || !statusEl || !outputEl) return;
 
-  const ACCEPTED_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)$/i;
+  const { supportedImage, uploadImage } = window.EzvizAssetUpload;
 
   function setStatus(message, type) {
     statusEl.textContent = message;
@@ -20,21 +20,10 @@
     const selected = [...(filesInput.files || []), ...(folderInput.files || [])];
     const unique = new Map();
     selected.forEach((file) => {
-      if (!ACCEPTED_FILE.test(file.name)) return;
+      if (!supportedImage.test(file.name)) return;
       unique.set(`${file.webkitRelativePath || file.name}:${file.size}:${file.lastModified}`, file);
     });
     return [...unique.values()];
-  }
-
-  async function uploadFile(file) {
-    const formData = new FormData();
-    formData.append("file", file, file.name);
-    const response = await fetch("/api/assets/upload-image", { method: "POST", body: formData });
-    const payload = await response.json();
-    if (!response.ok || !payload.ok || !payload.url) {
-      throw new Error(payload.error || "上传失败");
-    }
-    return payload.url;
   }
 
   function renderResults(results) {
@@ -64,7 +53,7 @@
     for (const [index, file] of files.entries()) {
       setStatus(`正在上传 ${index + 1}/${files.length}：${file.name}`);
       try {
-        results.push({ file, ok: true, url: await uploadFile(file) });
+        results.push({ file, ok: true, url: await uploadImage(file) });
       } catch (error) {
         results.push({ file, ok: false, error: error?.message || String(error) });
       }

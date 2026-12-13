@@ -295,12 +295,17 @@
           <div class="row">
             <label>标题</label>
             <input id="specTitleInput" type="text" value="Specifications" style="width: 240px;">
-            <label>图片地址</label>
-            <input id="specImageSrcInput" type="text" placeholder="https://mfs.ezvizlife.com/..." style="flex: 1;">
-            <label>图片说明</label>
+            <label for="specImageAltInput">图片说明</label>
             <input id="specImageAltInput" type="text" style="width: 220px;">
-            <button id="specGenerateBtn">生成</button>
           </div>
+          <div class="row">
+            <label for="specImageSrcInput">图片地址</label>
+            <input id="specImageSrcInput" type="text" placeholder="https://mfs.ezvizlife.com/..." style="flex: 1;">
+            <input id="specImageFileInput" type="file" accept=".avif,.gif,.jpeg,.jpg,.png,.svg,.webp" hidden>
+            <button id="specImageUploadBtn" type="button">上传图片</button>
+            <button id="specGenerateBtn" type="button">生成</button>
+          </div>
+          <div id="specImageUploadStatus" class="status" role="status" hidden></div>
         </div>
 
         <div id="specStatus" class="status">请先选择 Excel 文件。</div>
@@ -987,7 +992,8 @@
   <script src="src/inline-output.js?v=20261112-2"></script>
   <script src="src/module-task-progress.js?v=20261213-2"></script>
   <script type="module" src="src/main-default.js?v=20261213"></script>
-  <script src="src/module-asset-upload.js?v=20260924-1"></script>
+  <script src="src/asset-upload-client.js"></script>
+  <script src="src/module-asset-upload.js?v=20261213-2"></script>
   <script src="src/module-ai-badge.js?v=20261116-3"></script>
   <script src="src/module-html-ai-badge.js?v=20261116-1"></script>
   <script src="src/module-blog-ai-badge.js?v=20261116-1"></script>
@@ -995,7 +1001,8 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="src/module-spec-upload.js?v=20261018-1"></script>
+  <script src="src/language-column-filter-rules.js?v=20260814-1"></script>
+  <script src="src/module-spec-upload.js?v=20261213-2"></script>
   <script src="src/i18n-conversion-rules.js?v=20261013-3"></script>
   <script src="src/module-local-i18n.js"></script>
   <script src="src/module-text.js?v=20261102-2"></script>
