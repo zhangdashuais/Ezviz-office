@@ -38,6 +38,13 @@
 
   monitor.onclick = () => show(true);
   workspace.onclick = byId("backToTools").onclick = () => show(false);
+  document.querySelectorAll(".monitor-shortcut[data-jump-target]").forEach(button => {
+    button.onclick = () => {
+      const target = nav.querySelector(`.nav-item[data-target="${button.dataset.jumpTarget}"]`);
+      if (target) target.click();
+      else show(false);
+    };
+  });
   menu.onclick = () => toggleMenu(!nav.classList.contains("open"));
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && nav.classList.contains("open")) {
@@ -64,7 +71,7 @@
       selected = item;
       show(false);
       const select = byId("revisionSyncOperation");
-      if (item.dataset.operation && select) {
+      if (item.dataset.operation && select && !select.closest("[inert]")) {
         select.value = item.dataset.operation;
         select.dispatchEvent(new Event("change"));
       }

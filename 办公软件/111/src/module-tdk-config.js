@@ -1,6 +1,6 @@
 /** 国家站点 TDK 配置：服务端解析 Excel，并复用所选站点后台登录态直接提交接口。 */
 (function () {
-  const serviceBase = "http://localhost:3217";
+  const serviceBase = window.location.origin;
   const siteSelect = document.getElementById("tdkSiteSelect");
   const excelInput = document.getElementById("tdkExcelInput");
   const validateButton = document.getElementById("tdkValidateBtn");

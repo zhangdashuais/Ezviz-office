@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Akiitu 工作台</title>
-  <link rel="stylesheet" href="assets/style.css?v=20261213-2">
+  <link rel="stylesheet" href="assets/style.css?v=20261213-7">
 </head>
 <body>
   <nav class="sidebar" id="tools" aria-label="工具导航">
@@ -67,10 +67,16 @@
       <h1 id="pageTitle" class="page-title">一键内联打包</h1>
       <section id="tab-monitor" class="tab-content">
         <div class="card monitor-empty">
-          <svg width="68" height="68" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="7" width="40" height="29" rx="5"/><path d="M10 22h7l4-9 6 17 4-8h7M24 36v6m-9 0h18"/></svg>
-          <h3>监测功能待开放</h3>
-          <p class="desc">此处暂未接入监测数据。</p>
-          <button id="backToTools">返回工具箱</button>
+          <svg width="56" height="56" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="7" width="40" height="29" rx="5"/><path d="M10 22h7l4-9 6 17 4-8h7M24 36v6m-9 0h18"/></svg>
+          <h3>监测中心快捷入口</h3>
+          <p class="desc">可从这里直接进入官网定时巡查、首页活动链接检查或 GA4 / Search Console 数据看板。</p>
+          <div class="monitor-shortcuts">
+            <button type="button" class="monitor-shortcut" data-jump-target="tab-ezviz-site-audit">EZVIZ 官网定时巡查</button>
+            <button type="button" class="monitor-shortcut" data-jump-target="tab-campaign-tools">Banner / Popup 链接检查</button>
+            <button type="button" class="monitor-shortcut" data-jump-target="tab-ga4">GA4 / GSC 数据连接</button>
+            <a class="button" href="google-data.html">打开 GA4 / GSC 看板 ↗</a>
+          </div>
+          <button id="backToTools" type="button">返回工具箱</button>
         </div>
       </section>
       <div id="tab-inline" class="tab-content active">
@@ -145,8 +151,8 @@
           <canvas id="aiBadgeCanvas" style="max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; background: #f8fafc;"></canvas>
         </div>
         <div class="card">
-          <h3>网页 HTML 打标</h3>
-          <p class="desc">为页面内每个 section 的所选角落添加同款 AI 标识，距边缘 8px；单独的 img 不打标。保留原网页结构与图片文件，生成的代码可复制或下载。</p>
+          <h3>网页 HTML 打标（与上方标志文案同步）</h3>
+          <p class="desc">使用上方“标志文案 / 字体大小”为页面内每个 <code>&lt;section&gt;</code> 添加同款 AI 标识；如需自动跳过末尾纯文字说明区且防止重复打标，请使用左侧独立的“HTML Section AI 标志”工具。</p>
           <label for="aiBadgeHtmlPosition">打标位置</label>
           <select id="aiBadgeHtmlPosition"><option value="bottom-right">右下</option><option value="top-right">右上</option></select>
           <label for="aiBadgeHtmlFile">上传 HTML 文件（也可直接粘贴）</label>
@@ -539,6 +545,7 @@
             加载站点后即可选择多个国家；上传文件后再补充语言列映射。
           </div>
           <div class="row">
+            <button id="revisionSyncExecute" type="button" hidden>直接同步 Overview</button>
             <button id="revisionSyncPreview" type="button">预览批量上架（不复制）</button>
             <button id="revisionSyncSubmit" type="button" disabled>确认并批量上架</button>
           </div>
@@ -547,6 +554,7 @@
         <div id="revisionSyncResultCard" class="card">
           <h3>预览与执行结果</h3>
           <button id="revisionSyncReviewDownload" type="button" hidden>下载已有译文人工校对清单 CSV</button>
+          <div id="revisionSyncVisualReport" class="diff-report" hidden></div>
           <textarea id="revisionSyncOutput" placeholder="源站点图片信息、Detail / Specification / 语言包变更项和回读结果会显示在这里..."></textarea>
         </div>
         </div>
@@ -987,10 +995,10 @@
     </main>
   </div>
 
-  <script src="src/ui.js?v=20261213-2"></script>
+  <script src="src/ui.js?v=20261213-7"></script>
   <script src="src/css-scope.js?v=20260821-1"></script>
   <script src="src/inline-output.js?v=20261112-2"></script>
-  <script src="src/module-task-progress.js?v=20261213-2"></script>
+  <script src="src/module-task-progress.js?v=20261213-6"></script>
   <script type="module" src="src/main-default.js?v=20261213"></script>
   <script src="src/asset-upload-client.js"></script>
   <script src="src/module-asset-upload.js?v=20261213-2"></script>
@@ -1010,10 +1018,11 @@
   <script src="src/product-publishing-input-rules.js?v=20261209-4"></script>
   <script src="src/module-product-empty-link.js?v=20261008-1"></script>
   <script src="src/module-product-availability.js?v=20261015-1"></script>
-  <script src="src/module-product-revision-sync.js?v=20261209-3"></script>
+  <script src="src/content-sync-report.js?v=20261213-7"></script>
+  <script src="src/module-product-revision-sync.js?v=20261213-7"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
   <script src="src/module-detail-address-replacement.js?v=20260814-6"></script>
-  <script src="src/module-tdk-config.js"></script>
+  <script src="src/module-tdk-config.js?v=20261213-6"></script>
   <script src="src/module-campaign-tools.js?v=20261120-1"></script>
   <script src="src/module-ezviz-site-audit.js"></script>
   <script src="src/module-ga4.js"></script>

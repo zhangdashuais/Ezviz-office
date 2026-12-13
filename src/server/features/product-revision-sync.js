@@ -1,3 +1,4 @@
+const { createContentSync, overviewChanges } = require("./product-content-sync");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -1424,10 +1425,10 @@ function createProductRevisionSyncFeature(deps) {
     };
   }
 
-  async function readSource(request, body, logs) {
+  async function readSource(request, body, logs, options = {}) {
     logLine(logs, `读取源站产品：${request.sourceSite.name} / ${request.productName}`);
     const session = await prepareSiteSession(request.sourceSite, body, logs);
-    const snapshot = await readProductSnapshot(session.page, request.productName, logs);
+    const snapshot = await readProductSnapshot(session.page, request.productName, logs, "", options);
     const image = extractSpecificationImage(snapshot.detail.specifications);
     if (!image.src) {
       logLine(logs, "国际站 Specification 没有可用图片，目标规格将保持无图片状态。");
@@ -1803,6 +1804,7 @@ function createProductRevisionSyncFeature(deps) {
           || result.specificationFieldNameChanged || result.descriptionChanged;
         results.push({ status: changed ? "ready" : "no-change", site, productName, result });
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         if (/page|context|browser.*closed/i.test(error?.message || "")) sessions.delete(site.siteCode);
         results.push({ status: "failed", site, productName, error: error?.message || String(error) });
       }
@@ -1856,6 +1858,7 @@ function createProductRevisionSyncFeature(deps) {
         );
         results.push({ status: "completed", site, productName, result });
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         if (/page|context|browser.*closed/i.test(error?.message || "")) sessions.delete(siteCode);
         results.push({ status: "failed", site, productName, error: error?.message || String(error) });
       }
@@ -1871,231 +1874,12 @@ function createProductRevisionSyncFeature(deps) {
     };
   }
 
-  function contentSyncRequest(body) {
-    const sites = getCampaignSites(readCampaignConfig()).filter((site) => site.enabled !== false);
-    return validateRevisionRequest({ ...(body || {}), sourceSiteCode: "hq" }, sites);
-  }
-
-  function parseContentSyncFingerprints(value) {
-    if (!value) return {};
-    if (typeof value === "object") return value;
-    try {
-      const parsed = JSON.parse(value);
-      return parsed && typeof parsed === "object" ? parsed : {};
-    } catch {
-      throw new Error("目标产品预览指纹格式不正确，请重新预览。");
-    }
-  }
-
-  function contentSyncAlbumImageSource(body, file) {
-    return String(file?.path || body?.productAlbumImageUrl || "").trim();
-  }
-
-  async function previewContentSyncAlbum(site, productName, imageSource, body, logs) {
-    if (!imageSource) return null;
-    if (!detailAddressReplacementFeature?.preview) {
-      throw new Error("Details 一键同步缺少 Product Album 高清图预览能力。");
-    }
-    return detailAddressReplacementFeature.preview({
-      ...(body || {}),
-      sites: [site.siteCode],
-      items: [{ productName, productAlbumImage: imageSource }]
-    }, logs);
-  }
-
-  async function submitContentSyncAlbum(site, productName, imageSource, body, logs) {
-    if (!imageSource) return null;
-    if (!detailAddressReplacementFeature?.submit) {
-      throw new Error("Details 一键同步缺少 Product Album 高清图替换能力。");
-    }
-    return detailAddressReplacementFeature.submit({
-      ...(body || {}),
-      sites: [site.siteCode],
-      items: [{ productName, productAlbumImage: imageSource }]
-    }, logs);
-  }
-
-  async function previewContentSync(body, productAlbumImageFile, logs) {
-    if (Array.isArray(productAlbumImageFile) && logs === undefined) {
-      logs = productAlbumImageFile;
-      productAlbumImageFile = null;
-    }
-    const request = contentSyncRequest(body);
-    const source = await readSource(request, body, logs);
-    const albumImageSource = contentSyncAlbumImageSource(body, productAlbumImageFile);
-    const results = [];
-    for (const target of request.targets) {
-      try {
-        const session = await prepareSiteSession(target.site, body, logs);
-        const existing = await productExistsInCurrentSite(session.page, request.productName, logs);
-        if (!existing.exists) {
-          results.push({ status: "skipped", site: target.site, productName: request.productName });
-          continue;
-        }
-        const current = await readProductSnapshot(
-          session.page, request.productName, logs, "", { requireSpecifications: false }
-        );
-        const detailChanged = current.detail.overview !== source.snapshot.detail.overview;
-        const albumPreview = await previewContentSyncAlbum(
-          target.site, request.productName, albumImageSource, body, logs
-        );
-        const albumChanged = Boolean(albumPreview?.matchCount);
-        const specificationChanged = false;
-        results.push({
-          status: detailChanged || albumChanged ? "ready" : "no-change",
-          site: target.site,
-          productName: request.productName,
-          goodsId: current.goodsId,
-          fingerprint: contentSyncFingerprint(current),
-          detailChanged,
-          albumChanged,
-          albumMatchCount: albumPreview?.matchCount || 0,
-          specificationChanged,
-          currentOverviewLength: current.detail.overview.length,
-          desiredOverviewLength: source.snapshot.detail.overview.length,
-          currentSpecificationLength: current.detail.specifications.length
-        });
-      } catch (error) {
-        results.push({
-          status: "failed",
-          site: target.site,
-          productName: request.productName,
-          error: error?.message || String(error)
-        });
-      }
-    }
-    return {
-      mode: "product-content-sync-preview",
-      productName: request.productName,
-      source: {
-        site: request.sourceSite,
-        goodsId: source.snapshot.goodsId,
-        fingerprint: contentSyncFingerprint(source.snapshot),
-        overviewLength: source.snapshot.detail.overview.length,
-        specificationLength: source.snapshot.detail.specifications.length
-      },
-      albumImageRequested: Boolean(albumImageSource),
-      targetCount: results.length,
-      readyCount: results.filter((item) => item.status === "ready").length,
-      noChangeCount: results.filter((item) => item.status === "no-change").length,
-      skippedCount: results.filter((item) => item.status === "skipped").length,
-      failedCount: results.filter((item) => item.status === "failed").length,
-      results
-    };
-  }
-
-  async function submitContentSync(body, productAlbumImageFile, logs) {
-    if (Array.isArray(productAlbumImageFile) && logs === undefined) {
-      logs = productAlbumImageFile;
-      productAlbumImageFile = null;
-    }
-    const request = contentSyncRequest(body);
-    const source = await readSource(request, body, logs);
-    const albumImageSource = contentSyncAlbumImageSource(body, productAlbumImageFile);
-    const expectedSourceFingerprint = normalize(body?.expectedSourceFingerprint);
-    if (!expectedSourceFingerprint
-      || expectedSourceFingerprint !== contentSyncFingerprint(source.snapshot)) {
-      throw new Error("国际站产品内容在预览后发生变化，请重新预览。");
-    }
-    const expectedTargets = parseContentSyncFingerprints(body?.expectedTargetFingerprints);
-    const results = [];
-    for (const target of request.targets) {
-      try {
-        const session = await prepareSiteSession(target.site, body, logs);
-        const existing = await productExistsInCurrentSite(session.page, request.productName, logs);
-        if (!existing.exists) {
-          results.push({ status: "skipped", site: target.site, productName: request.productName });
-          continue;
-        }
-        const before = await readProductSnapshot(
-          session.page, request.productName, logs, "", { requireSpecifications: false }
-        );
-        const expectedFingerprint = normalize(expectedTargets[target.site.siteCode]);
-        if (!expectedFingerprint) {
-          results.push({
-            status: "skipped",
-            site: target.site,
-            productName: request.productName,
-            error: "该站点没有可执行的预览快照，未保存。"
-          });
-          continue;
-        }
-        if (expectedFingerprint !== contentSyncFingerprint(before)) {
-          throw new Error("目标产品内容在预览后发生变化，请重新预览。");
-        }
-        const detailChanged = before.detail.overview !== source.snapshot.detail.overview;
-        if (!detailChanged && !albumImageSource) {
-          results.push({ status: "no-change", site: target.site, productName: request.productName, goodsId: before.goodsId });
-          continue;
-        }
-        const saved = detailChanged
-          ? await saveProductContentAndVerify({
-              page: session.page,
-              productName: request.productName,
-              logs,
-              overview: source.snapshot.detail.overview,
-              specifications: before.detail.specifications,
-              productDescription: before.productDescription,
-              currentSpecificationFieldName: before.detail.specificationsFieldName,
-              nextSpecificationFieldName: before.detail.specificationsFieldName,
-              goodsId: before.goodsId,
-              requireSpecificationField: false,
-              fillAdsProductTitle: false
-            })
-          : { after: before, readback: { verification: { detail: true } } };
-        const albumSubmit = await submitContentSyncAlbum(
-          target.site, request.productName, albumImageSource, body, logs
-        );
-        const albumFailed = Boolean(albumSubmit && albumSubmit.completedCount !== 1);
-        const customFieldChanges = contentSyncCustomFieldChanges(
-          before.pcView.customs, saved.after.pcView.customs
-        );
-        results.push({
-          status: customFieldChanges.length || albumFailed ? "completed-with-warning" : "completed",
-          site: target.site,
-          productName: request.productName,
-          goodsId: saved.after.goodsId,
-          detail: saved.readback.verification.detail ? "passed" : "failed",
-          album: albumImageSource ? (albumFailed ? "failed" : "passed") : "not-requested",
-          albumError: albumFailed
-            ? albumSubmit?.results?.[0]?.error || albumSubmit?.error || "Product Album 高清图替换失败。"
-            : "",
-          specification: customFieldChanges.length ? "changed-after-save" : "preserved",
-          customFieldChanges
-        });
-      } catch (error) {
-        const readback = error?.readback;
-        results.push({
-          status: error?.saveAccepted ? "saved-unverified" : "failed",
-          site: target.site,
-          productName: request.productName,
-          error: error?.message || String(error),
-          ...(readback ? {
-            readback: {
-              ...readback.verification,
-              overviewDifference: contentSyncDifference(
-                source.snapshot.detail.overview, readback.snapshot.detail.overview
-              )
-            }
-          } : {})
-        });
-      }
-    }
-    return {
-      mode: "product-content-sync-submit",
-      productName: request.productName,
-      sourceSite: request.sourceSite,
-      albumImageRequested: Boolean(albumImageSource),
-      targetCount: results.length,
-      completedCount: results.filter((item) => item.status === "completed").length,
-      warningCount: results.filter((item) => item.status === "completed-with-warning").length,
-      unverifiedCount: results.filter((item) => item.status === "saved-unverified").length,
-      noChangeCount: results.filter((item) => item.status === "no-change").length,
-      skippedCount: results.filter((item) => item.status === "skipped").length,
-      failedCount: results.filter((item) => item.status === "failed").length,
-      results
-    };
-  }
+  const contentSync = createContentSync({
+    getCampaignSites, readCampaignConfig, validateRevisionRequest, readSource,
+    prepareSiteSession, productExistsInCurrentSite, readProductSnapshot,
+    saveProductContentAndVerify, detailAddressReplacementFeature, normalize,
+    contentSyncFingerprint, contentSyncCustomFieldChanges, contentSyncDifference
+  });
 
   async function searchProductAvailability(body, logs) {
     const productName = normalize(body?.productName);
@@ -2516,6 +2300,7 @@ function createProductRevisionSyncFeature(deps) {
               warnings.push({ type: "product-support", message: productSupport.message });
             }
           } catch (error) {
+            if (error?.code === "TASK_CANCELLED") throw error;
             productSupport = { status: "failed", message: error?.message || String(error) };
             warnings.push({ type: "product-support", message: productSupport.message });
           }
@@ -2553,6 +2338,9 @@ function createProductRevisionSyncFeature(deps) {
           currentProductDescription: current?.productDescription || "",
           desiredProductDescription: desired.productDescription.description,
           productDescriptionHeader: desired.productDescription.translationHeader,
+          overviewChanges: detailChanged ? overviewChanges(current.detail.overview, targetSource.snapshot.detail.overview) : [],
+          specificationChanges: specificationChanged
+            ? overviewChanges((current || targetSource.snapshot).detail.specifications, desired.specifications) : [],
           currentOverviewLength: current?.detail.overview.length || 0,
           desiredOverviewLength: targetSource.snapshot.detail.overview.length,
           currentSpecificationLength: current?.detail.specifications.length || 0,
@@ -2567,6 +2355,7 @@ function createProductRevisionSyncFeature(deps) {
           warnings
         });
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         results.push({
           status: "failed",
           site: target.site,
@@ -2715,6 +2504,7 @@ function createProductRevisionSyncFeature(deps) {
             generated = nextGenerated;
             packageInfo = readLanguagePackage(generated.filePath, downloaded.langCode);
           } catch (error) {
+            if (error?.code === "TASK_CANCELLED") throw error;
             throw new Error(`${entry.productName} 语言数据预检失败：${error?.message || String(error)}`);
           }
         }
@@ -2747,6 +2537,7 @@ function createProductRevisionSyncFeature(deps) {
         results.push({ status: "completed", site: target.site, changedCellCount,
           preservedExistingCount, preservedExisting, warnings });
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         const message = `${target.site.name} 语言包处理失败，已停止该站点产品上架：${error?.message || String(error)}`;
         logLine(logs, message);
         results.push({
@@ -3165,6 +2956,7 @@ function createProductRevisionSyncFeature(deps) {
               warnings.push({ type: "product-support", message: productSupport.message });
             }
           } catch (error) {
+            if (error?.code === "TASK_CANCELLED") throw error;
             productSupport = { status: "failed", message: error?.message || String(error) };
             components.productSupport = "warning";
             warnings.push({ type: "product-support", message: productSupport.message });
@@ -3197,6 +2989,7 @@ function createProductRevisionSyncFeature(deps) {
           components
         });
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         results.push({
           status: "failed",
           site: target.site,
@@ -3264,8 +3057,7 @@ function createProductRevisionSyncFeature(deps) {
     searchBackendProducts,
     previewCommonRevision,
     submitCommonRevision,
-    previewContentSync,
-    submitContentSync,
+    ...contentSync,
     searchProductAvailability
   };
 }

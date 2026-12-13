@@ -4,8 +4,10 @@ function registerProductRevisionSyncRoutes(app, deps) {
     feature,
     batchFeature,
     delistingFeature,
-    logLine
+    logLine,
+    runWithShopLock
   } = deps;
+  const withLock = runWithShopLock || ((_label, fn) => fn());
 
   const excelArgs = (req) => {
     const updateScope = String(req.body?.updateScope || "").trim().toLowerCase();
@@ -24,9 +26,16 @@ function registerProductRevisionSyncRoutes(app, deps) {
   async function handle(req, res, operation, label, buildArgs, allowServerError) {
     const logs = [];
     try {
-      const result = await operation(...buildArgs(req), logs);
+      const args = buildArgs(req);
+      const result = await withLock(label, () => operation(...args, logs));
       res.json({ ok: true, logs, result });
     } catch (error) {
+      if (error?.code === "TASK_CANCELLED") {
+        return res.status(499).json({ ok: false, cancelled: true, error: "任务已由用户停止。", logs });
+      }
+      if (error?.code === "SHOP_BROWSER_BUSY") {
+        return res.status(409).json({ ok: false, busy: true, error: error.message, logs });
+      }
       const message = error?.message || String(error);
       logLine(logs, `${label}失败：${message}`);
       const status = allowServerError
@@ -49,6 +58,7 @@ function registerProductRevisionSyncRoutes(app, deps) {
     ["/api/product-revision/common-preview", upload.none(), feature.previewCommonRevision, "common revision preview", delistingArgs, true],
     ["/api/product-revision/common-submit", upload.none(), feature.submitCommonRevision, "common revision submit", delistingArgs, true],
     ["/api/product-content-sync/preview", upload.single("productAlbumImage"), feature.previewContentSync, "product content sync preview", contentSyncArgs, true],
+    ["/api/product-content-sync/execute", upload.none(), feature.executeContentSync, "Overview 直接同步", delistingArgs, true],
     ["/api/product-content-sync/submit", upload.single("productAlbumImage"), feature.submitContentSync, "product content sync submit", contentSyncArgs, true],
     ["/api/product-availability/search", upload.none(), feature.searchProductAvailability, "product availability search", delistingArgs, true],
     ["/api/product-publishing/preview", excelUpload, feature.previewPublishing, "product publishing preview", excelArgs, true],

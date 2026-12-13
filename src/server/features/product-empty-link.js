@@ -480,6 +480,7 @@ function createProductEmptyLinkFeature(deps) {
         });
         logLine(logs, `创建并回读通过：${item.productName} / ${goodsId}`);
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         results.push({
           productName: item.productName,
           status: "failed",

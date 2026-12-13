@@ -14,8 +14,10 @@
   const clearTargetsButton = document.getElementById("revisionSyncClearTargets");
   const selectedCountElement = document.getElementById("revisionSyncSelectedCount");
   const previewButton = document.getElementById("revisionSyncPreview");
+  const executeButton = document.getElementById("revisionSyncExecute");
   const submitButton = document.getElementById("revisionSyncSubmit");
   const statusElement = document.getElementById("revisionSyncStatus");
+  const visualReportElement = document.getElementById("revisionSyncVisualReport");
   const outputElement = document.getElementById("revisionSyncOutput");
   const reviewDownloadButton = document.getElementById("revisionSyncReviewDownload");
   const folderInput = document.getElementById("revisionSyncFolder");
@@ -123,8 +125,27 @@
     }[character]));
   }
 
+  function updateSyncActions() {
+    if (!executeButton) return;
+    const direct = isContentSync() && !contentSyncAlbumImageInput.files.length;
+    executeButton.hidden = !direct || Boolean(validatedPreview);
+    submitButton.hidden = direct && !validatedPreview;
+    if (isContentSync()) {
+      targetsHelp.textContent = direct
+        ? "直接同步会用国际站同名产品的 Overview 覆盖所选站点，跳过相同或缺失的产品。也可先预览差异再确认。"
+        : "已选择高清图。请先预览 Overview 和相册变更，再确认同步。";
+    }
+  }
+
+  function clearVisualReport() {
+    if (!visualReportElement) return;
+    visualReportElement.innerHTML = "";
+    visualReportElement.hidden = true;
+  }
+
   function invalidatePreview(keepOverwriteChoice = false) {
     validatedPreview = null;
+    updateSyncActions();
     validatedSignature = "";
     submitButton.disabled = true;
     reviewRows = [];
@@ -683,57 +704,15 @@
   function renderProductResult(data, submitting) {
     if (isBatchPublishing()) submitting ? renderBatchSubmit(data) : renderBatchPreview(data);
     else if (isDelisting()) renderDelisting(data);
-    else if (isContentSync()) renderContentSync(data);
+    else if (isContentSync()) showLines(window.contentSyncReport.contentSyncLines(data.result), data);
     else submitting ? renderSubmit(data) : renderPreview(data);
+    window.contentSyncReport?.renderVisualReport?.(visualReportElement, data.result);
     appendPublishingReviewList(data.result);
-  }
-
-  function renderContentSync(data) {
-    const result = data.result;
-    const preview = result.mode === "product-content-sync-preview";
-    const lines = [
-      preview ? "Details 一键同步预览（尚未保存）" : "Details 一键同步结果",
-      `产品：${result.productName}`,
-      `源站点：International (hq)${result.source?.goodsId ? ` / Goods ID ${result.source.goodsId}` : ""}`,
-      preview
-        ? `目标 ${result.targetCount}：待同步 ${result.readyCount}，内容相同 ${result.noChangeCount}，产品不存在 ${result.skippedCount}，失败 ${result.failedCount}`
-        : `目标 ${result.targetCount}：完成 ${result.completedCount}，已同步但需核查 ${result.warningCount || 0}，已保存待核验 ${result.unverifiedCount || 0}，内容相同 ${result.noChangeCount}，产品不存在/无快照 ${result.skippedCount}，失败 ${result.failedCount}`,
-      "",
-      result.albumImageRequested
-        ? "同步 PC Details → Overview，并替换 Product Album 高清图；不修改 Specifications、语言包或 Product Description。"
-        : "仅同步 PC Details → Overview；不修改 Specifications、语言包、Product Description 或其他配置。"
-    ];
-    result.results.forEach((item) => {
-      const label = item.status === "ready" ? "待同步"
-        : item.status === "completed" ? "完成并回读通过"
-          : item.status === "completed-with-warning" ? "Overview 已回读通过，其他字段需核查"
-            : item.status === "saved-unverified" ? "保存请求成功，回读未确认"
-          : item.status === "no-change" ? "跳过（内容相同）"
-            : item.status === "skipped" ? "跳过（产品不存在或无可执行快照）" : "失败";
-      lines.push(`- ${item.site.name} (${item.site.siteCode}) | ${label}${item.error ? ` | ${item.error}` : ""}`);
-      if (preview && item.status !== "skipped" && item.status !== "failed") {
-        lines.push(`  · Details：${item.detailChanged ? "将替换" : "相同"} (${item.currentOverviewLength} → ${item.desiredOverviewLength} 字符)`);
-        if (result.albumImageRequested) {
-          lines.push(`  · Product Album 高清图：${item.albumChanged ? "将替换" : "未找到可替换字段"}`);
-        }
-      }
-      if (!preview && result.albumImageRequested) {
-        lines.push(`  · Product Album 高清图：${item.album === "passed" ? "回读通过" : item.album === "failed" ? `失败（${item.albumError || "未确认"}）` : "未执行"}`);
-      }
-      (item.customFieldChanges || []).forEach((change) => {
-        lines.push(`  · 自定义字段 ${change.index}：${change.beforeName} → ${change.afterName}${change.valueChanged ? "，内容不同" : ""}`);
-        if (change.valueChanged) lines.push(`    首处差异 ${change.difference.offset + 1} 字符，长度 ${change.difference.beforeLength} → ${change.difference.afterLength}；保存前「${change.difference.beforeExcerpt}」，回读「${change.difference.afterExcerpt}」`);
-      });
-      if (item.readback?.overviewDifference && !item.readback.detail) {
-        const difference = item.readback.overviewDifference;
-        lines.push(`  · Overview 首处差异 ${difference.offset + 1} 字符，长度 ${difference.beforeLength} → ${difference.afterLength}；国际站「${difference.beforeExcerpt}」，回读「${difference.afterExcerpt}」`);
-      }
-    });
-    showLines(lines, data);
   }
 
   function showRequestError(prefix, error) {
     const message = error.message || error;
+    clearVisualReport();
     outputElement.value = [`${prefix}失败：${message}`, ...(error.logs || [])].join("\n");
     setStatus(`${prefix}失败：${message}`, "warn");
   }
@@ -845,6 +824,8 @@
         `  · Detail：${item.detailChanged ? "将替换" : "相同"} `
         + `(${item.currentOverviewLength} → ${item.desiredOverviewLength} 字符)`
       );
+      window.contentSyncReport.appendChanges(lines, item.overviewChanges, "Overview");
+      window.contentSyncReport.appendChanges(lines, item.specificationChanges, "Specification");
       if (!packageOnly) lines.push(
         `  · Specification：${item.specificationChanged ? "将替换" : "相同"} `
         + `(${item.currentSpecificationLength} → ${item.desiredSpecificationLength} 字符)`
@@ -1108,7 +1089,7 @@
       "language-only": "只修改目标站点当前语言包；可上传普通 Datasheet 或欧洲云盘双工作表 Excel，系统自动读取 Datasheet 工作表。",
       common: "在下方表单中选择多个站点和多个产品，对 Detail 或 Specification 执行同一条精确删除/替换；不操作语言包。",
       delist: "只关闭 Searchable，并将 Type of listing 设为 No Set Uptime。"
-    })[currentMode()] || "选择操作类型后，页面只显示该流程需要的字段。所有写操作都必须先预览。";
+    })[currentMode()] || "选择操作类型后，页面只显示该流程需要的字段。";
     folderLabel.hidden = !batch;
     folderGroup.hidden = !batch;
     productNameLabel.hidden = batch || delist || common;
@@ -1166,7 +1147,7 @@
         : languageOnly
           ? "预览文案更新（不保存）"
           : "预览同步（不保存）";
-    submitButton.hidden = false;
+    updateSyncActions();
     submitButton.textContent = batch
       ? "确认并批量上架"
       : isSinglePublishing()
@@ -1274,25 +1255,46 @@
 
   previewButton.addEventListener("click", async () => {
     invalidatePreview(true);
-    previewButton.disabled = true;
+    executeButton.disabled = previewButton.disabled = true;
     forceTranslationOverwriteInput.disabled = true;
     bindProductSupportInput.disabled = true;
     try {
       const request = buildForm();
       setStatus("正在执行只读预览，不会复制或保存产品...");
       const data = await postForm(productEndpoint("preview"), request.form);
+      if (request.signature !== inputSignature(selectedTargets())) {
+        setStatus("输入已改变，请重新预览。", "warn");
+        return;
+      }
       renderProductResult(data, false);
       validatedPreview = data.result;
       validatedSignature = request.signature;
+      updateSyncActions();
       submitButton.disabled = !data.result.readyCount;
       setStatus(`预览完成：待执行 ${data.result.readyCount}，跳过 ${data.result.skippedCount || 0}，失败 ${data.result.failedCount}。`,
         data.result.failedCount ? "warn" : "ok");
     } catch (error) {
       showRequestError("预览", error);
     } finally {
-      previewButton.disabled = false;
+      executeButton.disabled = previewButton.disabled = false;
       forceTranslationOverwriteInput.disabled = false;
       bindProductSupportInput.disabled = false;
+    }
+  });
+
+  executeButton?.addEventListener("click", () => {
+    if (!isContentSync() || contentSyncAlbumImageInput.files.length || validatedPreview) return;
+    try {
+      const request = buildForm();
+      const targetCount = selectedTargets().length;
+      const productName = productNameInput.value.trim();
+      const confirmed = window.confirm(
+        `将直接把国际站「${productName}」的 PC Details → Overview 同步覆盖到 ${targetCount} 个所选站点（跳过相同或不存在的站点），不修改 Specifications 与语言包。确认直接执行？`
+      );
+      if (!confirmed) return;
+      return runSubmission(request, "execute");
+    } catch (error) {
+      setStatus(error.message, "warn");
     }
   });
 
@@ -1368,12 +1370,16 @@
           ? `将更新 ${validatedPreview.productName} 在 ${validatedPreview.readyCount} 个目标站点的 Specification 文案、输入框名称、Product Description 和语言包。确认继续？`
           : `将把 ${validatedPreview.source.site.name} 的产品 ${validatedPreview.productName} 同步到 ${validatedPreview.readyCount} 个目标站点。确认继续？`);
     if (!confirmed) return;
+    await runSubmission(request, "submit");
+  });
 
-    previewButton.disabled = true;
+  async function runSubmission(request, action) {
+    mainCard.inert = targetsCard.inert = true;
+    executeButton.disabled = previewButton.disabled = true;
     submitButton.disabled = true;
     setStatus("正在逐产品、逐站点执行并回读验证，请勿关闭页面...");
     try {
-      const data = await postForm(productEndpoint("submit"), request.form);
+      const data = await postForm(productEndpoint(action), request.form);
       renderProductResult(data, true);
       const warningCount = isContentSync()
         ? (data.result.warningCount || 0) + (data.result.unverifiedCount || 0)
@@ -1390,10 +1396,12 @@
       invalidatePreview();
     } catch (error) {
       showRequestError("执行", error);
+      invalidatePreview();
     } finally {
-      previewButton.disabled = false;
+      mainCard.inert = targetsCard.inert = false;
+      executeButton.disabled = previewButton.disabled = false;
     }
-  });
+  }
 
   updateModeUi();
   loadSites();

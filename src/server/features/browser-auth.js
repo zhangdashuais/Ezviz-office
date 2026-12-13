@@ -1,3 +1,52 @@
+const { AsyncLocalStorage } = require("async_hooks");
+
+function createShopBrowserLock() {
+  const storage = new AsyncLocalStorage();
+  let active = null;
+
+  async function run(label, operation) {
+    const currentToken = storage.getStore();
+    if (currentToken && active?.token === currentToken) {
+      return operation();
+    }
+    if (active) {
+      const error = new Error(`商城后台浏览器正被「${active.label}」占用，请等待当前任务完成后再试。`);
+      error.code = "SHOP_BROWSER_BUSY";
+      error.status = 409;
+      throw error;
+    }
+    const token = Symbol(label || "shop-task");
+    active = { token, label: label || "后台任务", startedAt: Date.now() };
+    try {
+      return await storage.run(token, operation);
+    } finally {
+      if (active?.token === token) active = null;
+    }
+  }
+
+  return {
+    run,
+    getActive: () => (active ? { label: active.label, startedAt: active.startedAt } : null)
+  };
+}
+
+async function waitForAnySelector(page, selector, timeoutMs, fallbackMs) {
+  if (typeof page?.waitForSelector === "function") {
+    try {
+      await page.waitForSelector(selector, { state: "visible", timeout: timeoutMs });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (fallbackMs && typeof page?.waitForTimeout === "function") {
+    await page.waitForTimeout(fallbackMs);
+  }
+  return false;
+}
+
+const SHOP_AUTH_READY_SELECTOR = '#username, [class*="_username_"], .clearfix.login-bar, .login-bar, input[type="password"]';
+
 function normalizeShopAccountText(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -73,7 +122,7 @@ async function recoverShopBackendPage(page, credentialDomain, logs, logLine) {
     : "https://new-shop.ezvizlife.com/templates/list";
   logLine(logs, "旧版商城入口跳转到了 " + page.url() + "，尝试新版后台：" + fallbackUrl);
   await page.goto(fallbackUrl, { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
-  await page.waitForTimeout(5000);
+  await waitForAnySelector(page, SHOP_AUTH_READY_SELECTOR, 5000, 5000);
   return page;
 }
 
@@ -120,6 +169,21 @@ function createBrowserAuth(deps) {
     ? { proxy: { server: browserProxy, ...(browserProxyBypass ? { bypass: browserProxyBypass } : {}) } }
     : {};
   const shopAccountVerifier = createShopAccountIdentityVerifier();
+  const shopBrowserLock = createShopBrowserLock();
+
+  async function launchPersistentBrowser(profileDir, options) {
+    try {
+      return await chromium.launchPersistentContext(profileDir, {
+        ...options,
+        channel: "chrome"
+      });
+    } catch (error) {
+      const message = String(error?.message || error || "");
+      const missingChrome = /channel|chrome|executable doesn't exist|not found|enoent|cannot find/i.test(message);
+      if (!missingChrome) throw error;
+      return chromium.launchPersistentContext(profileDir, options);
+    }
+  }
 
   async function visibleText(page, limit = 1200) {
     return page.evaluate((max) => document.body.innerText.slice(0, max), limit).catch(() => "");
@@ -157,13 +221,16 @@ function createBrowserAuth(deps) {
   }
 
   async function getContext() {
-    if (global.__ecadminContext) return global.__ecadminContext;
-    global.__ecadminContext = await chromium.launchPersistentContext(PROFILE_DIR, {
+    if (isBrowserContextUsable(global.__ecadminContext)) return global.__ecadminContext;
+    global.__ecadminContext = null;
+    global.__ecadminContext = await launchPersistentBrowser(PROFILE_DIR, {
       headless: false,
-      channel: "chrome",
       ...proxyOptions,
       viewport: { width: 1440, height: 900 },
       args: ["--start-maximized"]
+    });
+    global.__ecadminContext.on?.("close", () => {
+      global.__ecadminContext = null;
     });
     return global.__ecadminContext;
   }
@@ -181,15 +248,14 @@ function createBrowserAuth(deps) {
   async function getShopContext() {
     if (isBrowserContextUsable(global.__shopContext)) return global.__shopContext;
     global.__shopContext = null;
-    global.__shopContext = await chromium.launchPersistentContext(SHOP_PROFILE_DIR, {
+    global.__shopContext = await launchPersistentBrowser(SHOP_PROFILE_DIR, {
       headless: false,
-      channel: "chrome",
       ...proxyOptions,
       locale: "en-US",
       viewport: { width: 1440, height: 900 },
       args: ["--start-maximized", "--lang=en-US"]
     });
-    global.__shopContext.on("close", () => {
+    global.__shopContext.on?.("close", () => {
       global.__shopContext = null;
     });
     return global.__shopContext;
@@ -246,7 +312,7 @@ function createBrowserAuth(deps) {
     const currentIsBackend = isShopBackendUrl(page.url());
     if (!currentIsBackend) {
       await page.goto(SHOP_DASHBOARD_URL, { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
-      await page.waitForTimeout(1800);
+      await waitForAnySelector(page, SHOP_AUTH_READY_SELECTOR, 2500, 1800);
     }
     const hasPassword = await page.locator('input[type="password"]').first().isVisible().catch(() => false);
     if (/usauth\.ezvizlife\.com|signin|login/i.test(page.url()) || hasPassword) return null;
@@ -318,7 +384,7 @@ function createBrowserAuth(deps) {
       : SHOP_LOGIN_URL;
     logLine(logs, "打开商城登录入口：" + loginUrl);
     await page.goto(loginUrl, { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
-    await page.waitForTimeout(2500);
+    await waitForAnySelector(page, SHOP_AUTH_READY_SELECTOR, 3500, 2500);
 
     let submittedCredentials = false;
     if (await isShopLoginPage()) {
@@ -378,7 +444,15 @@ function createBrowserAuth(deps) {
           return true;
         }).then((clicked) => clicked || page.keyboard.press("Enter"))
       ]);
-      await page.waitForTimeout(6000);
+      if (typeof page.waitForFunction === "function") {
+        await page.waitForFunction(
+          () => !/usauth\.ezvizlife\.com|saauth\.ezvizlife\.com|signin|login/i.test(location.href),
+          null,
+          { timeout: 6000 }
+        ).catch(() => {});
+      } else {
+        await page.waitForTimeout(6000);
+      }
     }
 
     logLine(logs, "登录跳转后新开后台页：" + SHOP_DASHBOARD_URL);
@@ -391,7 +465,7 @@ function createBrowserAuth(deps) {
     }
     backendPage.setDefaultTimeout(25000);
     await backendPage.goto(SHOP_DASHBOARD_URL, { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
-    await backendPage.waitForTimeout(5000);
+    await waitForAnySelector(backendPage, SHOP_AUTH_READY_SELECTOR, 5000, 5000);
 
     await recoverShopBackendPage(backendPage, payload.credentialDomain, logs, logLine);
 
@@ -429,11 +503,14 @@ function createBrowserAuth(deps) {
 
   return {
     visibleText, dispatchInput, ensureLoggedIn, getContext, getShopContext, getOpenPage,
-    ensureShopLoggedIn
+    ensureShopLoggedIn,
+    runWithShopLock: shopBrowserLock.run,
+    getActiveShopLock: shopBrowserLock.getActive
   };
 }
 
 module.exports = {
+  createShopBrowserLock,
   normalizeShopAccountText,
   shopAccountLooksCompatible,
   shopAccountLooksLikeConcreteLogin,

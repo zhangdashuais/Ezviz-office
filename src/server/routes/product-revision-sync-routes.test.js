@@ -133,3 +133,43 @@ test("language-only revision still requires a Datasheet workbook", async () => {
   assert.equal(response.statusCode, 400);
   assert.match(response.body.error, /语言包 Datasheet/);
 });
+
+test("routes return 499 on TASK_CANCELLED and 409 on SHOP_BROWSER_BUSY", async () => {
+  const { registerProductRevisionSyncRoutes } = require("./product-revision-sync-routes");
+  const routes = new Map();
+  const app = { post: (route, _mw, handler) => routes.set(route, handler) };
+  const noopUpload = { fields: () => {}, none: () => {}, single: () => {}, array: () => {} };
+
+  registerProductRevisionSyncRoutes(app, {
+    upload: noopUpload,
+    feature: {
+      executeContentSync: async () => {
+        const err = new Error("任务已由用户停止。");
+        err.code = "TASK_CANCELLED";
+        throw err;
+      },
+      searchProductAvailability: async () => "ok"
+    },
+    batchFeature: {},
+    delistingFeature: {},
+    logLine: () => { throw new Error("logLine should not be called on cancel"); },
+    runWithShopLock: async (label, fn) => {
+      if (label === "product availability search") {
+        const err = new Error("商城后台浏览器正被「Banner 配置」占用，请等待当前任务完成后再试。");
+        err.code = "SHOP_BROWSER_BUSY";
+        err.status = 409;
+        throw err;
+      }
+      return fn();
+    }
+  });
+
+  const cancelled = await invoke(routes.get("/api/product-content-sync/execute"));
+  assert.equal(cancelled.statusCode, 499);
+  assert.equal(cancelled.body.cancelled, true);
+
+  const busy = await invoke(routes.get("/api/product-availability/search"));
+  assert.equal(busy.statusCode, 409);
+  assert.equal(busy.body.busy, true);
+  assert.match(busy.body.error, /Banner 配置/);
+});

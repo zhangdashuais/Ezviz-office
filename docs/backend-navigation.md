@@ -108,7 +108,7 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 
 Detail 批量替换默认选择“全选”，可在一次预览中同时处理地址替换、代码块删除和 Product Album 高清图覆盖，也可切换为单项操作。替换前后值按精确文本处理，可填写完整 URL、相对路径或地址片段，不要求以 `http://` 或 `https://` 开头。七列 Excel 的 `Product_Album_Image` 可填写本机 `jpg/jpeg/png/webp` 绝对路径或 HTTPS 图片地址；预览只检查字段，提交时才上传并逐站回读。
 
-“一键同步 Details”固定以国际站同名产品为 Overview 源，并可选上传一张 Product Album 高清图。预览阶段只读取目标产品并检查高清图字段，不上传；提交阶段上传高清图并在每个目标站替换、回读。Specifications、语言包和 Product Description 保持不变。
+“一键同步 Details”仅同步 Overview 时可直接执行，按站点展示变更片段和回读结果。附带高清图时须先预览。该功能固定以国际站同名产品为 Overview 源，并可选上传一张 Product Album 高清图。预览阶段只读取目标产品并检查高清图字段，不上传；提交阶段上传高清图并在每个目标站替换、回读。Specifications、语言包和 Product Description 保持不变。
 
 产品批量上架遇到带翻译状态行的 Specification 时，目标站点列表只显示全部所选产品对应语言列状态均为 `OK` 的站点；没有状态行的普通独立 Specification 文件保持原有兼容行为。
 

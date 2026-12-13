@@ -1,3 +1,4 @@
+const { startCleanup } = require("./src/server/features/local-maintenance");
 const express = require("express");
 const multer = require("multer");
 const fs = require("fs");
@@ -101,11 +102,13 @@ const upload = multer({
   })
 });
 
+const localHosts = new Set(["localhost", "127.0.0.1"].map(host => PORT === 80 ? host : host + ":" + PORT));
 app.use((req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type,x-task-progress-id");
-  if (req.method === "OPTIONS") return res.sendStatus(204);
+  const host = req.get("host")?.toLowerCase();
+  const origin = req.get("origin");
+  if (!localHosts.has(host) || (origin && origin !== "http://" + host)) {
+    return res.status(403).json({ ok: false, error: "请通过本机工作台访问。" });
+  }
   next();
 });
 
@@ -710,6 +713,7 @@ registerCampaignRoutes(app, {
   getShopContext: browserAuth.getShopContext,
   getOpenPage: browserAuth.getOpenPage,
   ensureShopLoggedIn: browserAuth.ensureShopLoggedIn,
+  runWithShopLock: browserAuth.runWithShopLock,
   credentialDomainForSite: shopCredentials.domainForSite, isShopBackendUrl,
   banner: bannerManagement,
   product: {
@@ -805,24 +809,27 @@ const productEmptyLinkFeature = createProductEmptyLinkFeature({
   openProductEditorByName: productManagement.openByName,
   productExistsInCurrentSite: productManagement.existsInCurrentSite
 });
-registerWtbRoutes(app, { upload, wtbFeature, logLine });
+registerWtbRoutes(app, { upload, wtbFeature, logLine, runWithShopLock: browserAuth.runWithShopLock });
 registerLanguagePackageRoutes(app, { upload, languagePackageFeature, logLine });
-registerTdkRoutes(app, { upload, tdkManagement, logLine });
+registerTdkRoutes(app, { upload, tdkManagement, logLine, runWithShopLock: browserAuth.runWithShopLock });
 registerDetailAddressReplacementRoutes(app, {
   feature: detailAddressReplacementFeature,
-  logLine
+  logLine,
+  runWithShopLock: browserAuth.runWithShopLock
 });
 registerProductRevisionSyncRoutes(app, {
   upload,
   feature: productRevisionSyncFeature,
   batchFeature: productPublishingBatchFeature,
   delistingFeature: productDelistingFeature,
-  logLine
+  logLine,
+  runWithShopLock: browserAuth.runWithShopLock
 });
 registerProductEmptyLinkRoutes(app, {
   upload,
   feature: productEmptyLinkFeature,
-  logLine
+  logLine,
+  runWithShopLock: browserAuth.runWithShopLock
 });
 registerAssetUploadRoutes(app, {
   upload,
@@ -856,7 +863,8 @@ app.use((error, _req, res, next) => {
   res.status(499).json({ ok: false, cancelled: true, error: "任务已由用户停止。" });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, "127.0.0.1", () => {
+  startCleanup(ROOT);
   console.log(`Office software platform is running at http://localhost:${PORT}/inline-packager.html`);
   if (process.env.EZVIZ_SITE_AUDIT_SCHEDULE_ENABLED !== "0") ezvizSiteAuditScheduler.start();
 });

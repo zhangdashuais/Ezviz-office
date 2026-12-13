@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  createShopBrowserLock,
   normalizeShopAccountText,
   shopAccountLooksCompatible,
   shopAccountLooksLikeConcreteLogin,
@@ -248,4 +249,84 @@ test("shop account check keeps an authenticated new-shop session", async () => {
   assert.equal(result, page);
   assert.deepEqual(visited, []);
   assert.equal(page.url(), "https://new-shop.ezvizlife.com/templates/list?pageNum=1&pageSize=20");
+});
+
+test("shop browser lock rejects concurrent tasks, allows re-entrant calls, and releases on finish", async () => {
+  const lock = createShopBrowserLock();
+  let releaseFirst;
+  const firstStarted = new Promise((resolve) => {
+    releaseFirst = resolve;
+  });
+  let finishFirst;
+  const firstHold = new Promise((resolve) => {
+    finishFirst = resolve;
+  });
+
+  const task1 = lock.run("Banner 配置", async () => {
+    releaseFirst();
+    const nested = await lock.run("内部子步骤", async () => "nested-ok");
+    assert.equal(nested, "nested-ok");
+    assert.equal(lock.getActive().label, "Banner 配置");
+    await firstHold;
+    return "task1-ok";
+  });
+
+  await firstStarted;
+  await assert.rejects(
+    lock.run("产品同步", async () => "should-not-run"),
+    (error) => error.code === "SHOP_BROWSER_BUSY" && error.status === 409 && /Banner 配置/.test(error.message)
+  );
+
+  finishFirst();
+  assert.equal(await task1, "task1-ok");
+  assert.equal(lock.getActive(), null);
+  assert.equal(await lock.run("产品同步", async () => "task2-ok"), "task2-ok");
+});
+
+test("browser launcher falls back to bundled chromium and ecadmin context recovers after close", async () => {
+  const launchCalls = [];
+  let closeHandler = null;
+  let closed = false;
+  const auth = createBrowserAuth({
+    chromium: {
+      async launchPersistentContext(_dir, options) {
+        launchCalls.push(options);
+        if (options.channel === "chrome") {
+          throw new Error("Chromium distribution 'chrome' is not found");
+        }
+        closed = false;
+        return {
+          pages() {
+            if (closed) throw new Error("Target page, context or browser has been closed");
+            return [];
+          },
+          on(event, handler) {
+            if (event === "close") closeHandler = handler;
+          }
+        };
+      }
+    },
+    PROFILE_DIR: "ecadmin-profile",
+    SHOP_PROFILE_DIR: "shop-profile",
+    SHOP_DASHBOARD_URL: "https://shop.ezvizlife.com/templates/index",
+    SHOP_LOGIN_URL: "https://usauth.ezvizlife.com/signIn",
+    SHOP_LOGOUT_URL: "",
+    shopCredentials: { read() { throw new Error("unused"); } },
+    logLine() {},
+    normalizeBool: Boolean
+  });
+
+  global.__ecadminContext = null;
+  const first = await auth.getContext();
+  assert.equal(await auth.getContext(), first);
+  assert.equal(launchCalls.length, 2);
+  assert.equal(launchCalls[0].channel, "chrome");
+  assert.equal(launchCalls[1].channel, undefined);
+
+  closed = true;
+  closeHandler?.();
+  const second = await auth.getContext();
+  assert.notEqual(second, first);
+  assert.equal(launchCalls.length, 4);
+  global.__ecadminContext = null;
 });

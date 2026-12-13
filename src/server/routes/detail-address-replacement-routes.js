@@ -25,12 +25,13 @@ function buildProductNameTemplate() {
 }
 
 function registerDetailAddressReplacementRoutes(app, deps) {
-  const { feature, logLine } = deps;
+  const { feature, logLine, runWithShopLock } = deps;
+  const withLock = runWithShopLock || ((_label, fn) => fn());
 
   async function handle(req, res, operation, failureLabel) {
     const logs = [];
     try {
-      const result = await operation(req.body || {}, logs);
+      const result = await withLock(failureLabel.replace(/失败$/, ""), () => operation(req.body || {}, logs));
       res.json({ ok: true, logs, result });
     } catch (error) {
       if (error?.code === "TASK_CANCELLED") {
@@ -40,6 +41,9 @@ function registerDetailAddressReplacementRoutes(app, deps) {
           error: "任务已由用户停止。",
           logs
         });
+      }
+      if (error?.code === "SHOP_BROWSER_BUSY") {
+        return res.status(409).json({ ok: false, busy: true, error: error.message, logs });
       }
       const message = error?.message || String(error);
       logLine(logs, failureLabel + "：" + message);

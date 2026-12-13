@@ -124,6 +124,7 @@ function createProductDelistingFeature(deps) {
       try {
         page = await prepareSiteSession(site, body, logs);
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         request.products.forEach((productName) => results.push({
           status: "failed", site, productName, error: error?.message || String(error)
         }));
@@ -140,6 +141,7 @@ function createProductDelistingFeature(deps) {
             desired: { isSearchable: false, whenType: 0 }
           });
         } catch (error) {
+          if (error?.code === "TASK_CANCELLED") throw error;
           results.push({ status: "failed", site, productName, error: error?.message || String(error) });
         }
       }
@@ -167,6 +169,7 @@ function createProductDelistingFeature(deps) {
       try {
         page = await prepareSiteSession(site, body, logs);
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         request.products.forEach((productName) => results.push({
           status: "failed", site, productName, error: error?.message || String(error)
         }));
@@ -190,6 +193,7 @@ function createProductDelistingFeature(deps) {
           }
           results.push({ status: "completed", site, productName, before, after, save });
         } catch (error) {
+          if (error?.code === "TASK_CANCELLED") throw error;
           results.push({ status: "failed", site, productName, error: error?.message || String(error) });
         }
       }

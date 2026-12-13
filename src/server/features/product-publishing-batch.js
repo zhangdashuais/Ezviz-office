@@ -178,6 +178,7 @@ function createProductPublishingBatchFeature(deps) {
           ...(!executable ? { error: "没有可执行的目标站点，请查看逐站预览错误。" } : {})
         });
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         results.push({ status: "failed", productName: product.productName, error: error?.message || String(error) });
       }
     }
@@ -243,6 +244,7 @@ function createProductPublishingBatchFeature(deps) {
         "批量语言包处理"
       ) || { results: [], warnings: [] };
     } catch (error) {
+      if (error?.code === "TASK_CANCELLED") throw error;
       const message = `语言包处理失败，已停止本批次产品上架：${error?.message || String(error)}`;
       languagePackageBatch = { results: [], warnings: [{ type: "language-package", message }] };
       logLine(logs, message);
@@ -299,6 +301,7 @@ function createProductPublishingBatchFeature(deps) {
           result
         });
       } catch (error) {
+        if (error?.code === "TASK_CANCELLED") throw error;
         results.push({ status: "failed", productName: product.productName, error: error?.message || String(error) });
       }
     }
