@@ -4,7 +4,6 @@
   const originalFetch = window.fetch.bind(window);
   const operations = [
     { pattern: /^\/api\/specification\/(preview|submit)$/, statusId: "specTranslationStatus", label: "Specification 翻译上架" },
-    { pattern: /^\/api\/language-package\/upload$/, statusId: "languageStatus", label: "语言包上传" },
     { pattern: /^\/api\/campaign\/wtb-(plan|submit|roundtrip-test|restore)$/, statusId: "wtbStatus", label: "WTB 产品购买链接" },
     { pattern: /^\/api\/tdk\/(plan|submit)$/, statusId: "tdkStatus", label: "TDK 配置" },
     { pattern: /^\/api\/product-revision-sync\/(preview|submit)$/, statusId: "revisionSyncStatus", label: "产品修订同步" },

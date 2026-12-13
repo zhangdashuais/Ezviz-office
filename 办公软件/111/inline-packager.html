@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Akiitu 一键内联工具</title>
-  <link rel="stylesheet" href="assets/style.css?v=20261201-1">
+  <title>Akiitu 工作台</title>
+  <link rel="stylesheet" href="assets/style.css?v=20261213-2">
 </head>
 <body>
-  <div class="sidebar">
-    <div class="sidebar-header">Akiitu Toolbox</div>
-
+  <nav class="sidebar" id="tools" aria-label="工具导航">
+    <div class="sidebar-header"><span class="mark">A</span>Akiitu <small>工作台</small></div>
+    <input id="toolSearch" type="search" placeholder="搜索工具" aria-label="搜索工具">
+    <p id="noTools" hidden>没有匹配的工具</p>
     <div class="nav-group">
       <div class="nav-label">基础工具</div>
       <div class="nav-items-wrapper">
@@ -27,10 +28,7 @@
       <div class="nav-label">产品资料</div>
       <div class="nav-items-wrapper">
         <div class="nav-item" data-target="tab-pdf-upload">DOC上传</div>
-        <div class="nav-item" data-target="tab-text-comparison">PDF / HTML 文字对比</div>
         <div class="nav-item" data-target="tab-spec-upload">Spec 参数解析</div>
-        <div class="nav-item" data-target="tab-spec-excel-build">Datasheet 生成 Spec 表</div>
-        <div class="nav-item" data-target="tab-language-column-filter">网站翻译表精简</div>
       </div>
     </div>
 
@@ -40,86 +38,79 @@
         <div class="nav-item" data-target="tab-product-revision-sync" data-operation="publish-batch">产品资料操作</div>
         <div class="nav-item" data-target="tab-product-availability">产品上线站点搜索</div>
         <div class="nav-item" data-target="tab-product-empty-link">产品空链接创建</div>
-        <div class="nav-item" data-target="tab-detail-address-replace">Detail 批量替换</div>
-        <div class="nav-item" data-target="tab-language-package">语言包上传</div>
+        <div class="nav-item" data-target="tab-global-revision">全球站点修订</div>
         <div class="nav-item" data-target="tab-wtb-tools">WTB 购买链接</div>
         <div class="nav-item" data-target="tab-tdk-config">TDK 配置</div>
-        <div class="nav-item" data-target="tab-ecadmin-platform">资料上传平台</div>
       </div>
     </div>
 
     <div class="nav-group">
       <div class="nav-label">营销与巡查</div>
       <div class="nav-items-wrapper">
-        <div class="nav-item" data-target="tab-specification-translation">Specification 翻译上架</div>
         <div class="nav-item" data-target="tab-campaign-tools">Banner / Popup / 巡查</div>
         <div class="nav-item" data-target="tab-ga4">GA4 数据连接</div>
         <div class="nav-item" data-target="tab-ezviz-site-audit">EZVIZ 官网定时巡查</div>
       </div>
     </div>
 
-    <div style="margin-top: auto; padding: 20px; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border);">
-      v2.0.0 Stable
-    </div>
-  </div>
-
+  </nav>
   <div class="main-container">
     <header class="main-header">
-      <div class="page-title" id="pageTitle">一键内联打包</div>
-      <div class="row" style="margin: 0;">
-        <a class="button" href="google-data.html">GA4 / GSC 服务</a>
-        <div style="font-size: 14px; color: var(--text-muted);">当前环境: Windows Workspace</div>
+      <button id="menuToggle" aria-controls="tools" aria-expanded="false">菜单</button>
+      <div class="switch">
+        <button id="workspace" aria-pressed="true">工具箱</button>
+        <button id="monitor" aria-pressed="false">监测中心</button>
       </div>
+      <a class="analytics" href="google-data.html">GA4 / GSC ↗</a>
     </header>
-
     <main class="content-area">
+      <h1 id="pageTitle" class="page-title">一键内联打包</h1>
+      <section id="tab-monitor" class="tab-content">
+        <div class="card monitor-empty">
+          <svg width="68" height="68" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="7" width="40" height="29" rx="5"/><path d="M10 22h7l4-9 6 17 4-8h7M24 36v6m-9 0h18"/></svg>
+          <h3>监测功能待开放</h3>
+          <p class="desc">此处暂未接入监测数据。</p>
+          <button id="backToTools">返回工具箱</button>
+        </div>
+      </section>
       <div id="tab-inline" class="tab-content active">
-        <div class="card">
-          <h3>内联配置</h3>
-          <p class="desc">批量处理 HTML、CSS 和 JS 资源，并自动为 Webflow CSS 添加 <code>.page.page-webflow</code> 作用域。完成后同时返回 HTML 与独立 CSS 文件。</p>
-
-          <select id="versionSelect" hidden>
-            <option value="src/main-default.js?v=20261112-2" selected>Standard</option>
-          </select>
-          <select id="imageModeSelect" hidden>
-            <option value="upload" selected>Upload Assets</option>
-          </select>
-          <input id="uploadApiInput" type="hidden" value="https://fs.ezvizlife.com/upload.php">
-
-          <div class="row">
-            <label>资源地址</label>
-            <input id="imageBaseInput" type="text" value="https://mfs.ezvizlife.com/" style="flex: 1;">
-          </div>
-
-          <div class="row">
-            <label>选择文件夹</label>
+        <fieldset class="card" id="packSettings">
+          <h3>项目文件</h3>
+          <p class="desc">选择包含 HTML、CSS 和 JS 的项目文件夹。默认上传素材并自动下载 store.html。</p>
+          <label class="folder-picker">
+            <svg width="30" height="30" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round"><path d="M2 19V5q0-2 2-2h5l3 3h8q2 0 2 2v11q0 2-2 2H4q-2 0-2-2Z M12 17V10m-4 4 4-4 4 4"/></svg>
+            <span id="folderName">选择项目文件夹</span>
             <input id="folderInput" type="file" webkitdirectory directory multiple>
+          </label>
+          <div class="pack-fields">
+            <label>入口文件<select id="htmlSelect" disabled><option>请先选择文件夹</option></select></label>
+            <label>资源处理<select id="imageModeSelect"><option value="upload">自动上传素材</option><option value="prefix">仅替换图片地址</option></select></label>
           </div>
-
-          <div class="row" style="margin-bottom: 0;">
-            <label>HTML</label>
-            <select id="htmlSelect" style="width: 200px;"></select>
-            <button id="runBtn" class="transform el-button mt-4 mb-4 el-button--danger el-button--mini" type="button">开始一键打包</button>
-          </div>
-
+          <label id="prefixField" hidden>图片地址前缀<input id="imageBaseInput" type="text" value="https://mfs.ezvizlife.com/"></label>
           <div class="check-row" style="margin-bottom: 0;">
             <label><input id="inlineIncludeHeadCheckbox" type="checkbox"> 输出 <code>&lt;head&gt;</code> 标签</label>
             <label><input id="inlineIncludeBodyCheckbox" type="checkbox"> 输出 <code>&lt;body&gt;</code> 标签</label>
           </div>
-        </div>
-
-        <div id="status" class="status">等待任务启动...</div>
-        <textarea id="output" placeholder="处理后的 HTML 代码预览..."></textarea>
-        <div class="card">
-          <div class="row" style="justify-content: space-between;">
-            <div>
-              <h3 style="margin-bottom: 4px;">打包后的 Webflow CSS</h3>
-              <p class="desc" style="margin: 0;">已自动添加 <code>.page.page-webflow</code> 作用域，可复制或再次下载。</p>
-            </div>
-            <button id="cssDownloadBtn" type="button" disabled>下载 webflow.scoped.css</button>
+          <div class="pack-actions">
+            <div id="status" role="status" class="status">等待选择文件夹</div>
+            <button id="runBtn" type="button" disabled>开始打包</button>
           </div>
-          <textarea id="cssOutput" readonly placeholder="完成一键打包后，作用域 CSS 会显示在这里..."></textarea>
-        </div>
+        </fieldset>
+        <section class="card results" aria-label="打包结果">
+          <div class="result-tabs" role="tablist" aria-label="打包结果">
+            <button role="tab" aria-controls="htmlResult" aria-selected="true">HTML</button>
+            <button role="tab" aria-controls="cssResult">CSS</button>
+            <button role="tab" aria-controls="reviewResult">安全检查 <span id="riskCount">0</span></button>
+            <button role="tab" aria-controls="logResult">处理日志</button>
+          </div>
+          <div id="htmlResult" role="tabpanel"><textarea id="output" aria-label="HTML 结果" placeholder="打包后的 HTML 将显示在这里" spellcheck="false"></textarea></div>
+          <div id="cssResult" role="tabpanel" hidden>
+            <button id="cssDownloadBtn" type="button" disabled>下载 webflow.scoped.css</button>
+            <textarea id="cssOutput" aria-label="CSS 结果" readonly placeholder="打包后的作用域 CSS 将显示在这里"></textarea>
+          </div>
+          <div id="reviewResult" role="tabpanel" hidden><p id="reviewSummary"></p><ol id="riskList"></ol></div>
+          <pre id="logResult" role="tabpanel" hidden></pre>
+        </section>
       </div>
 
       <div id="tab-ai-badge" class="tab-content">
@@ -282,79 +273,6 @@
 
         <div id="pdfUploadStatus" class="status">请选择一个或多个 PDF 文件。</div>
         <textarea id="pdfUploadOutput" placeholder="上传成功后生成的 LI 标签会显示在这里..."></textarea>
-      </div>
-
-      <div id="tab-text-comparison" class="tab-content">
-        <div class="card">
-          <h3>PDF / HTML 文字对比</h3>
-          <p class="desc">上传 PDF 与 HTML 后，逐条提取 PDF 正文并与 HTML 对比；未包含的 PDF 片段会同时裁成图片显示，便于核对原版式。若 HTML 已转换成语言包字段，可上传总语言包 Excel，系统会先把字段还原成文字再对比。</p>
-          <div class="form-grid">
-            <label for="textComparePdfInput">PDF 文件</label>
-            <input id="textComparePdfInput" type="file" accept=".pdf,application/pdf">
-            <label for="textCompareHtmlInput">HTML 文件</label>
-            <input id="textCompareHtmlInput" type="file" accept=".html,.htm,text/html">
-            <label for="textCompareOcrLanguage">OCR 回退语言</label>
-            <input id="textCompareOcrLanguage" type="text" value="eng" placeholder="例如 eng、jpn、chi_sim">
-            <label for="textCompareLanguageInput">总语言包 Excel（可选）</label>
-            <input id="textCompareLanguageInput" type="file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-            <label for="textCompareLanguageColumn">替换列（可选）</label>
-            <input id="textCompareLanguageColumn" type="text" placeholder="默认使用 en-US 原文列；也可填 fr-FR 等列名">
-          </div>
-          <div class="row">
-            <button id="textCompareRunBtn" type="button">上传并检验</button>
-            <button id="textCompareDownloadBtn" type="button" disabled>下载 JSON 报告</button>
-            <button id="textCompareDownloadFieldEditsBtn" type="button" disabled>下载字段英文修订表</button>
-            <button id="textCompareClearBtn" type="button">清空</button>
-          </div>
-        </div>
-
-        <div id="textCompareStatus" class="status">请选择需要对比的 PDF 和 HTML 文件。</div>
-
-        <div id="textCompareSummary" class="text-compare-summary" hidden></div>
-
-        <div id="textCompareRecommendations" class="card text-compare-recommendations" hidden>
-          <h3>核验结论与建议</h3>
-          <div id="textCompareRecommendationList"></div>
-        </div>
-
-        <div id="textCompareModifiedHtmlPanel" class="card" hidden>
-          <h3>修改后 HTML</h3>
-          <p id="textCompareModifiedHtmlMeta" class="desc"></p>
-          <textarea id="textCompareModifiedHtmlOutput" rows="24" readonly spellcheck="false"></textarea>
-        </div>
-
-        <div id="textCompareFilters" class="card text-compare-results" hidden>
-          <div class="row text-compare-toolbar">
-            <h3>PDF 片段包含检查</h3>
-            <label for="textCompareTypeFilter">显示</label>
-            <select id="textCompareTypeFilter">
-              <option value="differences" selected>仅风险</option>
-              <option value="critical">仅数值/单位风险</option>
-              <option value="missing">HTML 未包含</option>
-              <option value="match">已包含</option>
-              <option value="all">全部</option>
-            </select>
-            <label for="textCompareSearchInput">搜索</label>
-            <input id="textCompareSearchInput" type="text" placeholder="输入型号、参数或文案">
-          </div>
-          <div class="text-compare-table-wrap">
-            <table class="text-compare-table">
-              <thead>
-                <tr>
-                  <th>结果</th>
-                  <th>PDF 位置</th>
-                  <th>HTML Section</th>
-                  <th>PDF 文字</th>
-                  <th>HTML 文字</th>
-                  <th>包含结果</th>
-                  <th>处理建议</th>
-                </tr>
-              </thead>
-              <tbody id="textCompareTableBody"></tbody>
-            </table>
-            <div id="textCompareEmpty" class="text-compare-empty" hidden>当前筛选条件下没有结果。</div>
-          </div>
-        </div>
       </div>
 
       <div id="tab-spec-upload" class="tab-content">
@@ -706,144 +624,87 @@
         </div>
       </div>
 
-      <div id="tab-detail-address-replace" class="tab-content">
-        <div class="card">
-          <h3>Detail 临时批量替换/删除</h3>
-          <p class="desc">优先使用信息模板：每个产品最多配置两组地址替换，并可同时删除一个完整代码块。系统逐产品预览全部命中，一次保存并回读验证。</p>
-          <div class="form-grid">
-            <label for="detailAddressOperationSelect">操作类型</label>
-            <select id="detailAddressOperationSelect">
-              <option value="all" selected>全选（地址替换 + 删除代码块）</option>
-              <option value="delete">删除指定代码块</option>
-              <option value="replace">替换完整地址</option>
-            </select>
-            <label for="detailAddressSiteSelect" style="grid-column:1 / -1;margin-top:8px;">国家站点</label>
-            <div style="grid-column:1 / -1;">
-              <div class="row">
-                <button id="detailAddressSelectAllSites" type="button">全选站点</button>
-                <button id="detailAddressClearSites" type="button">清空站点</button>
+      <section id="tab-global-revision" class="tab-content">
+        <div class="switch revision-switch" role="group" aria-label="修订类型">
+          <button aria-controls="revisionSpec" aria-pressed="true">Specification 翻译</button>
+          <button aria-controls="revisionDetail" aria-pressed="false">Detail 批量替换</button>
+        </div>
+        <div id="revisionSpec">
+          <div class="card">
+            <h3>全站 Specification 语种替换</h3>
+            <p class="desc">从当前站点一个已翻译的产品详情页自动读取 Specification 译文，再扫描该站点全部产品，把 Specification 和 Specifications 统一替换为该译文。请先预览，确认后再批量保存。</p>
+            <div class="form-grid">
+              <label for="specTranslationSite">站点</label>
+              <select id="specTranslationSite"><option value="">正在加载站点...</option></select>
+              <label for="specTranslationReferenceUrl">已翻译详情页</label>
+              <input id="specTranslationReferenceUrl" type="url" placeholder="https://www.ezviz.com/...">
+            </div>
+            <div class="row">
+              <button id="specTranslationPreview" type="button">扫描全部产品并预览</button>
+              <button id="specTranslationSubmit" type="button" disabled>确认批量替换</button>
+            </div>
+          </div>
+          <div id="specTranslationStatus" class="status">请选择站点，并填写该站点一个已翻译的产品详情页地址。</div>
+          <div class="card spec-output-card">
+            <h3>批量扫描结果</h3>
+            <textarea id="specTranslationHtml" placeholder="译文、产品数量和每个产品的命中情况会显示在这里…"></textarea>
+          </div>
+          <div class="card spec-output-card">
+            <h3>执行日志</h3>
+            <textarea id="specTranslationLogs" placeholder="页面定位、替换数量和保存结果…"></textarea>
+          </div>
+        </div>
+        <div id="revisionDetail" hidden>
+          <div class="card">
+            <h3>Detail 地址替换与代码块删除</h3>
+            <p class="desc">优先使用信息模板：每个产品最多配置两组地址替换，并可同时删除一个完整代码块。系统逐产品预览全部命中，一次保存并回读验证。</p>
+            <div class="form-grid">
+              <label for="detailAddressOperationSelect">操作类型</label>
+              <select id="detailAddressOperationSelect">
+                <option value="all" selected>全选（地址替换 + 删除代码块）</option>
+                <option value="delete">删除指定代码块</option>
+                <option value="replace">替换完整地址</option>
+              </select>
+              <label for="detailAddressSiteSelect" style="grid-column:1 / -1;margin-top:8px;">国家站点</label>
+              <div style="grid-column:1 / -1;">
+                <div class="row">
+                  <button id="detailAddressSelectAllSites" type="button">全选站点</button>
+                  <button id="detailAddressClearSites" type="button">清空站点</button>
+                </div>
+                <div id="detailAddressSiteSelect" class="site-grid">正在加载站点...</div>
               </div>
-              <div id="detailAddressSiteSelect" class="site-grid">正在加载站点...</div>
+              <label for="detailAddressProductNamesInput">产品名称（可多个）</label>
+              <textarea id="detailAddressProductNamesInput" class="detail-temporary-field" rows="4" placeholder="每行一个产品，也支持逗号或分号分隔，例如：&#10;CP8&#10;H8c&#10;EB3"></textarea>
+              <label for="detailAddressExcelInput">修订信息 Excel</label>
+              <div>
+                <input id="detailAddressExcelInput" type="file" accept=".xlsx,.xls">
+                <a class="button" id="detailAddressTemplateDownload" href="/api/detail-address-replacement/template" download="Detail临时功能信息模板.xlsx">下载信息模板</a>
+                <div class="desc">表头 6 列：<code>Product_Name</code>、<code>Old_Address_1</code>、<code>New_Address_1</code>、<code>Old_Address_2</code>、<code>New_Address_2</code>、<code>Delete_Code_Block</code>。</div>
+              </div>
+              <label id="detailAddressTargetLabel" for="detailAddressOldUrlInput">被替换的完整地址</label>
+              <textarea id="detailAddressOldUrlInput" class="detail-temporary-field" rows="3" placeholder="https://mfs.ezvizlife.com/old-image.jpg"></textarea>
+              <label id="detailAddressReplacementLabel" for="detailAddressNewUrlInput">替换后的完整地址</label>
+              <textarea id="detailAddressNewUrlInput" class="detail-temporary-field" rows="3" placeholder="https://mfs.ezvizlife.com/new-image.jpg"></textarea>
+              <label id="detailAddressDeleteCodeLabel" for="detailAddressDeleteCodeInput">要删除的完整代码块</label>
+              <textarea id="detailAddressDeleteCodeInput" class="detail-temporary-field" rows="4" placeholder="仅“全选”模式使用；不删除可留空"></textarea>
+              <label for="detailAddressUsernameInput">商城账号</label>
+              <input id="detailAddressUsernameInput" type="text" placeholder="留空则按站点从网站账号密码表读取">
+              <label for="detailAddressPasswordInput">商城密码</label>
+              <input id="detailAddressPasswordInput" type="password" placeholder="留空则按站点从网站账号密码表读取">
             </div>
-            <label for="detailAddressProductNamesInput">产品名称（可多个）</label>
-            <textarea id="detailAddressProductNamesInput" class="detail-temporary-field" rows="4" placeholder="每行一个产品，也支持逗号或分号分隔，例如：&#10;CP8&#10;H8c&#10;EB3"></textarea>
-            <label for="detailAddressExcelInput">临时功能信息 Excel</label>
-            <div>
-              <input id="detailAddressExcelInput" type="file" accept=".xlsx,.xls">
-              <a class="button" id="detailAddressTemplateDownload" href="/api/detail-address-replacement/template" download="Detail临时功能信息模板.xlsx">下载信息模板</a>
-              <div class="desc">表头 6 列：<code>Product_Name</code>、<code>Old_Address_1</code>、<code>New_Address_1</code>、<code>Old_Address_2</code>、<code>New_Address_2</code>、<code>Delete_Code_Block</code>。</div>
+            <div class="row">
+              <button id="detailAddressPreviewBtn" type="button">预览操作（不保存）</button>
+              <button id="detailAddressSubmitBtn" type="button" disabled>确认并执行</button>
             </div>
-            <label id="detailAddressTargetLabel" for="detailAddressOldUrlInput">被替换的完整地址</label>
-            <textarea id="detailAddressOldUrlInput" class="detail-temporary-field" rows="3" placeholder="https://mfs.ezvizlife.com/old-image.jpg"></textarea>
-            <label id="detailAddressReplacementLabel" for="detailAddressNewUrlInput">替换后的完整地址</label>
-            <textarea id="detailAddressNewUrlInput" class="detail-temporary-field" rows="3" placeholder="https://mfs.ezvizlife.com/new-image.jpg"></textarea>
-            <label id="detailAddressDeleteCodeLabel" for="detailAddressDeleteCodeInput">要删除的完整代码块</label>
-            <textarea id="detailAddressDeleteCodeInput" class="detail-temporary-field" rows="4" placeholder="仅“全选”模式使用；不删除可留空"></textarea>
-            <label for="detailAddressUsernameInput">商城账号</label>
-            <input id="detailAddressUsernameInput" type="text" placeholder="留空则按站点从网站账号密码表读取">
-            <label for="detailAddressPasswordInput">商城密码</label>
-            <input id="detailAddressPasswordInput" type="password" placeholder="留空则按站点从网站账号密码表读取">
           </div>
-          <div class="row">
-            <button id="detailAddressPreviewBtn" type="button">预览操作（不保存）</button>
-            <button id="detailAddressSubmitBtn" type="button" disabled>确认并执行</button>
-          </div>
-        </div>
-        <div id="detailAddressStatus" class="status">正在加载国家站点...</div>
-        <div class="card">
-          <h3>操作预览与执行结果</h3>
-          <textarea id="detailAddressOutput" placeholder="每个产品的命中字段、次数、保存状态和回读结果会显示在这里..."></textarea>
-        </div>
-      </div>
-
-      <div id="tab-ecadmin-platform" class="tab-content">
-        <div class="card">
-          <h3>服务中心资料上传平台</h3>
-          <p class="desc">只需填写产品名称。系统会自动读取 D:\产品\产品名称\upload，并在服务中心后台创建下载资料、补全多语言和更新产品背景图。</p>
-
-          <div class="form-grid">
-            <label>产品名称</label>
-            <input id="ecProductTitleInput" type="text" placeholder="例如 TY1 G1 3K">
-            <label>本地读取路径</label>
-            <input id="ecUploadPathInput" type="text" readonly value="D:\产品\&lt;产品名称&gt;\upload">
-          </div>
-
-          <div class="check-row">
-            <label><input id="ecCreateDownloadCheckbox" type="checkbox" checked> 创建下载中心资料</label>
-            <label><input id="ecExtendLanguagesCheckbox" type="checkbox" checked> 在程序下载管理中补全多语言（可独立执行）</label>
-            <label><input id="ecUpdateProductImageCheckbox" type="checkbox" checked> 更新产品背景图</label>
-          </div>
-
-          <div id="ecDetectedFiles" class="detected-files">填写产品名称后可先识别本地文件。</div>
-
-          <div class="row" style="margin-bottom: 0;">
-            <button id="ecRunBtn">开始执行</button>
-            <button id="ecDetectBtn" type="button">仅识别文件</button>
-            <button id="ecClearBtn" type="button">清空日志</button>
+          <div id="detailAddressStatus" class="status">正在加载国家站点...</div>
+          <div class="card">
+            <h3>操作预览与执行结果</h3>
+            <textarea id="detailAddressOutput" placeholder="每个产品的命中字段、次数、保存状态和回读结果会显示在这里..."></textarea>
           </div>
         </div>
 
-        <div id="ecStatus" class="status">本地服务默认地址：http://localhost:3217。先启动服务后再执行。</div>
-        <textarea id="ecLogOutput" placeholder="执行日志会显示在这里..."></textarea>
-      </div>
-
-      <div id="tab-language-package" class="tab-content">
-        <div class="card">
-          <h3>语言包上传</h3>
-          <p class="desc">选择一个站点，上传 .xls / .xlsx 语言包。系统会先复用或登录商城后台，再直接提交语言包上传接口。</p>
-          <div class="row">
-            <button id="languageReloadSitesBtn" type="button">加载站点</button>
-            <button id="languageSelectAllBtn" type="button">全选站点</button>
-            <button id="languageClearSitesBtn" type="button">清空站点</button>
-          </div>
-          <div class="form-grid">
-            <label>商城账号</label>
-            <input id="languageShopUsernameInput" type="text" placeholder="留空则按站点从网站账号密码表读取">
-            <label>商城密码</label>
-            <input id="languageShopPasswordInput" type="password" placeholder="留空则按站点从网站账号密码表读取">
-          </div>
-          <div id="languageSites" class="site-grid">站点尚未加载。</div>
-        </div>
-
-        <div class="card">
-          <h3>上传数据</h3>
-          <p class="desc">先下载站点当前总语言包，仅补齐空译文；新 Key 有英文原文和译文时才追加。已有译文及 Sheet1 保持不变，上传后回读验证。</p>
-          <div class="form-grid">
-            <label>语言代码</label>
-            <input id="languageCodeInput" type="text" placeholder="例如 en-US；留空时从文件名自动识别">
-            <label>语言包文件</label>
-            <input id="languagePackageInput" type="file" accept=".xls,.xlsx">
-          </div>
-          <div class="row">
-            <button id="languageUploadBtn" type="button">上传语言包</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>按单产品 Datasheet 更新站点语言包</h3>
-          <p class="desc">上传结构类似 Datasheet 的单产品语言表，先下载站点当前包，再按 Key 更新译文；默认覆盖已有译文，Datasheet 空译文跳过，Sheet1 不改，新 Key 有英文原文及译文时追加。若英文原文不同，预览会逐条列出两边内容；默认以站点语言包英文为准，其他语种的非空译文仍可按 Key 上传。国际站选择 English (Source) 时，差异字段的英文原文和英文译文都会保留。仅确认 Datasheet 英文更正确时才勾选覆盖；更改选项须重新预览。上传后会回读验证。</p>
-          <div class="form-grid">
-            <label for="languageDatasheetInput">单产品 Datasheet</label>
-            <input id="languageDatasheetInput" type="file" accept=".xls,.xlsx">
-          </div>
-          <div class="row">
-            <button id="languageDatasheetInspectBtn" type="button">识别语言列</button>
-          </div>
-          <div id="languageDatasheetMappings" class="revision-targets">选择上方站点并识别 Datasheet 后显示语言列映射。</div>
-          <div class="row">
-            <label><input id="languageDatasheetOverwriteEnglishSource" type="checkbox"> 确认 Datasheet 英文更正确，覆盖站点原有英文（默认不覆盖；仅限可写工作表）</label>
-          </div>
-          <div class="row">
-            <button id="languageDatasheetPreviewBtn" type="button" disabled>预览站点语言包</button>
-            <button id="languageDatasheetSubmitBtn" type="button" disabled>确认并上传</button>
-          </div>
-          <div id="languageDatasheetStatus" class="status">请先选择站点并上传单产品 Datasheet。</div>
-          <textarea id="languageDatasheetOutput" placeholder="字段匹配、覆盖译文、新增、跳过和站点回读结果会显示在这里..."></textarea>
-        </div>
-
-        <div id="languageStatus" class="status">请先加载站点。</div>
-        <textarea id="languageOutput" placeholder="语言包上传结果会显示在这里..."></textarea>
-      </div>
+      </section>
 
       <div id="tab-wtb-tools" class="tab-content">
         <div class="card">
@@ -1118,100 +979,14 @@
         <textarea id="ezvizSiteAuditOutput" placeholder="站点、随机产品、巡查进度和问题清单会显示在这里..."></textarea>
       </div>
 
-      <div id="tab-language-column-filter" class="tab-content">
-        <div class="card">
-          <h3>网站翻译表精简</h3>
-          <p class="desc">上传同时包含 Datasheet 和 Specification（或 Spec）的翻译表。自动检测两个工作表的语言列；选择语言后，分别生成只保留英文和该语言的两份 Excel，并保留原模板、单元格样式与字体颜色。</p>
-          <div class="form-grid">
-            <label for="languageFilterFile">翻译表 Excel</label>
-            <input id="languageFilterFile" type="file" accept=".xlsx">
-            <label for="languageFilterDatasheet">Datasheet 语言</label>
-            <select id="languageFilterDatasheet" disabled><option value="">请先上传文件</option></select>
-            <label for="languageFilterSpec">Specification 语言</label>
-            <select id="languageFilterSpec" disabled><option value="">请先上传文件</option></select>
-          </div>
-          <div class="row">
-            <button id="languageFilterDownloadDatasheet" type="button" disabled>下载 Datasheet</button>
-            <button id="languageFilterDownloadSpec" type="button" disabled>下载 Specification</button>
-          </div>
-        </div>
-        <div id="languageFilterStatus" class="status">请选择一份网站翻译表。</div>
-      </div>
-
-      <div id="tab-spec-excel-build" class="tab-content">
-        <div class="card">
-          <h3>Datasheet 生成 Spec 表</h3>
-          <p class="desc">按 C9c Dual 3K 参考表的多国家表头格式，把 datasheet / PDF 中的 Specifications 文本整理成统一 Excel。</p>
-
-          <div class="row">
-            <label>PDF Datasheet</label>
-            <input id="specExcelPdfInput" type="file" accept=".pdf,application/pdf">
-            <button id="specExcelExtractPdfBtn" type="button">从 PDF 提取</button>
-          </div>
-
-          <div class="row">
-            <label>产品类别</label>
-            <select id="specExcelCategorySelect" style="width: 160px;">
-              <option value="smarthome" selected>Smarthome</option>
-              <option value="camera">Camera</option>
-            </select>
-            <label>产品型号</label>
-            <input id="specExcelModelInput" type="text" placeholder="例如 CS-CP8" style="width: 220px;">
-            <label>导出文件名</label>
-            <input id="specExcelOutputNameInput" type="text" placeholder="例如 CP8 spec.xlsx" style="width: 220px;">
-          </div>
-
-          <label style="display:block; margin-bottom: 8px;">Specifications 文本</label>
-          <textarea id="specExcelTextInput" class="spec-excel-textarea" placeholder="粘贴从 PDF / datasheet 提取出来的 Specifications 正文。支持“参数：值”“参数 值”和参数名单独成行、下一行为值的形式。"></textarea>
-
-          <div class="row" style="margin-top: 12px; margin-bottom: 0;">
-            <button id="specExcelGenerateBtn">生成 Spec Excel</button>
-            <button id="specExcelDownloadBtn" disabled>下载 Excel</button>
-            <button id="specExcelClearBtn" type="button">清空</button>
-          </div>
-        </div>
-
-        <div id="specExcelStatus" class="status">上传 PDF 后可直接提取 Specifications，也可以手动粘贴文本后生成多国家表头 Spec Excel。</div>
-
-        <div class="card">
-          <h3>预览</h3>
-          <div id="specExcelPreview" class="spec-excel-preview"></div>
-        </div>
-      </div>
-
-      <div id="tab-specification-translation" class="tab-content">
-        <div class="card">
-          <h3>全站 Specification 语种替换</h3>
-          <p class="desc">从当前站点一个已翻译的产品详情页自动读取 Specification 译文，再扫描该站点全部产品，把 Specification 和 Specifications 统一替换为该译文。请先预览，确认后再批量保存。</p>
-          <div class="form-grid">
-            <label for="specTranslationSite">站点</label>
-            <select id="specTranslationSite"><option value="">正在加载站点...</option></select>
-            <label for="specTranslationReferenceUrl">已翻译详情页</label>
-            <input id="specTranslationReferenceUrl" type="url" placeholder="https://www.ezviz.com/..." style="min-width:420px;">
-          </div>
-          <div class="row">
-            <button id="specTranslationPreview" type="button">扫描全部产品并预览</button>
-            <button id="specTranslationSubmit" type="button" disabled>确认批量替换</button>
-          </div>
-        </div>
-        <div id="specTranslationStatus" class="status">请选择站点，并填写该站点一个已翻译的产品详情页地址。</div>
-        <div class="card spec-output-card">
-          <h3>批量扫描结果</h3>
-          <textarea id="specTranslationHtml" placeholder="译文、产品数量和每个产品的命中情况会显示在这里…"></textarea>
-        </div>
-        <div class="card spec-output-card">
-          <h3>执行日志</h3>
-          <textarea id="specTranslationLogs" placeholder="页面定位、替换数量和保存结果…"></textarea>
-        </div>
-      </div>
     </main>
   </div>
 
-  <script src="src/ui.js"></script>
+  <script src="src/ui.js?v=20261213-2"></script>
   <script src="src/css-scope.js?v=20260821-1"></script>
   <script src="src/inline-output.js?v=20261112-2"></script>
-  <script src="src/module-task-progress.js?v=20261015-1"></script>
-  <script src="src/module-inline.js"></script>
+  <script src="src/module-task-progress.js?v=20261213-2"></script>
+  <script type="module" src="src/main-default.js?v=20261213"></script>
   <script src="src/module-asset-upload.js?v=20260924-1"></script>
   <script src="src/module-ai-badge.js?v=20261116-3"></script>
   <script src="src/module-html-ai-badge.js?v=20261116-1"></script>
@@ -1220,16 +995,11 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="src/module-text-comparison.js?v=20260902-1"></script>
-  <script src="src/language-column-filter-rules.js?v=20260814-1"></script>
   <script src="src/module-spec-upload.js?v=20261018-1"></script>
-  <script src="src/module-spec-excel-build.js"></script>
-  <script src="src/module-language-column-filter.js?v=20260814-1"></script>
   <script src="src/i18n-conversion-rules.js?v=20261013-3"></script>
+  <script src="src/module-local-i18n.js"></script>
   <script src="src/module-text.js?v=20261102-2"></script>
-  <script src="src/module-ecadmin-platform.js"></script>
   <script src="src/module-ecadmin-video.js?v=20261027-1"></script>
-  <script src="src/module-language-package.js?v=20260911-1"></script>
   <script src="src/product-publishing-input-rules.js?v=20261209-4"></script>
   <script src="src/module-product-empty-link.js?v=20261008-1"></script>
   <script src="src/module-product-availability.js?v=20261015-1"></script>

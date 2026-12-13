@@ -10,8 +10,8 @@ const { createWtbFeature } = require("./src/server/features/wtb");
 const { registerWtbRoutes } = require("./src/server/routes/wtb-routes");
 const { createLanguagePackageFeature } = require("./src/server/features/language-package");
 const { registerLanguagePackageRoutes } = require("./src/server/routes/language-package-routes");
-const { createEcadminPlatformFeature } = require("./src/server/features/ecadmin-platform");
-const { registerEcadminPlatformRoutes } = require("./src/server/routes/ecadmin-platform-routes");
+const { createEcadminVideoFeature } = require("./src/server/features/ecadmin-video");
+const { registerEcadminVideoRoutes } = require("./src/server/routes/ecadmin-video-routes");
 const { createEzvizSiteAuditFeature } = require("./src/server/features/ezviz-site-audit");
 const { registerEzvizSiteAuditRoutes } = require("./src/server/features/ezviz-site-audit/routes");
 const { createEzvizSiteAuditScheduler, TWO_DAYS_MS } = require("./src/server/features/ezviz-site-audit/scheduler");
@@ -41,9 +41,6 @@ const {
   isInternalCampaignUrl,
   buildCampaignUrl
 } = require("./src/server/features/campaign-link-inspector");
-const textComparisonFeature = require("./src/server/features/text-comparison");
-const textComparisonFileFeature = require("./src/server/features/text-comparison-files");
-const { registerTextComparisonRoutes } = require("./src/server/routes/text-comparison-routes");
 const { createGa4Connection } = require("./src/server/features/ga4-connection");
 const { registerGa4Routes } = require("./src/server/routes/ga4-routes");
 const { registerHtmlAiBadgeRoutes } = require("./src/server/routes/html-ai-badge-routes");
@@ -697,19 +694,7 @@ const wtbFeature = createWtbFeature({
   clickTextInProductEditor: productManagement.clickText
 });
 
-const languagePackageFeature = createLanguagePackageFeature({
-  fs,
-  path,
-  logLine,
-  visibleTextSafe: productManagement.visibleText,
-  readCampaignConfig,
-  requireSingleCampaignSite,
-  getShopContext: browserAuth.getShopContext,
-  getOpenPage: browserAuth.getOpenPage,
-  ensureShopLoggedIn: browserAuth.ensureShopLoggedIn,
-  credentialDomainForSite,
-  SHOP_DASHBOARD_URL
-});
+const languagePackageFeature = createLanguagePackageFeature({ fs, path, logLine });
 
 const ga4Feature = createGa4Connection({
   clientPath: path.join(CREDENTIAL_ROOT, "ga4-oauth-client.json"),
@@ -718,20 +703,7 @@ const ga4Feature = createGa4Connection({
   redirectUri: `http://localhost:${PORT}/api/ga4/oauth/callback`
 });
 
-const ecadminPlatformFeature = createEcadminPlatformFeature({
-  fs,
-  path,
-  logLine,
-  normalizeBool,
-  visibleText: browserAuth.visibleText,
-  clickFormSelect: browserAuth.clickFormSelect,
-  clickVisibleOption: browserAuth.clickVisibleOption,
-  formItemText: browserAuth.formItemText,
-  setFileByLabel: browserAuth.setFileByLabel,
-  ensureLoggedIn: browserAuth.ensureLoggedIn,
-  getContext: browserAuth.getContext,
-  productRoot: process.env.EZVIZ_PRODUCT_ROOT || "D:\\产品"
-});
+const ecadminVideoFeature = createEcadminVideoFeature(browserAuth);
 
 registerCampaignRoutes(app, {
   upload, logLine, normalizeBool, readCampaignConfig, getCampaignSites, parseSelectedSites,
@@ -751,7 +723,7 @@ registerCampaignRoutes(app, {
   popup: popupManagement,
   dtc: dtcCampaign,
   wtbProbe: productManagement.probeWhereToBuySettings,
-  languagePackageFeature, campaignLinkInspector, buildBannerPlan, buildPopupPlan, runCampaignAudit,
+  campaignLinkInspector, buildBannerPlan, buildPopupPlan, runCampaignAudit,
   campaignAuditIssues, startCampaignAuditJob, campaignAuditJobs
 });
 
@@ -852,11 +824,6 @@ registerProductEmptyLinkRoutes(app, {
   feature: productEmptyLinkFeature,
   logLine
 });
-registerTextComparisonRoutes(app, {
-  feature: textComparisonFeature,
-  fileFeature: textComparisonFileFeature,
-  upload
-});
 registerAssetUploadRoutes(app, {
   upload,
   getShopContext: browserAuth.getShopContext,
@@ -879,7 +846,7 @@ registerSpecificationTranslationRoutes(app, {
   getCampaignSites
 });
 
-registerEcadminPlatformRoutes(app, { ecadminPlatformFeature, logLine, upload, fs });
+registerEcadminVideoRoutes(app, { ecadminVideoFeature, upload, fs });
 registerEzvizSiteAuditRoutes(app, { feature: ezvizSiteAuditFeature, scheduler: ezvizSiteAuditScheduler });
 registerGa4Routes(app, { feature: ga4Feature });
 

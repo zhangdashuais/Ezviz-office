@@ -22,20 +22,15 @@ i18n 转换从 HTML 生成新字段时，英文原文中的源码换行、缩进
 | 产品资料处理 | Spec 参数解析 | Excel 转 PC/Mobile Specifications HTML | 本地处理 |
 | 产品资料处理 | Datasheet 生成 Spec 表 | 从 PDF/文本生成 Spec Excel | 本地生成 |
 | 产品资料处理 | 网站翻译表精简 | 自动识别 Datasheet 与 Specification 的语言列；选择目标语言后分别导出仅含英文和目标语言的工作簿，并保留原模板及字体颜色 | 本地生成 |
-| 产品上架与维护 | Specification 翻译上架 | 预览翻译结果或提交后台 | `preview` 只读；`submit` 写后台 |
+| 后台运营 | 全球站点修订 | Specification 翻译或 Detail 批量替换 | 分别预览，确认后写入后台 |
 | 产品上架与维护 | 产品上架（单产品或文件夹批量） | 单产品模式填写产品名并分别上传 Spec 与 Datasheet，复用 `/api/product-publishing/preview`、`submit`；批量模式从文件夹识别多个产品。目标站点只显示各产品 Specification 状态为 `OK` 的语言列；没有状态行的普通独立 Spec 文件保留兼容行为。两种模式均可选择是否覆盖已有译文、是否绑定 Product Support，均须先预览。英文源列和 `Sheet1` 不修改 | `preview` 只读；`submit` 写后台并回读 |
 | 产品上架与维护 | Product Support 自动绑定 | 批量上架默认开启；预览按完整产品名精确匹配商城产品和 Support Center 产品，提交在产品保存后写入并回读。候选缺失或同名候选不唯一时只告警跳过，不做模糊绑定，不影响已完成的上架步骤 | `preview` 只读；`submit` 写后台并回读 |
-| 产品上架与维护 | 语言包上传 | 上传 `.xls/.xlsx` 到 Language Management | 写后台 |
-| 产品上架与维护 | 单产品 Datasheet 更新语言包 | 识别 Datasheet 语种列，按该语种锁定后台语言行，再逐站按稳定 Key 覆盖译文；英文原文不一致时在预览及上传结果中逐条列出全部 Key、Datasheet 英文单元格及内容、后台英文单元格及内容，以及每条处理方式。默认以站点英文原文为准，原文差异不阻止其他语种匹配 Key 的非空译文上传；国际站选 `English (Source)` 时，差异字段的英文原文和英文译文都保留。只有确认 Datasheet 英文更正确时才勾选覆盖，切换后须重新预览；只写可写工作表，提交后双列回读，失败回滚 | `inspect/preview` 只读；`submit` 写后台并可回滚 |
 | 产品上架与维护 | 已上架产品单独更新 Specification | `updateScope=specification-only` 时只保存并回读 Specification；可直接上传欧洲云盘的 Datasheet + Spec/Specification 双工作表 Excel，自动选择规格工作表。操作下拉中的“只改语言包”会跳转至独立的单产品 Datasheet 更新语言包功能，不再读取产品 Detail/Spec | `preview` 只读；`submit` 写后台并回读 |
 | 产品上架与维护 | Details 一键同步 | 固定以国际站同名产品为源，只需填写产品名并选择目标站点；可选上传一张 Product Album 高清图，预览只检查字段，提交时上传并逐站替换、回读；目标站点来自全局启用站点配置，包含 South Asia (`sas`)、Hungary (`hu`)和 Greece (`gr`)；同步 PC Details Overview，目标站不存在产品时跳过；未识别的规格字段名不会阻止仅同步 Overview。保存后区分“回读通过”“Overview 通过但其他自定义字段需核查”“保存请求成功但回读未确认”，逐字段列出差异；不修改语言包或 Product Description | `preview` 只读；`submit` 写后台并回读 |
 | 产品上架与维护 | 产品上线站点搜索（独立 Tab） | 输入产品名称后只读搜索全部启用的 EZVIZ 国家官网；匹配忽略大小写和所有空格；日本站同时搜索并接受 `1080P/2MP`、`2K/3MP`、`2K+/4MP`、`3K/5MP`、`4K/8MP` 等价名称；返回命中站点、产品链接及失败站点 | 只读官网搜索 |
-| 产品上架与维护 | HG2_400_4 语言包定向修订 | 逐站预览 E 列，删除 `15s / 18s / 20s` 后原生保存、上传并回读；空值不上传 | `preview` 只读；`submit` 写后台并可回滚 |
 | 产品上架与维护 | WTB 产品购买链接 | 下拉框单选站点，计划、提交、回读、往返测试和恢复购买链接 | `plan` 只读；其他接口可写后台 |
 | 产品上架与维护 | TDK 配置 | 按国家站校验 Excel 并提交 SEO TDK | `plan` 只读；`submit` 写后台 |
 | 产品上架与维护 | 后台产品替换 | 批量读取 Overview/Specifications | 当前只读，不保存产品 |
-| 临时功能 | Detail 批量替换/删除 | 七列表格逐产品配置 Detail 地址、代码块和 Product Album 本地高清图路径；提交时上传并覆盖 | `preview` 只读；`submit` 每产品保存一次并逐项回读 |
-| 资料平台 | 资料上传平台 | 识别资料并按选项上传/创建/归档；扩展语言接口可仅凭产品标题独立访问；SharePoint 素材类目固定为四类 | 依勾选项可能写外部后台 |
 | 营销运营 | Banner / Popup / 巡查 | 生成清单、提交活动、发布；独立国家多选列表支持任意多国或全选，只读列出全部当前可见 Banner/Popup 链接、HTTP 状态、最终地址与 UTM 结果；首个链接读取和 UTM 修复仍限单国；可按前台可见顺序修复 UTM；Banner 各站默认第 1 位，图片使用带签名上传 | plan/audit/fix dryRun 只读；submit/fix 写后台 |
 | 巡查与质量 | EZVIZ 官网定时巡查 | 产品文案/详情巡查、随机任务、定时执行 | 只读巡查并生成报告 |
 

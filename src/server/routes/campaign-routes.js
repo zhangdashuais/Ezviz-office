@@ -2,7 +2,7 @@ function registerCampaignRoutes(app, deps) {
   const {
     upload, logLine, normalizeBool, readCampaignConfig, getCampaignSites, parseSelectedSites,
     getShopContext, getOpenPage, ensureShopLoggedIn, credentialDomainForSite, isShopBackendUrl,
-    banner, product, popup, dtc, wtbProbe, languagePackageFeature, campaignLinkInspector,
+    banner, product, popup, dtc, wtbProbe, campaignLinkInspector,
     buildBannerPlan, buildPopupPlan, runCampaignAudit, campaignAuditIssues,
     startCampaignAuditJob, campaignAuditJobs
   } = deps;
@@ -68,8 +68,6 @@ function registerCampaignRoutes(app, deps) {
       const whereToBuyProbe = normalizeBool(req.body?.probeWhereToBuySettings)
         ? await wtbProbe(backendPage, logs, { clickComplete: req.body?.clickCompleteForProbe }) : null;
       const productKeywordSnapshot = normalizeBool(req.body?.productKeywordSnapshot) ? await product.keywordSnapshot(backendPage) : null;
-      const languageUploadProbe = normalizeBool(req.body?.probeLanguageUpload)
-        ? await languagePackageFeature.probeLanguagePackageUpload(backendPage, String(req.body?.languagePackagePath || "").trim(), logs) : null;
       if (req.body?.intGoodsCategoryValue !== undefined && req.body?.intGoodsCategoryValue !== null
         && (normalizeBool(req.body?.inspectIntGoodsCopy) || normalizeBool(req.body?.copyIntGoodsProduct))) {
         await backendPage.locator("select").nth(1).selectOption(String(req.body.intGoodsCategoryValue));
@@ -84,7 +82,7 @@ function registerCampaignRoutes(app, deps) {
         || document.querySelector(".clearfix.login-bar")?.innerText
         || document.querySelector(".login-bar")?.innerText || document.body.innerText.slice(0, 500)).catch(() => "");
       res.json({ ok: true, site, logs, currentUrl: backendPage.url(), accountText, bannerDiagnostic,
-        wtbProbe: whereToBuyProbe, productKeywordSnapshot, languageUploadProbe, intGoodsCopySnapshot, goodsListSnapshot, intGoodsCopyResult });
+        wtbProbe: whereToBuyProbe, productKeywordSnapshot, intGoodsCopySnapshot, goodsListSnapshot, intGoodsCopyResult });
     } catch (error) {
       logLine(logs, "商城登录检查失败：" + errorMessage(error));
       res.status(500).json({ ok: false, error: errorMessage(error), logs });

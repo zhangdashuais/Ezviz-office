@@ -11,10 +11,6 @@ const script = fs.readFileSync(
   path.resolve(__dirname, "../../../办公软件/111/src/module-product-revision-sync.js"),
   "utf8"
 );
-const languagePackageScript = fs.readFileSync(
-  path.resolve(__dirname, "../../../办公软件/111/src/module-language-package.js"),
-  "utf8"
-);
 const style = fs.readFileSync(
   path.resolve(__dirname, "../../../办公软件/111/assets/style.css"),
   "utf8"
@@ -47,10 +43,6 @@ test("language-only selection stays in product revision and uses its own Datashe
 });
 
 test("language-only results show both English sources and their cell addresses", () => {
-  assert.match(languagePackageScript, /mismatch\.datasheetSourceLocation/);
-  assert.match(languagePackageScript, /mismatch\.expectedSource/);
-  assert.match(languagePackageScript, /entry\.location/);
-  assert.match(languagePackageScript, /entry\.source/);
   assert.match(script, /appendSourceMismatches\(lines, item\.languagePackage\?\.sourceMismatches/);
 });
 

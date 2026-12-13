@@ -1,5 +1,6 @@
+import { setupPackager, showResults } from "./module-inline.js";
+
 (function () {
-      const folderInput = document.getElementById("folderInput");
       const runBtn = document.getElementById("runBtn");
       const statusEl = document.getElementById("status");
       const outputEl = document.getElementById("output");
@@ -7,7 +8,9 @@
       const cssDownloadBtn = document.getElementById("cssDownloadBtn");
       const includeHeadCheckbox = document.getElementById("inlineIncludeHeadCheckbox");
       const includeBodyCheckbox = document.getElementById("inlineIncludeBodyCheckbox");
-      let packagedCss = "";
+      const settings = document.getElementById("packSettings");
+      const htmlSelect = document.getElementById("htmlSelect");
+      const { resetResults, getFiles } = setupPackager(setStatus);
 
       function setStatus(message, type) {
         statusEl.textContent = message;
@@ -106,17 +109,14 @@
 
       function replaceImageBasePaths(content, baseUrl) {
         const targetBase = normalizeBaseUrl(baseUrl);
-        const parentMatches = content.match(/\.\.\/images\//g) || [];
-        const localMatches = content.match(/images\//g) || [];
-
-        const withParentReplaced = content.replace(/\.\.\/images\//g, targetBase);
-        const fullyReplaced = withParentReplaced.replace(/images\//g, targetBase);
-
-        return {
-          content: fullyReplaced,
-          parentCount: parentMatches.length,
-          localCount: Math.max(localMatches.length - parentMatches.length, 0)
-        };
+        let parentCount = 0;
+        let localCount = 0;
+        const contentWithBase = content.replace(/(^|[\s"'(=,])(\.\.\/|\.\/)?images\//g, (_, separator, prefix) => {
+          if (prefix === "../") parentCount++;
+          else localCount++;
+          return separator + targetBase;
+        });
+        return { content: contentWithBase, parentCount, localCount };
       }
 
       function normalizeDotDotImagePaths(content) {
@@ -521,16 +521,14 @@
       }
 
       async function run() {
-        const files = Array.from(folderInput.files || []);
+        const files = getFiles();
         if (!files.length) {
-          setStatus("请先选择整个 Magnetic series 文件夹", "warn");
+          setStatus("请先选择项目文件夹", "warn");
           return;
         }
 
-        runBtn.disabled = true;
-        packagedCss = "";
-        if (cssOutputEl) cssOutputEl.value = "";
-        if (cssDownloadBtn) cssDownloadBtn.disabled = true;
+        settings.disabled = true;
+        resetResults();
         setStatus("正在读取文件并处理，请稍候...");
 
         try {
@@ -550,20 +548,7 @@
             fileMap.set(rel, text);
           }
 
-          const selectedHtml = typeof window.getSelectedHtmlFile === "function"
-            ? normalizePath(window.getSelectedHtmlFile() || "")
-            : "";
-
-          let indexEntry = selectedHtml && fileMap.has(selectedHtml) ? selectedHtml : null;
-          if (!indexEntry) {
-            for (const key of fileMap.keys()) {
-              if (key.endsWith("/index.html") || key === "index.html") {
-                indexEntry = key;
-                break;
-              }
-            }
-          }
-
+          const indexEntry = normalizePath(htmlSelect.value);
           if (!indexEntry) {
             throw new Error("上传内容中没有找到可处理的 HTML 文件");
           }
@@ -575,9 +560,10 @@
           const normalizedCssPathResult = normalizeDotDotImagePaths(cssContent);
           let normalizedCssContent = normalizedCssPathResult.content;
 
-          const imageConfig = typeof window.getImageProcessConfig === "function"
-            ? window.getImageProcessConfig()
-            : { mode: "upload", baseUrl: "https://mfs.ezvizlife.com/", uploadApi: "https://fs.ezvizlife.com/upload.php" };
+          const imageConfig = {
+            mode: document.getElementById("imageModeSelect").value,
+            baseUrl: document.getElementById("imageBaseInput").value.trim()
+          };
 
           const indexDir = dirname(indexEntry);
           let result = resultRaw;
@@ -585,7 +571,7 @@
           let webflowJsUrl = "";
           let replaceMessage = "";
           const imageWarnings = [];
-          const uploadApi = String(imageConfig.uploadApi || "").trim() || "https://fs.ezvizlife.com/upload.php";
+          const uploadApi = "https://fs.ezvizlife.com/upload.php";
           const referenceAssets = findStoreReferenceAssets(fileMap);
           const referenceImageMapping = buildStoreReferenceImageMapping(indexHtml, fileMap);
 
@@ -660,9 +646,9 @@
           result = window.EzvizInlineOutput.restoreAmpersands(result);
 
           outputEl.value = result;
-          packagedCss = normalizedCssContent;
-          if (cssOutputEl) cssOutputEl.value = packagedCss;
-          if (cssDownloadBtn) cssDownloadBtn.disabled = false;
+
+          if (cssOutputEl) cssOutputEl.value = normalizedCssContent;
+          if (cssDownloadBtn) cssDownloadBtn.disabled = !normalizedCssContent;
           downloadResult(result, "store.html", "text/html;charset=utf-8");
 
           const summaryMessage = [
@@ -674,22 +660,17 @@
             `Normalized list items: ${normalizedListItemCount}`
           ].join("\n");
 
-          const allWarnings = [...warnings, ...imageWarnings];
-
-          if (allWarnings.length) {
-            setStatus("Completed, downloaded store.html; webflow.scoped.css is ready below\n" + summaryMessage + "\n" + allWarnings.join("\n"), "warn");
-          } else {
-            setStatus("Completed, downloaded store.html; webflow.scoped.css is ready below\n" + summaryMessage, "ok");
-          }
+          showResults(result, normalizedCssContent, [summaryMessage, ...warnings, ...imageWarnings]);
+          setStatus("已生成 store.html，详情见下方结果。", "ok");
         } catch (err) {
           setStatus("处理失败: " + (err && err.message ? err.message : String(err)), "warn");
         } finally {
-          runBtn.disabled = false;
+          settings.disabled = false;
         }
       }
 
       runBtn.addEventListener("click", run);
       cssDownloadBtn?.addEventListener("click", () => {
-        if (packagedCss) downloadResult(packagedCss, "webflow.scoped.css", "text/css;charset=utf-8");
+        if (cssOutputEl.value) downloadResult(cssOutputEl.value, "webflow.scoped.css", "text/css;charset=utf-8");
       });
     })();

@@ -130,59 +130,6 @@ function createBrowserAuth(deps) {
     await locator.fill(value);
   }
 
-  async function formItemText(page, label) {
-    return page.evaluate((targetLabel) => {
-      const root = [...document.querySelectorAll(".el-form-item")].find((el) => {
-        const text = (el.querySelector(".el-form-item__label")?.innerText || "").trim();
-        return text === targetLabel;
-      });
-      return root ? root.innerText.trim() : "";
-    }, label);
-  }
-
-  async function clickFormSelect(page, label, index = 0) {
-    await page.evaluate(({ label, index }) => {
-      const root = [...document.querySelectorAll(".el-form-item")].find((el) => {
-        const text = (el.querySelector(".el-form-item__label")?.innerText || "").trim();
-        return text === label;
-      });
-      const select = root ? [...root.querySelectorAll(".el-select")][index] : null;
-      if (!select) throw new Error("未找到下拉框：" + label);
-      select.click();
-    }, { label, index });
-    await page.waitForTimeout(700);
-  }
-
-  async function clickVisibleOption(page, matcher) {
-    const clicked = await page.evaluate((matcherText) => {
-      const options = [...document.querySelectorAll(".el-select-dropdown__item")].filter((el) => {
-        const visible = !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
-        const text = el.innerText.trim();
-        return visible && (text === matcherText || text.includes(matcherText));
-      });
-      if (!options.length) return false;
-      options[0].click();
-      return true;
-    }, matcher);
-    if (!clicked) throw new Error("未找到选项：" + matcher);
-    await page.waitForTimeout(900);
-  }
-
-  async function setFileByLabel(page, label, filePath) {
-    const chooserPromise = page.waitForEvent("filechooser", { timeout: 20000 });
-    await page.evaluate((targetLabel) => {
-      const root = [...document.querySelectorAll(".el-form-item")].find((el) => {
-        const text = (el.querySelector(".el-form-item__label")?.innerText || "").trim();
-        return text === targetLabel;
-      });
-      const upload = root?.querySelector(".el-upload");
-      if (!upload) throw new Error("未找到上传控件：" + targetLabel);
-      upload.click();
-    }, label);
-    const chooser = await chooserPromise;
-    await chooser.setFiles(filePath);
-  }
-
   async function ensureLoggedIn(page, targetUrl, options, logs) {
     await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
     await page.waitForTimeout(4000);
@@ -481,8 +428,7 @@ function createBrowserAuth(deps) {
   }
 
   return {
-    visibleText, dispatchInput, formItemText, clickFormSelect, clickVisibleOption,
-    setFileByLabel, ensureLoggedIn, getContext, getShopContext, getOpenPage,
+    visibleText, dispatchInput, ensureLoggedIn, getContext, getShopContext, getOpenPage,
     ensureShopLoggedIn
   };
 }
