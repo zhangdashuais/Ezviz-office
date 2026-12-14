@@ -86,6 +86,8 @@
   let validatedPreview = null;
   let validatedSignature = "";
   let batchProducts = [];
+  let singleCombinedWorkbook = null;
+  let autoFilledProductName = "";
   let reviewRows = [];
   const maxTargets = 50;
 
@@ -306,7 +308,9 @@
         ? "上传 Specification Excel 后显示站点与语言列。"
         : isLanguageOnly()
           ? "上传语言包 Datasheet 后显示站点与译文列。"
-          : "上传 Specification Excel 和语言包 Datasheet 后显示站点与语言列。";
+          : isSinglePublishing()
+            ? "上传 Specification + Datasheet，或直接上传 1 份含 Spec 和 Datasheet 的欧洲 Website 合并文档后显示站点与语言列。"
+            : "上传 Specification Excel 和语言包 Datasheet 后显示站点与语言列。";
       updateSelectedCount();
       return;
     }
@@ -480,7 +484,7 @@
     ];
     const split = {};
     for (const [kind, pattern, suffix] of sheets) {
-      const sourceSheet = workbook.worksheets.find((sheet) => pattern.test(sheet.name));
+      const sourceSheet = workbook.worksheets.find((sheet) => pattern.test(String(sheet.name || "").trim()));
       if (!sourceSheet) throw new Error(`${file.name} 没有检测到 ${suffix} 工作表。`);
       const output = new window.ExcelJS.Workbook();
       await output.xlsx.load(await file.arrayBuffer());
@@ -496,10 +500,45 @@
     return split;
   }
 
-  async function isCombinedPublishingWorkbook(file) {
-    if (!/\.xlsx$/i.test(file.name)) return false;
+  async function isCombinedPublishingWorkbook(file, allowLegacyXls = false) {
+    const pattern = allowLegacyXls ? /\.xlsx?$/i : /\.xlsx$/i;
+    if (!file || !pattern.test(file.name)) return false;
     const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", bookSheets: true });
     return window.productPublishingInputRules.hasCombinedPublishingSheets(workbook.SheetNames);
+  }
+
+  function resolvedSingleFiles() {
+    const combined = isSinglePublishing() ? singleCombinedWorkbook : null;
+    return {
+      file: excelInput.files?.[0] || combined,
+      languageDatasheet: languageDatasheetInput.files?.[0] || combined
+    };
+  }
+
+  async function applySingleCombinedWorkbook(file) {
+    const nextSpecHeaders = await workbookHeaders(file, "specification", true);
+    if (!nextSpecHeaders.length) {
+      throw new Error("合并文档的 Specification 工作表中没有识别到语言列；每种语言应占相邻两列。");
+    }
+    const nextLanguageHeaders = await workbookHeaders(file, "datasheet");
+    if (!nextLanguageHeaders.length) {
+      throw new Error("合并文档的 Datasheet 工作表中没有识别到译文列。");
+    }
+    singleCombinedWorkbook = file;
+    specificationHeaders = nextSpecHeaders;
+    languagePackageHeaders = nextLanguageHeaders;
+    const detectedName = await combinedPublishingProductName(file);
+    const currentName = productNameInput.value.trim();
+    if (detectedName && (!currentName || currentName === autoFilledProductName)) {
+      productNameInput.value = detectedName;
+      autoFilledProductName = detectedName;
+    }
+    renderTargets();
+    setStatus(
+      `已识别欧洲双工作表合并文档「${file.name}」${detectedName ? `（产品：${detectedName}）` : ""}：`
+      + `Specification 语言列 ${specificationHeaders.length} 个，Datasheet 译文列 ${languagePackageHeaders.length} 个；无需再上传第二份文件。`,
+      "ok"
+    );
   }
 
   async function combinedPublishingProductName(file) {
@@ -596,8 +635,7 @@
   }
 
   function inputSignature(targets) {
-    const file = excelInput.files?.[0];
-    const languageDatasheet = languageDatasheetInput.files?.[0];
+    const { file, languageDatasheet } = resolvedSingleFiles();
     const contentSyncAlbumImage = contentSyncAlbumImageInput.files?.[0];
     return JSON.stringify({
       operation: operationSelect.value,
@@ -662,10 +700,9 @@
       const albumImage = contentSyncAlbumImageInput.files?.[0];
       if (albumImage) form.append("productAlbumImage", albumImage);
     } else {
-    const file = excelInput.files?.[0];
-    const languageDatasheet = languageDatasheetInput.files?.[0];
-    if (!isLanguageOnly() && !file) throw new Error("请上传 Specification 翻译 Excel。");
-    if (!isSpecificationOnly() && !languageDatasheet) throw new Error("请上传语言包 Datasheet。");
+    const { file, languageDatasheet } = resolvedSingleFiles();
+    if (!isLanguageOnly() && !file) throw new Error("请上传 Specification 翻译 Excel（或欧洲 Website 双工作表合并文档）。");
+    if (!isSpecificationOnly() && !languageDatasheet) throw new Error("请上传语言包 Datasheet（或欧洲 Website 双工作表合并文档）。");
     const productName = productNameInput.value.trim();
     if (!productName) throw new Error("请填写产品名称。");
     if (!isLanguageOnly() && file) form.append("specExcel", file);
@@ -880,9 +917,11 @@
           ? "只改语言包 / Specification 文案执行结果"
           : "产品修订同步执行结果",
       `产品：${result.productName}`,
-      languageOnly
-        ? "源站点：不使用源站"
-        : `源站点：${result.sourceSite.name} (${result.sourceSite.siteCode})`,
+      publishing
+        ? "复制源：逐目标站从本站国际产品列表读取，不登录国际站账号"
+        : (languageOnly || !result.sourceSite)
+          ? "源站点：不使用源站"
+          : `源站点：${result.sourceSite.name} (${result.sourceSite.siteCode})`,
       `目标：${result.targetCount}，成功：${result.completedCount}，`
         + `无需更新：${result.noChangeCount}，失败：${result.failedCount}`,
       "",
@@ -1081,7 +1120,7 @@
     syncHeading.textContent = "后台产品资料操作";
     syncDescription.textContent = ({
       "publish-batch": "从本地文件夹识别多个产品，只显示 Specification 状态为 OK 的站点，再逐站执行国际站复制、Product Description 翻译、Overview/Specification 和语言包更新。",
-      "publish-single": "填写一个产品名称，分别上传 Spec 和 Datasheet；只显示 Specification 状态为 OK 的站点，再逐站预览并上架。",
+      "publish-single": "支持分别上传 Spec 和 Datasheet，也支持直接上传 1 份含 Spec 和 Datasheet 双工作表的欧洲 Website 合并文档（传到任意一个文件框即可自动拆分识别并回填产品名）；只显示 Specification 状态为 OK 的语言列，再逐站预览并上架。",
       revision: "将一个源站点中已有产品的 Product Description、Detail、Specification 和语言包同步到多个已存在该产品的目标站点。只修订，不复制新产品。",
       "content-sync": "以国际站同名产品为源，一键同步目标站点的 PC Details Overview；可同时上传 Product Album 高清图并逐站替换、回读。不修改 Specifications、语言包或 Product Description，产品不存在时跳过。",
       "specification-language": "只修改目标站点已有产品的 Specification 文案、Specification 输入框名称、Product Description 和语言包；不使用源站，不改 Overview。",
@@ -1098,6 +1137,22 @@
     excelInput.hidden = batch || delist || common || contentSync || packageOnly;
     languageDatasheetLabel.hidden = batch || delist || common || contentSync || specificationOnly;
     languageDatasheetInput.hidden = batch || delist || common || contentSync || specificationOnly;
+    excelLabel.textContent = isSinglePublishing()
+      ? "Specification / 欧洲 Website 合并表"
+      : "Specification 翻译 Excel";
+    languageDatasheetLabel.textContent = isSinglePublishing()
+      ? "语言包 Datasheet（合并表可留空）"
+      : "语言包 Datasheet";
+    if (!isSinglePublishing()) {
+      singleCombinedWorkbook = null;
+    } else if (!singleCombinedWorkbook) {
+      const existingFile = excelInput.files?.[0] || languageDatasheetInput.files?.[0] || null;
+      if (existingFile && !(excelInput.files?.[0] && languageDatasheetInput.files?.[0])) {
+        isCombinedPublishingWorkbook(existingFile, true)
+          .then((combined) => (combined && isSinglePublishing() ? applySingleCombinedWorkbook(existingFile) : null))
+          .catch(() => {});
+      }
+    }
     contentSyncAlbumImageLabel.hidden = !contentSync;
     contentSyncAlbumImageInput.hidden = !contentSync;
     delistLabel.hidden = !delist;
@@ -1166,7 +1221,7 @@
     renderTargets();
     setStatus(({
       "publish-batch": "批量上架模式：选择资料文件夹后只显示所有产品 Specification 状态均为 OK 的站点；目标站已有同名产品时跳过复制，只更新 Specification / Product Description / 语言包。",
-      "publish-single": "单产品上架：填写产品名，分别上传 Spec 和 Datasheet，再核对目标站点与语言列。",
+      "publish-single": "单产品上架：可分别上传 Spec 和 Datasheet，也可直接上传 1 份包含 Spec 和 Datasheet 的欧洲 Website 合并文档（自动识别双工作表与产品名）。",
       revision: "修订同步模式：选择源站、目标站和两份 Excel，只修改目标站点已经存在的产品。",
       "content-sync": "一键同步模式：填写产品名、可选上传 Product Album 高清图并选择目标站点；产品不存在的站点自动跳过。",
       "specification-language": "文案更新模式：不读取源站，只更新目标站已有产品的 Specification / Product Description / 语言包。",
@@ -1219,10 +1274,21 @@
   });
   excelInput.addEventListener("change", async () => {
     invalidatePreview();
+    const file = excelInput.files?.[0] || null;
     try {
-      await parseExcel(excelInput.files?.[0]);
-      setStatus(`已识别 ${specificationHeaders.length} 个 Specification 语言列。`, "ok");
+      if (isSinglePublishing() && file && await isCombinedPublishingWorkbook(file, true)) {
+        languageDatasheetInput.value = "";
+        await applySingleCombinedWorkbook(file);
+        return;
+      }
+      if (singleCombinedWorkbook && !languageDatasheetInput.files?.[0]) {
+        singleCombinedWorkbook = null;
+        languagePackageHeaders = [];
+      }
+      await parseExcel(file);
+      setStatus(file ? `已识别 ${specificationHeaders.length} 个 Specification 语言列。` : "已清空 Specification Excel。", file ? "ok" : "");
     } catch (error) {
+      if (singleCombinedWorkbook === file) singleCombinedWorkbook = null;
       specificationHeaders = [];
       renderTargets();
       setStatus("Excel 解析失败：" + (error.message || error), "warn");
@@ -1230,10 +1296,21 @@
   });
   languageDatasheetInput.addEventListener("change", async () => {
     invalidatePreview();
+    const file = languageDatasheetInput.files?.[0] || null;
     try {
-      await parseLanguageDatasheet(languageDatasheetInput.files?.[0]);
-      setStatus(`已识别 ${languagePackageHeaders.length} 个语言包译文列。`, "ok");
+      if (isSinglePublishing() && file && await isCombinedPublishingWorkbook(file, true)) {
+        excelInput.value = "";
+        await applySingleCombinedWorkbook(file);
+        return;
+      }
+      if (singleCombinedWorkbook && !excelInput.files?.[0]) {
+        singleCombinedWorkbook = null;
+        specificationHeaders = [];
+      }
+      await parseLanguageDatasheet(file);
+      setStatus(file ? `已识别 ${languagePackageHeaders.length} 个语言包译文列。` : "已清空语言包 Datasheet。", file ? "ok" : "");
     } catch (error) {
+      if (singleCombinedWorkbook === file) singleCombinedWorkbook = null;
       languagePackageHeaders = [];
       renderTargets();
       setStatus("语言包 Datasheet 解析失败：" + (error.message || error), "warn");
@@ -1368,7 +1445,7 @@
           ? `将只更新 ${validatedPreview.productName} 在 ${validatedPreview.readyCount} 个目标站点的语言包。确认继续？`
         : isSpecificationLanguageOnly()
           ? `将更新 ${validatedPreview.productName} 在 ${validatedPreview.readyCount} 个目标站点的 Specification 文案、输入框名称、Product Description 和语言包。确认继续？`
-          : `将把 ${validatedPreview.source.site.name} 的产品 ${validatedPreview.productName} 同步到 ${validatedPreview.readyCount} 个目标站点。确认继续？`);
+          : `将把 ${validatedPreview.source?.site?.name || "源站点"} 的产品 ${validatedPreview.productName} 同步到 ${validatedPreview.readyCount} 个目标站点。确认继续？`);
     if (!confirmed) return;
     await runSubmission(request, "submit");
   });

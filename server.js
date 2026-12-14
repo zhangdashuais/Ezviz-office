@@ -44,6 +44,13 @@ const {
 } = require("./src/server/features/campaign-link-inspector");
 const { createGa4Connection } = require("./src/server/features/ga4-connection");
 const { registerGa4Routes } = require("./src/server/routes/ga4-routes");
+const {
+  createLaunchingPlanMonitor,
+  DEFAULT_SPREADSHEET_ID: LAUNCHING_PLAN_SPREADSHEET_ID,
+  DEFAULT_SHEET_GID: LAUNCHING_PLAN_SHEET_GID,
+  ONE_WEEK_MS
+} = require("./src/server/features/launching-plan-monitor");
+const { registerLaunchingPlanMonitorRoutes } = require("./src/server/routes/launching-plan-monitor-routes");
 const { registerHtmlAiBadgeRoutes } = require("./src/server/routes/html-ai-badge-routes");
 const { registerBlogAiBadgeRoutes } = require("./src/server/routes/blog-ai-badge-routes");
 
@@ -706,6 +713,16 @@ const ga4Feature = createGa4Connection({
   redirectUri: `http://localhost:${PORT}/api/ga4/oauth/callback`
 });
 
+const LAUNCHING_PLAN_MONITOR_OUTPUT_DIR = path.join(ROOT, "outputs", "launching-plan-monitor");
+const launchingPlanMonitor = createLaunchingPlanMonitor({
+  ga4Feature,
+  spreadsheetId: process.env.EZVIZ_LAUNCHING_PLAN_SPREADSHEET_ID || LAUNCHING_PLAN_SPREADSHEET_ID,
+  defaultGid: Number(process.env.EZVIZ_LAUNCHING_PLAN_GID || LAUNCHING_PLAN_SHEET_GID),
+  intervalMs: Number(process.env.EZVIZ_LAUNCHING_PLAN_MONITOR_INTERVAL_MS) || ONE_WEEK_MS,
+  outputDir: LAUNCHING_PLAN_MONITOR_OUTPUT_DIR,
+  statePath: path.join(ROOT, "runtime", "launching-plan-monitor-state.json")
+});
+
 const ecadminVideoFeature = createEcadminVideoFeature(browserAuth);
 
 registerCampaignRoutes(app, {
@@ -856,6 +873,10 @@ registerSpecificationTranslationRoutes(app, {
 registerEcadminVideoRoutes(app, { ecadminVideoFeature, upload, fs });
 registerEzvizSiteAuditRoutes(app, { feature: ezvizSiteAuditFeature, scheduler: ezvizSiteAuditScheduler });
 registerGa4Routes(app, { feature: ga4Feature });
+registerLaunchingPlanMonitorRoutes(app, {
+  monitor: launchingPlanMonitor,
+  outputDir: LAUNCHING_PLAN_MONITOR_OUTPUT_DIR
+});
 
 app.use((error, _req, res, next) => {
   if (error?.code !== "TASK_CANCELLED") return next(error);
@@ -867,4 +888,5 @@ app.listen(PORT, "127.0.0.1", () => {
   startCleanup(ROOT);
   console.log(`Office software platform is running at http://localhost:${PORT}/inline-packager.html`);
   if (process.env.EZVIZ_SITE_AUDIT_SCHEDULE_ENABLED !== "0") ezvizSiteAuditScheduler.start();
+  if (process.env.EZVIZ_LAUNCHING_PLAN_MONITOR_ENABLED !== "0") launchingPlanMonitor.start();
 });

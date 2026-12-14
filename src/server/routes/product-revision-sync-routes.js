@@ -1,3 +1,17 @@
+const fs = require("fs");
+const XLSX = require("xlsx");
+const { hasCombinedPublishingSheets } = require("../../../办公软件/111/src/product-publishing-input-rules");
+
+function isCombinedWorkbookFile(file) {
+  if (!file?.path || !fs.existsSync(file.path)) return false;
+  try {
+    const workbook = XLSX.read(fs.readFileSync(file.path), { type: "buffer", bookSheets: true });
+    return hasCombinedPublishingSheets(workbook.SheetNames);
+  } catch {
+    return false;
+  }
+}
+
 function registerProductRevisionSyncRoutes(app, deps) {
   const {
     upload,
@@ -13,8 +27,16 @@ function registerProductRevisionSyncRoutes(app, deps) {
     const updateScope = String(req.body?.updateScope || "").trim().toLowerCase();
     const specificationOnly = updateScope === "specification-only";
     const languageOnly = updateScope === "language-only";
-    const specificationExcel = req.files?.specExcel?.[0];
-    const languageDatasheet = req.files?.languageDatasheet?.[0];
+    const combinedExcel = req.files?.combinedExcel?.[0] || null;
+    let specificationExcel = req.files?.specExcel?.[0] || combinedExcel || null;
+    let languageDatasheet = req.files?.languageDatasheet?.[0] || combinedExcel || null;
+    if (!specificationOnly && !languageOnly) {
+      if (specificationExcel && !languageDatasheet && isCombinedWorkbookFile(specificationExcel)) {
+        languageDatasheet = specificationExcel;
+      } else if (languageDatasheet && !specificationExcel && isCombinedWorkbookFile(languageDatasheet)) {
+        specificationExcel = languageDatasheet;
+      }
+    }
     if (!languageOnly && !specificationExcel) throw new Error("请上传 Specification Excel。");
     if (!specificationOnly && !languageDatasheet) throw new Error("请上传语言包 Datasheet。");
     return [req.body || {}, specificationExcel, languageDatasheet];
@@ -47,7 +69,8 @@ function registerProductRevisionSyncRoutes(app, deps) {
 
   const excelUpload = upload.fields([
     { name: "specExcel", maxCount: 1 },
-    { name: "languageDatasheet", maxCount: 1 }
+    { name: "languageDatasheet", maxCount: 1 },
+    { name: "combinedExcel", maxCount: 1 }
   ]);
   [
     ["/api/product-revision-sync/preview", excelUpload, feature.preview, "product revision preview", excelArgs, true],

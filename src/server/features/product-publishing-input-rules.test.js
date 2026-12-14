@@ -15,9 +15,12 @@ const {
 
 test("detects and names a combined Europe-drive publishing workbook", () => {
   assert.equal(hasCombinedPublishingSheets(["Datasheet", "Specification"]), true);
+  assert.equal(hasCombinedPublishingSheets(["Data Sheet", "Spec"]), true);
   assert.equal(hasCombinedPublishingSheets(["Notes", "Datasheet", "Specifications"]), true);
   assert.equal(hasCombinedPublishingSheets(["Datasheet"]), false);
   assert.equal(productNameFromCombinedWorkbook("TY1 G1 3K 网站翻译表.xlsx"), "TY1 G1 3K");
+  assert.equal(productNameFromCombinedWorkbook("S10_website.xlsx"), "S10");
+  assert.equal(productNameFromCombinedWorkbook("S10 - Website .xlsx"), "S10");
   assert.equal(
     productNameFromCombinedWorkbook("CB90f Triple Kit 3K - Website.xlsx"),
     "CB90f Triple Kit 3K"

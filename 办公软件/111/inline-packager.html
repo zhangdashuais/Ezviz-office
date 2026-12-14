@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Akiitu 工作台</title>
-  <link rel="stylesheet" href="assets/style.css?v=20261213-7">
+  <link rel="stylesheet" href="assets/style.css?v=20261214-1">
 </head>
 <body>
   <nav class="sidebar" id="tools" aria-label="工具导航">
@@ -59,17 +59,36 @@
       <button id="menuToggle" aria-controls="tools" aria-expanded="false">菜单</button>
       <div class="switch">
         <button id="workspace" aria-pressed="true">工具箱</button>
-        <button id="monitor" aria-pressed="false">监测中心</button>
+        <button id="monitor" aria-pressed="false" data-title="监测中心">监测中心<span id="monitorAlertBadge" class="monitor-alert-badge" hidden>0</span></button>
       </div>
       <a class="analytics" href="google-data.html">GA4 / GSC ↗</a>
     </header>
     <main class="content-area">
       <h1 id="pageTitle" class="page-title">一键内联打包</h1>
       <section id="tab-monitor" class="tab-content">
+        <div class="card" id="launchingPlanMonitorCard">
+          <div class="monitor-card-head">
+            <div>
+              <h3>产品上线计划表每周监测</h3>
+              <p class="desc" style="margin-bottom: 0;">每周自动扫描 <strong>[NEW] Website Product Launching Plan</strong> 全部区域工作表，检测是否存在 <code>Launch / Delivery time</code> 未填写 <code>N/A</code>（或类似不上市字样）、<code>Translation Returned Status</code> 已打勾（<code>√</code>），但 <code>Page Status</code> 仍未上线（非 <code>Live</code>）的记录。</p>
+            </div>
+            <a id="launchingPlanSheetLink" class="button" href="https://docs.google.com/spreadsheets/d/1WB-qHIK6_jjH56ubzytJyOerl_HsrYJ08zslkMg3Vig/edit?gid=972482843#gid=972482843" target="_blank" rel="noopener noreferrer">打开表格 ↗</a>
+          </div>
+          <div class="row monitor-controls">
+            <button id="launchingPlanRunBtn" type="button">立即监测</button>
+            <button id="launchingPlanDownloadBtn" type="button" disabled>下载 Excel 报告</button>
+            <label for="launchingPlanSheetFilter" style="margin-left: auto;">筛选区域</label>
+            <select id="launchingPlanSheetFilter" disabled><option value="all">全部异常（0）</option></select>
+          </div>
+          <div id="launchingPlanSummary" class="diff-summary-bar"></div>
+          <div id="launchingPlanStatus" class="status">正在读取产品上线计划表监测状态...</div>
+          <div id="launchingPlanTableWrap"></div>
+          <div id="launchingPlanSheetsWrap"></div>
+        </div>
+
         <div class="card monitor-empty">
-          <svg width="56" height="56" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="7" width="40" height="29" rx="5"/><path d="M10 22h7l4-9 6 17 4-8h7M24 36v6m-9 0h18"/></svg>
           <h3>监测中心快捷入口</h3>
-          <p class="desc">可从这里直接进入官网定时巡查、首页活动链接检查或 GA4 / Search Console 数据看板。</p>
+          <p class="desc">也可从这里直接进入官网定时巡查、首页活动链接检查或 GA4 / Search Console 数据看板。</p>
           <div class="monitor-shortcuts">
             <button type="button" class="monitor-shortcut" data-jump-target="tab-ezviz-site-audit">EZVIZ 官网定时巡查</button>
             <button type="button" class="monitor-shortcut" data-jump-target="tab-campaign-tools">Banner / Popup 链接检查</button>
@@ -80,43 +99,55 @@
         </div>
       </section>
       <div id="tab-inline" class="tab-content active">
-        <fieldset class="card" id="packSettings">
-          <h3>项目文件</h3>
-          <p class="desc">选择包含 HTML、CSS 和 JS 的项目文件夹。默认上传素材并自动下载 store.html。</p>
-          <label class="folder-picker">
-            <svg width="30" height="30" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round"><path d="M2 19V5q0-2 2-2h5l3 3h8q2 0 2 2v11q0 2-2 2H4q-2 0-2-2Z M12 17V10m-4 4 4-4 4 4"/></svg>
-            <span id="folderName">选择项目文件夹</span>
-            <input id="folderInput" type="file" webkitdirectory directory multiple>
-          </label>
-          <div class="pack-fields">
-            <label>入口文件<select id="htmlSelect" disabled><option>请先选择文件夹</option></select></label>
-            <label>资源处理<select id="imageModeSelect"><option value="upload">自动上传素材</option><option value="prefix">仅替换图片地址</option></select></label>
+        <div class="switch revision-switch" role="group" aria-label="内联类型">
+          <button type="button" aria-controls="inlineEzvizPanel" aria-pressed="true">EZVIZ 内联</button>
+          <button type="button" aria-controls="inlineBvPanel" aria-pressed="false">BV 内联</button>
+        </div>
+        <div id="inlineEzvizPanel">
+          <fieldset class="card" id="packSettings">
+            <h3>项目文件</h3>
+            <p class="desc">选择包含 HTML、CSS 和 JS 的项目文件夹。默认上传素材并自动下载 store.html。</p>
+            <label class="folder-picker">
+              <svg width="30" height="30" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round"><path d="M2 19V5q0-2 2-2h5l3 3h8q2 0 2 2v11q0 2-2 2H4q-2 0-2-2Z M12 17V10m-4 4 4-4 4 4"/></svg>
+              <span id="folderName">选择项目文件夹</span>
+              <input id="folderInput" type="file" webkitdirectory directory multiple>
+            </label>
+            <div class="pack-fields">
+              <label>入口文件<select id="htmlSelect" disabled><option>请先选择文件夹</option></select></label>
+              <label>资源处理<select id="imageModeSelect"><option value="upload">自动上传素材</option><option value="prefix">仅替换图片地址</option></select></label>
+            </div>
+            <label id="prefixField" hidden>图片地址前缀<input id="imageBaseInput" type="text" value="https://mfs.ezvizlife.com/"></label>
+            <div class="check-row" style="margin-bottom: 0;">
+              <label><input id="inlineIncludeHeadCheckbox" type="checkbox"> 输出 <code>&lt;head&gt;</code> 标签</label>
+              <label><input id="inlineIncludeBodyCheckbox" type="checkbox"> 输出 <code>&lt;body&gt;</code> 标签</label>
+            </div>
+            <div class="pack-actions">
+              <div id="status" role="status" class="status">等待选择文件夹</div>
+              <button id="runBtn" type="button" disabled>开始打包</button>
+            </div>
+          </fieldset>
+          <section class="card results" aria-label="打包结果">
+            <div class="result-tabs" role="tablist" aria-label="打包结果">
+              <button role="tab" aria-controls="htmlResult" aria-selected="true">HTML</button>
+              <button role="tab" aria-controls="cssResult">CSS</button>
+              <button role="tab" aria-controls="reviewResult">安全检查 <span id="riskCount">0</span></button>
+              <button role="tab" aria-controls="logResult">处理日志</button>
+            </div>
+            <div id="htmlResult" role="tabpanel"><textarea id="output" aria-label="HTML 结果" placeholder="打包后的 HTML 将显示在这里" spellcheck="false"></textarea></div>
+            <div id="cssResult" role="tabpanel" hidden>
+              <button id="cssDownloadBtn" type="button" disabled>下载 webflow.scoped.css</button>
+              <textarea id="cssOutput" aria-label="CSS 结果" readonly placeholder="打包后的作用域 CSS 将显示在这里"></textarea>
+            </div>
+            <div id="reviewResult" role="tabpanel" hidden><p id="reviewSummary"></p><ol id="riskList"></ol></div>
+            <pre id="logResult" role="tabpanel" hidden></pre>
+          </section>
+        </div>
+        <div id="inlineBvPanel" hidden>
+          <div class="card">
+            <h3>BV 内联</h3>
+            <p class="desc" style="margin-bottom: 0;">BV 内联功能暂未开放，敬请期待。</p>
           </div>
-          <label id="prefixField" hidden>图片地址前缀<input id="imageBaseInput" type="text" value="https://mfs.ezvizlife.com/"></label>
-          <div class="check-row" style="margin-bottom: 0;">
-            <label><input id="inlineIncludeHeadCheckbox" type="checkbox"> 输出 <code>&lt;head&gt;</code> 标签</label>
-            <label><input id="inlineIncludeBodyCheckbox" type="checkbox"> 输出 <code>&lt;body&gt;</code> 标签</label>
-          </div>
-          <div class="pack-actions">
-            <div id="status" role="status" class="status">等待选择文件夹</div>
-            <button id="runBtn" type="button" disabled>开始打包</button>
-          </div>
-        </fieldset>
-        <section class="card results" aria-label="打包结果">
-          <div class="result-tabs" role="tablist" aria-label="打包结果">
-            <button role="tab" aria-controls="htmlResult" aria-selected="true">HTML</button>
-            <button role="tab" aria-controls="cssResult">CSS</button>
-            <button role="tab" aria-controls="reviewResult">安全检查 <span id="riskCount">0</span></button>
-            <button role="tab" aria-controls="logResult">处理日志</button>
-          </div>
-          <div id="htmlResult" role="tabpanel"><textarea id="output" aria-label="HTML 结果" placeholder="打包后的 HTML 将显示在这里" spellcheck="false"></textarea></div>
-          <div id="cssResult" role="tabpanel" hidden>
-            <button id="cssDownloadBtn" type="button" disabled>下载 webflow.scoped.css</button>
-            <textarea id="cssOutput" aria-label="CSS 结果" readonly placeholder="打包后的作用域 CSS 将显示在这里"></textarea>
-          </div>
-          <div id="reviewResult" role="tabpanel" hidden><p id="reviewSummary"></p><ol id="riskList"></ol></div>
-          <pre id="logResult" role="tabpanel" hidden></pre>
-        </section>
+        </div>
       </div>
 
       <div id="tab-ai-badge" class="tab-content">
@@ -995,7 +1026,7 @@
     </main>
   </div>
 
-  <script src="src/ui.js?v=20261213-7"></script>
+  <script src="src/ui.js?v=20261214-2"></script>
   <script src="src/css-scope.js?v=20260821-1"></script>
   <script src="src/inline-output.js?v=20261112-2"></script>
   <script src="src/module-task-progress.js?v=20261213-6"></script>
@@ -1015,16 +1046,17 @@
   <script src="src/module-local-i18n.js"></script>
   <script src="src/module-text.js?v=20261102-2"></script>
   <script src="src/module-ecadmin-video.js?v=20261027-1"></script>
-  <script src="src/product-publishing-input-rules.js?v=20261209-4"></script>
+  <script src="src/product-publishing-input-rules.js?v=20261214-1"></script>
   <script src="src/module-product-empty-link.js?v=20261008-1"></script>
   <script src="src/module-product-availability.js?v=20261015-1"></script>
   <script src="src/content-sync-report.js?v=20261213-7"></script>
-  <script src="src/module-product-revision-sync.js?v=20261213-7"></script>
+  <script src="src/module-product-revision-sync.js?v=20261214-2"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
   <script src="src/module-detail-address-replacement.js?v=20260814-6"></script>
   <script src="src/module-tdk-config.js?v=20261213-6"></script>
   <script src="src/module-campaign-tools.js?v=20261120-1"></script>
   <script src="src/module-ezviz-site-audit.js"></script>
+  <script src="src/module-launching-plan-monitor.js?v=20261214-2"></script>
   <script src="src/module-ga4.js"></script>
   <script src="src/module-specification-translation.js?v=20260814-2"></script>
 </body>

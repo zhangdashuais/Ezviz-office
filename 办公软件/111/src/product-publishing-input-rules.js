@@ -5,12 +5,12 @@
 })(typeof window !== "undefined" ? window : globalThis, function() {
   function hasCombinedPublishingSheets(sheetNames) {
     const names = (sheetNames || []).map((name) => String(name || "").trim().toLowerCase());
-    return names.includes("datasheet")
+    return names.some((name) => /^data\s*sheet$/.test(name))
       && names.some((name) => /^(spec|specification)s?$/.test(name));
   }
 
   function publishingSheetName(sheetNames, kind) {
-    const pattern = kind === "datasheet" ? /^datasheet$/i : /^(spec|specification)s?$/i;
+    const pattern = kind === "datasheet" ? /^data\s*sheet$/i : /^(spec|specification)s?$/i;
     return (sheetNames || []).find((name) => pattern.test(String(name || "").trim()))
       || (sheetNames || [])[0];
   }
@@ -34,7 +34,7 @@
   function productNameFromCombinedWorkbook(fileName) {
     return String(fileName || "").replace(/\.[^.]+$/, "")
       .replace(/(?:网站翻译表|website\s*translation(?:\s*table)?|translation\s*table)(?:\s*\(\d+\))?/ig, " ")
-      .replace(/[\s_-]+website(?:\s*\(\d+\))?$/i, "")
+      .replace(/[\s_-]+website(?:\s*\(\d+\))?\s*$/i, "")
       .replace(/[\s_-]+$/g, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
   }
 

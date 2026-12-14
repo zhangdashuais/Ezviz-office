@@ -61,8 +61,12 @@ function isLegacyShopUrl(rawUrl) {
 
 function orderedIntGoodsCategories(options = []) {
   const usable = options
-    .map((option) => ({ value: String(option.value), text: String(option.text || "").trim() }))
-    .filter((option) => option.value && option.value !== "0" && !/^\u25c6/.test(option.text));
+    .map((option) => ({ value: String(option.value ?? "").trim(), text: String(option.text || "").trim() }))
+    .filter((option) => option.value
+      && option.value !== "0"
+      && !/^\?/.test(option.value)
+      && Boolean(option.text)
+      && !/^\u25c6/.test(option.text));
   const byName = new Map(usable.map((option) => [option.text.toLowerCase(), option]));
   const preferred = INT_GOODS_CATEGORY_PRIORITY
     .map((name) => byName.get(name.toLowerCase()))
@@ -503,7 +507,12 @@ function createProductManagement({ logLine, normalizeBool }) {
       .filter((token) => token.length >= 3);
     const nearMatches = [];
     const sourceSiteSelect = page.locator("select.form-control").nth(0);
+    await sourceSiteSelect.waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
     if (!(await sourceSiteSelect.count())) throw new Error("International source-site selector was not found.");
+    await page.waitForFunction(() => {
+      const select = document.querySelectorAll("select.form-control")[0];
+      return Boolean(select && [...select.options].some((o) => o.value === "0"));
+    }, null, { timeout: 15000 }).catch(() => {});
     if (await sourceSiteSelect.inputValue() !== INT_GOODS_SOURCE_SITE_VALUE) {
       await sourceSiteSelect.selectOption(INT_GOODS_SOURCE_SITE_VALUE);
       await page.waitForTimeout(300);
@@ -514,12 +523,26 @@ function createProductManagement({ logLine, normalizeBool }) {
     logLine(logs, `Copy source fixed to ${sourceSiteText.trim() || "International"}.`);
 
     const categorySelect = page.locator("select.form-control").nth(1);
+    await categorySelect.waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
     if (!(await categorySelect.count())) throw new Error("Product category selector was not found.");
+    await page.waitForFunction(() => {
+      const select = document.querySelectorAll("select.form-control")[1];
+      if (!select) return false;
+      const usable = [...select.options].filter((option) => {
+        const value = String(option.value ?? "").trim();
+        const text = String(option.textContent || "").trim();
+        return value && value !== "0" && !/^\?/.test(value) && Boolean(text) && !/^\u25c6/.test(text);
+      });
+      return usable.length >= 2;
+    }, null, { timeout: 15000 }).catch(() => {});
     const options = await categorySelect.locator("option").evaluateAll((items) => items.map((option) => ({
       value: option.value,
       text: (option.textContent || "").trim()
     })));
     const categories = orderedIntGoodsCategories(options);
+    if (!categories.length) {
+      throw new Error("国际产品分类列表尚未加载完成，请稍后重试。");
+    }
 
     for (const category of categories) {
       const previousSignature = await page.locator(

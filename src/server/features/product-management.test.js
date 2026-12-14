@@ -35,8 +35,10 @@ test("product copy categories prefer WiFi Cameras then For Home", () => {
   ]);
 });
 
-test("product copy categories omit placeholder and category headings", () => {
+test("product copy categories omit placeholder, AngularJS unloaded options, and category headings", () => {
   const result = orderedIntGoodsCategories([
+    { value: "? undefined:undefined ?", text: "" },
+    { value: "? object:null ?", text: "" },
     { value: "0", text: "\u25c6\u25c6\u25c6ToC Category\u25c6\u25c6\u25c6" },
     { value: "22", text: "Others" }
   ]);

@@ -292,6 +292,41 @@ function createGa4Connection(options = {}) {
     return { ...after, status: "appended" };
   }
 
+  async function readSpreadsheetSheets(spreadsheetId, options = {}) {
+    const id = String(spreadsheetId || productTracker.spreadsheetId || "").trim();
+    if (!id) throw new Error("Google Sheet spreadsheetId 不能为空。");
+    const rangeSuffix = String(options.rangeSuffix || "A:H").trim() || "A:H";
+    const base = `${SHEETS_API}/${encodeURIComponent(id)}`;
+    const metadata = await google(`${base}?fields=properties.title,sheets(properties(sheetId,title,hidden,gridProperties))`);
+    const allSheets = (metadata.sheets || []).map((item) => item.properties || {});
+    const selectedSheets = typeof options.sheetFilter === "function"
+      ? allSheets.filter(options.sheetFilter)
+      : allSheets;
+    const sheets = [];
+    const chunkSize = 25;
+    for (let index = 0; index < selectedSheets.length; index += chunkSize) {
+      const chunk = selectedSheets.slice(index, index + chunkSize);
+      const query = chunk
+        .map((sheet) => `ranges=${encodeURIComponent(`'${String(sheet.title || "").replace(/'/g, "''")}'!${rangeSuffix}`)}`)
+        .join("&");
+      const batch = await google(`${base}/values:batchGet?${query}&majorDimension=ROWS`);
+      const valueRanges = batch.valueRanges || [];
+      chunk.forEach((sheet, offset) => {
+        sheets.push({
+          sheetId: Number(sheet.sheetId),
+          title: String(sheet.title || ""),
+          hidden: Boolean(sheet.hidden),
+          values: valueRanges[offset]?.values || []
+        });
+      });
+    }
+    return {
+      spreadsheetId: id,
+      spreadsheetTitle: String(metadata.properties?.title || ""),
+      sheets
+    };
+  }
+
   function status() {
     let id = "";
     try {
@@ -317,7 +352,8 @@ function createGa4Connection(options = {}) {
     listSearchConsoleSites,
     querySearchConsole,
     inspectServiceCenterProduct,
-    syncServiceCenterProduct
+    syncServiceCenterProduct,
+    readSpreadsheetSheets
   };
 }
 

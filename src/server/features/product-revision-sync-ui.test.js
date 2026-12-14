@@ -83,3 +83,15 @@ test("batch publishing enables exact Product Support binding by default", () => 
   assert.match(script, /bindProductSupportLabel\.hidden = !isPublishing\(\)/);
   assert.match(script, /appendProductSupport\(lines, siteResult\.productSupport/);
 });
+
+test("single-product publishing supports uploading a single combined Europe Website workbook", () => {
+  assert.match(script, /function resolvedSingleFiles\(\)/);
+  assert.match(script, /async function applySingleCombinedWorkbook\(file\)/);
+  assert.match(script, /isSinglePublishing\(\) && file && await isCombinedPublishingWorkbook\(file, true\)/);
+  assert.match(script, /const detectedName = await combinedPublishingProductName\(file\)/);
+  assert.match(script, /Specification \/ 欧洲 Website 合并表/);
+});
+
+test("single-product publish submit rendering handles null sourceSite safely", () => {
+  assert.match(script, /publishing\s*\?\s*"复制源：逐目标站从本站国际产品列表读取，不登录国际站账号"\s*:\s*\(languageOnly \|\| !result\.sourceSite\)/);
+});

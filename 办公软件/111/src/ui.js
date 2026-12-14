@@ -22,19 +22,22 @@
     selected.classList.toggle("active", !monitoring);
     document.querySelector(".tab-content.active")?.classList.remove("active");
     byId(monitoring ? "tab-monitor" : selected.dataset.target).classList.add("active");
-    byId("pageTitle").textContent = (monitoring ? monitor : selected).textContent.trim();
+    byId("pageTitle").textContent = (monitoring ? (monitor.dataset.title || "监测中心") : selected.textContent).trim();
     document.querySelector(".content-area").scrollTop = 0;
   }
 
-  const modes = document.querySelectorAll(".revision-switch button");
-  for (const mode of modes) {
-    mode.onclick = () => {
-      for (const button of modes) {
-        button.setAttribute("aria-pressed", button === mode);
-        byId(button.getAttribute("aria-controls")).hidden = button !== mode;
-      }
-    };
-  }
+  document.querySelectorAll(".revision-switch").forEach(group => {
+    const modes = group.querySelectorAll("button[aria-controls]");
+    for (const mode of modes) {
+      mode.onclick = () => {
+        for (const button of modes) {
+          button.setAttribute("aria-pressed", button === mode);
+          const panel = byId(button.getAttribute("aria-controls"));
+          if (panel) panel.hidden = button !== mode;
+        }
+      };
+    }
+  });
 
   monitor.onclick = () => show(true);
   workspace.onclick = byId("backToTools").onclick = () => show(false);

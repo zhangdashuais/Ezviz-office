@@ -1,5 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const XLSX = require("xlsx");
 const { registerProductRevisionSyncRoutes } = require("./product-revision-sync-routes");
 
 function setup() {
@@ -19,12 +23,12 @@ function setup() {
   const feature = {
     preview: async () => ({ mode: "product-revision-sync-preview" }),
     submit: async () => ({ mode: "product-revision-sync-submit" }),
-    previewPublishing: async (body) => {
-      calls.push(["previewPublishing", body]);
+    previewPublishing: async (body, specificationExcel, languageDatasheet) => {
+      calls.push(["previewPublishing", body, specificationExcel, languageDatasheet]);
       return { mode: "product-publishing-preview" };
     },
-    submitPublishing: async (body) => {
-      calls.push(["submitPublishing", body]);
+    submitPublishing: async (body, specificationExcel, languageDatasheet) => {
+      calls.push(["submitPublishing", body, specificationExcel, languageDatasheet]);
       return { mode: "product-publishing-submit" };
     },
     previewCommonRevision: async () => ({ mode: "product-common-revision-preview" }),
@@ -172,4 +176,45 @@ test("routes return 499 on TASK_CANCELLED and 409 on SHOP_BROWSER_BUSY", async (
   assert.equal(busy.statusCode, 409);
   assert.equal(busy.body.busy, true);
   assert.match(busy.body.error, /Banner 配置/);
+});
+
+test("single-product publishing routes accept a single combined Website workbook containing Spec and Datasheet", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "combined-website-route-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const combinedPath = path.join(dir, "S10 - Website.xlsx");
+  const combinedWb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(combinedWb, XLSX.utils.aoa_to_sheet([["Key", "English", "German"]]), "Datasheet");
+  XLSX.utils.book_append_sheet(combinedWb, XLSX.utils.aoa_to_sheet([["English", "", "German", ""]]), "Spec");
+  XLSX.writeFile(combinedWb, combinedPath);
+
+  const specOnlyPath = path.join(dir, "S10 spec.xlsx");
+  const specOnlyWb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(specOnlyWb, XLSX.utils.aoa_to_sheet([["English", ""]]), "Spec");
+  XLSX.writeFile(specOnlyWb, specOnlyPath);
+
+  const { routes, calls } = setup();
+
+  const fromSpecField = await invoke(routes.get("/api/product-publishing/preview"), {
+    body: { productName: "S10" },
+    files: { specExcel: [{ path: combinedPath, originalname: "S10 - Website.xlsx" }] }
+  });
+  assert.equal(fromSpecField.statusCode, 200);
+  assert.equal(calls[0][2].path, combinedPath);
+  assert.equal(calls[0][3].path, combinedPath);
+
+  const fromDatasheetField = await invoke(routes.get("/api/product-publishing/submit"), {
+    body: { productName: "S10" },
+    files: { languageDatasheet: [{ path: combinedPath, originalname: "S10 - Website.xlsx" }] }
+  });
+  assert.equal(fromDatasheetField.statusCode, 200);
+  assert.equal(calls[1][2].path, combinedPath);
+  assert.equal(calls[1][3].path, combinedPath);
+
+  const nonCombinedSingle = await invoke(routes.get("/api/product-publishing/preview"), {
+    body: { productName: "S10" },
+    files: { specExcel: [{ path: specOnlyPath, originalname: "S10 spec.xlsx" }] }
+  });
+  assert.equal(nonCombinedSingle.statusCode, 400);
+  assert.match(nonCombinedSingle.body.error, /语言包 Datasheet/);
 });
