@@ -6,6 +6,8 @@ const {
   mergeMobileBreakpoints,
   pruneInlineStyleTags,
   pruneUnusedCssClasses,
+  replaceLogicalCssDeclarations,
+  replaceLogicalCssProperties,
   scopeCss
 } = require("../../../办公软件/111/src/css-scope.js");
 const { appendRequiredCss } = require("../../../办公软件/111/src/inline-output.js");
@@ -144,4 +146,70 @@ test("prunes unused class selectors from inline html style tags", () => {
   assert.match(result.html, /\.used\s*\{ color: green; \}/);
   assert.doesNotMatch(result.html, /missing/);
   assert.equal(result.removedRuleCount, 1);
+});
+
+
+test("replaces physical directional CSS properties and text-align with logical equivalents", () => {
+  const input = [
+    ".card {",
+    "  padding-left: 16px;",
+    "  padding-right: 24px;",
+    "  margin-left: 8px;",
+    "  margin-right: auto;",
+    "  left: 10px;",
+    "  right: 0;",
+    "  text-align: left;",
+    "}",
+    ".badge { text-align: right !important; LEFT: 50% }",
+    "@media screen and (max-width: 767px) {",
+    "  .card { padding-left: 4px; text-align: LEFT; }",
+    "}",
+    "@keyframes slide {",
+    "  from { left: 0; }",
+    "  to { right: 10px; }",
+    "}"
+  ].join("\n");
+
+  const result = replaceLogicalCssProperties(input);
+
+  assert.equal(result.replacedCount, 13);
+  assert.match(result.css, /padding-inline-start:\s*16px;/);
+  assert.match(result.css, /padding-inline-end:\s*24px;/);
+  assert.match(result.css, /margin-inline-start:\s*8px;/);
+  assert.match(result.css, /margin-inline-end:\s*auto;/);
+  assert.match(result.css, /inset-inline-start:\s*10px;/);
+  assert.match(result.css, /inset-inline-end:\s*0;/);
+  assert.match(result.css, /text-align:\s*start;/);
+  assert.match(result.css, /text-align:\s*end !important;/);
+  assert.match(result.css, /inset-inline-start:\s*50%/);
+  assert.match(result.css, /@media screen and \(max-width: 767px\)[\s\S]*padding-inline-start:\s*4px;[\s\S]*text-align:\s*start;/);
+  assert.match(result.css, /@keyframes slide[\s\S]*from\s*\{\s*inset-inline-start:\s*0;\s*\}[\s\S]*to\s*\{\s*inset-inline-end:\s*10px;\s*\}/);
+});
+
+test("preserves selectors, comments, strings, custom properties, and unrelated properties during logical CSS replacement", () => {
+  const input = [
+    "/* padding-left: 10px; text-align: left; */",
+    ".text-left[data-pos=\"right\"] {",
+    "  --left: 12px;",
+    "  --margin-left: 20px;",
+    "  border-left: 1px solid #ccc;",
+    "  border-right: 1px solid #ccc;",
+    "  background-position: left center;",
+    "  float: right;",
+    "  text-align: center;",
+    "  content: \"margin-right: 5px; left: 0;\";",
+    "  background-image: url(\"images/left-arrow.png\");",
+    "}"
+  ].join("\n");
+
+  const result = replaceLogicalCssProperties(input);
+
+  assert.equal(result.replacedCount, 0);
+  assert.equal(result.css, input);
+});
+
+test("replaces logical CSS properties in inline style attribute declarations", () => {
+  const result = replaceLogicalCssDeclarations("padding-left: 12px; margin-right: 6px; left: 0; text-align: right");
+  assert.equal(result.replacedCount, 4);
+  assert.equal(result.css, "padding-inline-start: 12px; margin-inline-end: 6px; inset-inline-start: 0; text-align: end");
 });

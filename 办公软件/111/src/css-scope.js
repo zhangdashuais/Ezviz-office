@@ -10,6 +10,18 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function createCssScope() {
   const DEFAULT_SCOPE = ".page.page-webflow";
+  const LOGICAL_PROPERTY_MAP = new Map([
+    ["padding-left", "padding-inline-start"],
+    ["padding-right", "padding-inline-end"],
+    ["margin-left", "margin-inline-start"],
+    ["margin-right", "margin-inline-end"],
+    ["left", "inset-inline-start"],
+    ["right", "inset-inline-end"]
+  ]);
+  const LOGICAL_TEXT_ALIGN_MAP = new Map([
+    ["left", "start"],
+    ["right", "end"]
+  ]);
   const GROUPING_AT_RULES = new Set([
     "container",
     "document",
@@ -196,6 +208,215 @@
     }
 
     return output;
+  }
+
+  function replaceFirstOutsideComments(text, pattern, replacement) {
+    let output = "";
+    let cursor = 0;
+    let replaced = false;
+
+    while (cursor < text.length) {
+      if (text[cursor] === "/" && text[cursor + 1] === "*") {
+        const end = readComment(text, cursor);
+        output += text.slice(cursor, end);
+        cursor = end;
+        continue;
+      }
+
+      const nextComment = text.indexOf("/*", cursor);
+      const chunkEnd = nextComment === -1 ? text.length : nextComment;
+      const chunk = text.slice(cursor, chunkEnd);
+      if (!replaced && pattern.test(chunk)) {
+        output += chunk.replace(pattern, replacement);
+        replaced = true;
+      } else {
+        output += chunk;
+      }
+      cursor = chunkEnd;
+    }
+
+    return { text: output, replaced };
+  }
+
+  function replaceLogicalCssDeclarations(declarationsText) {
+    const text = String(declarationsText || "");
+    let output = "";
+    let cursor = 0;
+    let replacedCount = 0;
+
+    while (cursor < text.length) {
+      if (/\s/.test(text[cursor])) {
+        output += text[cursor];
+        cursor += 1;
+        continue;
+      }
+
+      if (text[cursor] === "/" && text[cursor + 1] === "*") {
+        const commentEnd = readComment(text, cursor);
+        output += text.slice(cursor, commentEnd);
+        cursor = commentEnd;
+        continue;
+      }
+
+      if (text[cursor] === ";") {
+        output += ";";
+        cursor += 1;
+        continue;
+      }
+
+      const stmtStart = cursor;
+      let quote = "";
+      let escaped = false;
+      let parentheses = 0;
+      let brackets = 0;
+      let colonIndex = -1;
+      let delimiter = "";
+      let index = cursor;
+
+      for (; index < text.length; index += 1) {
+        const char = text[index];
+        const next = text[index + 1];
+
+        if (!quote && char === "/" && next === "*") {
+          index = readComment(text, index) - 1;
+          continue;
+        }
+
+        if (quote) {
+          if (escaped) escaped = false;
+          else if (char === "\\") escaped = true;
+          else if (char === quote) quote = "";
+          continue;
+        }
+
+        if (char === "\"" || char === "'") quote = char;
+        else if (char === "(") parentheses += 1;
+        else if (char === ")") parentheses = Math.max(0, parentheses - 1);
+        else if (char === "[") brackets += 1;
+        else if (char === "]") brackets = Math.max(0, brackets - 1);
+        else if (!parentheses && !brackets) {
+          if (char === ":" && colonIndex === -1) {
+            colonIndex = index;
+          } else if (char === ";" || char === "{") {
+            delimiter = char;
+            break;
+          }
+        }
+      }
+
+      if (delimiter === "{") {
+        const closeIndex = findBlockEnd(text, index);
+        const body = text.slice(index + 1, closeIndex);
+        const nested = replaceLogicalCssDeclarations(body);
+        replacedCount += nested.replacedCount;
+        output += `${text.slice(stmtStart, index)}{${nested.css}}`;
+        cursor = closeIndex + 1;
+        continue;
+      }
+
+      const stmtEnd = delimiter === ";" ? index : text.length;
+      if (colonIndex !== -1 && colonIndex < stmtEnd) {
+        const rawName = text.slice(stmtStart, colonIndex);
+        const rawValue = text.slice(colonIndex + 1, stmtEnd);
+        const cleanName = rawName.replace(/\/\*[\s\S]*?\*\//g, "").trim().toLowerCase();
+
+        if (LOGICAL_PROPERTY_MAP.has(cleanName)) {
+          const nextName = replaceFirstOutsideComments(
+            rawName,
+            new RegExp(cleanName, "i"),
+            LOGICAL_PROPERTY_MAP.get(cleanName)
+          );
+          if (nextName.replaced) replacedCount += 1;
+          output += `${nextName.text}:${rawValue}`;
+        } else if (cleanName === "text-align") {
+          const strippedValue = rawValue.replace(/\/\*[\s\S]*?\*\//g, "").trim();
+          const match = strippedValue.match(/^(left|right)(\s*!\s*important)?$/i);
+          if (match) {
+            const keyword = match[1].toLowerCase();
+            const nextValue = replaceFirstOutsideComments(
+              rawValue,
+              new RegExp(`\\b${keyword}\\b`, "i"),
+              LOGICAL_TEXT_ALIGN_MAP.get(keyword)
+            );
+            if (nextValue.replaced) replacedCount += 1;
+            output += `${rawName}:${nextValue.text}`;
+          } else {
+            output += `${rawName}:${rawValue}`;
+          }
+        } else {
+          output += `${rawName}:${rawValue}`;
+        }
+      } else {
+        output += text.slice(stmtStart, stmtEnd);
+      }
+
+      if (delimiter === ";") {
+        output += ";";
+        cursor = index + 1;
+      } else {
+        cursor = stmtEnd;
+      }
+    }
+
+    return { css: output, replacedCount };
+  }
+
+  function replaceLogicalCssProperties(cssText) {
+    const css = String(cssText || "");
+    let output = "";
+    let cursor = 0;
+    let replacedCount = 0;
+
+    while (cursor < css.length) {
+      if (/\s/.test(css[cursor])) {
+        output += css[cursor];
+        cursor += 1;
+        continue;
+      }
+
+      if (css[cursor] === "/" && css[cursor + 1] === "*") {
+        const commentEnd = readComment(css, cursor);
+        output += css.slice(cursor, commentEnd);
+        cursor = commentEnd;
+        continue;
+      }
+
+      const preludeEnd = findPreludeEnd(css, cursor);
+      const preludeRaw = css.slice(cursor, preludeEnd.index);
+      const prelude = preludeRaw.trim();
+
+      if (!preludeEnd.delimiter) {
+        output += css.slice(cursor);
+        break;
+      }
+
+      if (preludeEnd.delimiter === ";") {
+        output += css.slice(cursor, preludeEnd.index + 1);
+        cursor = preludeEnd.index + 1;
+        continue;
+      }
+
+      const closeIndex = findBlockEnd(css, preludeEnd.index);
+      const body = css.slice(preludeEnd.index + 1, closeIndex);
+
+      if (prelude.startsWith("@")) {
+        const name = prelude.slice(1).match(/^[\w-]+/)?.[0]?.toLowerCase() || "";
+        const isKeyframes = name === "keyframes" || name.endsWith("keyframes");
+        const next = (GROUPING_AT_RULES.has(name) || isKeyframes)
+          ? replaceLogicalCssProperties(body)
+          : replaceLogicalCssDeclarations(body);
+        replacedCount += next.replacedCount;
+        output += `${preludeRaw}{${next.css}}`;
+      } else {
+        const next = replaceLogicalCssDeclarations(body);
+        replacedCount += next.replacedCount;
+        output += `${preludeRaw}{${next.css}}`;
+      }
+
+      cursor = closeIndex + 1;
+    }
+
+    return { css: output, replacedCount };
   }
 
   function scopeCss(cssText, scope = DEFAULT_SCOPE) {
@@ -471,6 +692,8 @@
     mergeMobileBreakpointsInStyleTags,
     pruneInlineStyleTags,
     pruneUnusedCssClasses,
+    replaceLogicalCssDeclarations,
+    replaceLogicalCssProperties,
     scopeCss,
     scopeSelectorList
   };

@@ -470,6 +470,28 @@ import { setupPackager, showResults } from "./module-inline.js";
         allScripts.forEach((node) => node.remove());
 
         const normalizedListItemCount = normalizeListItems(doc.body);
+        if (!window.EzvizCssScope?.scopeCss || !window.EzvizCssScope?.pruneUnusedCssClasses
+          || !window.EzvizCssScope?.replaceLogicalCssProperties
+          || !window.EzvizCssScope?.replaceLogicalCssDeclarations) {
+          throw new Error("CSS scope module is not loaded.");
+        }
+        let inlineLogicalReplacedCount = 0;
+        doc.body.querySelectorAll("style").forEach((styleEl) => {
+          const converted = window.EzvizCssScope.replaceLogicalCssProperties(styleEl.textContent || "");
+          if (converted.replacedCount) {
+            styleEl.textContent = converted.css;
+            inlineLogicalReplacedCount += converted.replacedCount;
+          }
+        });
+        doc.body.querySelectorAll("[style]").forEach((el) => {
+          const styleAttr = el.getAttribute("style");
+          if (!styleAttr) return;
+          const converted = window.EzvizCssScope.replaceLogicalCssDeclarations(styleAttr);
+          if (converted.replacedCount) {
+            el.setAttribute("style", converted.css);
+            inlineLogicalReplacedCount += converted.replacedCount;
+          }
+        });
         const rawStyleContent = cssBlocks.join("\n\n");
         if (!window.EzvizInlineOutput?.normalizeNumberedClasses) {
           throw new Error("Inline class normalization module is not loaded.");
@@ -479,14 +501,12 @@ import { setupPackager, showResults } from "./module-inline.js";
         const stylesheetLink = '<link rel="stylesheet" href="__EZVIZ_REMOTE_CSS__">';
         const bodyInner = `<div class="page page-webflow">${includeHead ? "" : stylesheetLink + "\n"}${normalized.html}`;
         const cssStats = sanitizeGeneratedCss(normalized.css);
-        if (!window.EzvizCssScope?.scopeCss || !window.EzvizCssScope?.pruneUnusedCssClasses) {
-          throw new Error("CSS scope module is not loaded.");
-        }
         const prunedCss = window.EzvizCssScope.pruneUnusedCssClasses(cssStats.css, bodyInner);
-        const cssContent = window.EzvizCssScope.scopeCss(
-          window.EzvizInlineOutput.appendRequiredCss(window.EzvizCssScope.mergeMobileBreakpoints(prunedCss.css)),
-          ".page.page-webflow"
+        const logicalCss = window.EzvizCssScope.replaceLogicalCssProperties(
+          window.EzvizInlineOutput.appendRequiredCss(window.EzvizCssScope.mergeMobileBreakpoints(prunedCss.css))
         );
+        const cssContent = window.EzvizCssScope.scopeCss(logicalCss.css, ".page.page-webflow");
+        const logicalCssReplacedCount = logicalCss.replacedCount + inlineLogicalReplacedCount;
         const jqueryUrl = "https://ovsmall-statics.ezvizlife.com/ovs_mall/web/js/widget/jquery/3.5.1/jquery.js";
         const scriptBlock = [
           "<script>var jq_1 = $.noConflict(true);window.$ = window.jQuery = jq_1;</script>",
@@ -516,6 +536,7 @@ import { setupPackager, showResults } from "./module-inline.js";
           warnings,
           cssStats,
           prunedCss,
+          logicalCssReplacedCount,
           normalizedListItemCount
         };
       }
@@ -554,7 +575,7 @@ import { setupPackager, showResults } from "./module-inline.js";
           }
 
           const indexHtml = fileMap.get(indexEntry) || "";
-          const { resultRaw, cssContent, webflowScriptFile, warnings, cssStats, prunedCss, normalizedListItemCount } = buildResult(indexHtml, fileMap, fileBlobMap, indexEntry);
+          const { resultRaw, cssContent, webflowScriptFile, warnings, cssStats, prunedCss, logicalCssReplacedCount, normalizedListItemCount } = buildResult(indexHtml, fileMap, fileBlobMap, indexEntry);
           const normalizedImagePathResult = normalizeDotDotImagePaths(resultRaw);
           const normalizedResultRaw = normalizedImagePathResult.content;
           const normalizedCssPathResult = normalizeDotDotImagePaths(cssContent);
@@ -657,6 +678,7 @@ import { setupPackager, showResults } from "./module-inline.js";
             `Removed font-family Arial/sans-serif: ${cssStats.removedArialCount + cssStats.removedSansSerifCount}`,
             `Removed ul/ol default reset blocks: ${cssStats.removedUlOlRuleCount}`,
             `Removed unused CSS selectors: ${prunedCss.removedSelectorCount}`,
+            `Replaced logical CSS properties: ${logicalCssReplacedCount}`,
             `Normalized list items: ${normalizedListItemCount}`
           ].join("\n");
 
