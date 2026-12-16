@@ -3,101 +3,241 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Akiitu 工作台</title>
-  <link rel="stylesheet" href="assets/style.css?v=20261214-1">
+  <title>EZVIZ 工作台</title>
+  <link rel="stylesheet" href="assets/style.css?v=20261214-4">
 </head>
-<body>
-  <nav class="sidebar" id="tools" aria-label="工具导航">
-    <div class="sidebar-header"><span class="mark">A</span>Akiitu <small>工作台</small></div>
-    <input id="toolSearch" type="search" placeholder="搜索工具" aria-label="搜索工具">
-    <p id="noTools" hidden>没有匹配的工具</p>
-    <div class="nav-group">
-      <div class="nav-label">基础工具</div>
-      <div class="nav-items-wrapper">
-        <div class="nav-item active" data-target="tab-inline">一键内联打包</div>
-        <div class="nav-item" data-target="tab-asset-upload">图片 / SVG 上传</div>
-        <div class="nav-item" data-target="tab-video-upload">视频上传-海外</div>
-        <div class="nav-item" data-target="tab-ai-badge">图片 AI 标志</div>
-        <div class="nav-item" data-target="tab-html-ai-badge">HTML Section AI 标志</div>
-        <div class="nav-item" data-target="tab-blog-ai-badge">Blog 图片 AI 标志</div>
-        <div class="nav-item" data-target="tab-text">i18n 语言转换</div>
+<body class="console-layout">
+  <header class="top-navbar" role="banner">
+    <div class="navbar-left">
+      <button id="menuToggle" type="button" aria-controls="appSidebar" aria-expanded="false" aria-label="展开导航菜单">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v6c0 5 3.4 7.7 8 9 4.6-1.3 8-4 8-9V7l-8-4Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+        </span>
+        <div class="brand-text">
+          <span class="brand-name">EZVIZ 工作台</span>
+          <span class="brand-sub">Global Ops &amp; Monitoring Console</span>
+        </div>
       </div>
-    </div>
-
-    <div class="nav-group">
-      <div class="nav-label">产品资料</div>
-      <div class="nav-items-wrapper">
-        <div class="nav-item" data-target="tab-pdf-upload">DOC上传</div>
-        <div class="nav-item" data-target="tab-spec-upload">Spec 参数解析</div>
-      </div>
-    </div>
-
-    <div class="nav-group">
-      <div class="nav-label">后台运营</div>
-      <div class="nav-items-wrapper">
-        <div class="nav-item" data-target="tab-product-revision-sync" data-operation="publish-batch">产品资料操作</div>
-        <div class="nav-item" data-target="tab-product-availability">产品上线站点搜索</div>
-        <div class="nav-item" data-target="tab-product-empty-link">产品空链接创建</div>
-        <div class="nav-item" data-target="tab-global-revision">全球站点修订</div>
-        <div class="nav-item" data-target="tab-wtb-tools">WTB 购买链接</div>
-        <div class="nav-item" data-target="tab-tdk-config">TDK 配置</div>
-      </div>
-    </div>
-
-    <div class="nav-group">
-      <div class="nav-label">营销与巡查</div>
-      <div class="nav-items-wrapper">
-        <div class="nav-item" data-target="tab-campaign-tools">Banner / Popup / 巡查</div>
-        <div class="nav-item" data-target="tab-ga4">GA4 数据连接</div>
-        <div class="nav-item" data-target="tab-ezviz-site-audit">EZVIZ 官网定时巡查</div>
-      </div>
-    </div>
-
-  </nav>
-  <div class="main-container">
-    <header class="main-header">
-      <button id="menuToggle" aria-controls="tools" aria-expanded="false">菜单</button>
-      <div class="switch">
-        <button id="workspace" aria-pressed="true">工具箱</button>
-        <button id="monitor" aria-pressed="false" data-title="监测中心">监测中心<span id="monitorAlertBadge" class="monitor-alert-badge" hidden>0</span></button>
-      </div>
-      <a class="analytics" href="google-data.html">GA4 / GSC ↗</a>
-    </header>
-    <main class="content-area">
-      <h1 id="pageTitle" class="page-title">一键内联打包</h1>
-      <section id="tab-monitor" class="tab-content">
-        <div class="card" id="launchingPlanMonitorCard">
-          <div class="monitor-card-head">
-            <div>
-              <h3>产品上线计划表每周监测</h3>
-              <p class="desc" style="margin-bottom: 0;">每周自动扫描 <strong>[NEW] Website Product Launching Plan</strong> 全部区域工作表，检测是否存在 <code>Launch / Delivery time</code> 未填写 <code>N/A</code>（或类似不上市字样）、<code>Translation Returned Status</code> 已打勾（<code>√</code>），但 <code>Page Status</code> 仍未上线（非 <code>Live</code>）的记录。</p>
+      <span class="navbar-divider" aria-hidden="true"></span>
+      <nav class="top-nav-tabs" aria-label="主功能区">
+        <button id="workspace" type="button" class="top-nav-tab" aria-pressed="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>运营工具箱</span>
+        </button>
+        <div class="monitor-nav-wrap" id="monitorNavWrap">
+          <button id="monitor" type="button" class="top-nav-tab" aria-pressed="false" data-title="上线计划表监测" aria-haspopup="dialog" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+            <span>监测中心</span>
+            <span id="monitorAlertBadge" class="monitor-alert-badge" hidden>0</span>
+          </button>
+          <div id="monitorHoverPopover" class="monitor-hover-popover" role="dialog" aria-label="监测中心消息提醒" hidden>
+            <div class="monitor-popover-head">
+              <div class="monitor-popover-title">监测消息提醒 <span id="monitorPopoverCount" class="monitor-popover-count">0</span></div>
+              <div class="monitor-popover-actions">
+                <button id="monitorPopoverRestoreBtn" type="button" class="monitor-ghost-btn" hidden>恢复已删</button>
+                <button id="monitorPopoverClearBtn" type="button" class="monitor-ghost-btn" hidden>全部删除</button>
+              </div>
             </div>
-            <a id="launchingPlanSheetLink" class="button" href="https://docs.google.com/spreadsheets/d/1WB-qHIK6_jjH56ubzytJyOerl_HsrYJ08zslkMg3Vig/edit?gid=972482843#gid=972482843" target="_blank" rel="noopener noreferrer">打开表格 ↗</a>
+            <div id="monitorPopoverList" class="monitor-popover-list"></div>
+            <div class="monitor-popover-foot">
+              <span id="monitorPopoverMeta" class="monitor-popover-meta">每周自动监测</span>
+              <button id="monitorPopoverOpenBtn" type="button" class="monitor-link-btn">进入监测中心 →</button>
+            </div>
           </div>
-          <div class="row monitor-controls">
-            <button id="launchingPlanRunBtn" type="button">立即监测</button>
-            <button id="launchingPlanDownloadBtn" type="button" disabled>下载 Excel 报告</button>
-            <label for="launchingPlanSheetFilter" style="margin-left: auto;">筛选区域</label>
-            <select id="launchingPlanSheetFilter" disabled><option value="all">全部异常（0）</option></select>
+        </div>
+      </nav>
+    </div>
+    <div class="navbar-right">
+      <button id="navbarStatusPill" type="button" class="navbar-status-pill" title="查看监测中心状态">
+        <span class="status-pulse-dot" aria-hidden="true"></span>
+        <span id="navbarMonitorStatusText">监测运行中</span>
+      </button>
+      <a class="navbar-ext-link" href="google-data.html">GA4 / GSC 看板 ↗</a>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="appSidebar">
+      <nav class="sidebar-panel" id="tools" aria-label="运营工具箱导航">
+        <div class="sidebar-section-head">
+          <span class="sidebar-section-badge">WORKSPACE</span>
+          <span class="sidebar-section-desc">运营自动化工具集</span>
+        </div>
+        <input id="toolSearch" type="search" placeholder="搜索工具..." aria-label="搜索工具">
+        <p id="noTools" hidden>没有匹配的工具</p>
+        <div class="nav-group">
+          <div class="nav-label">基础工具</div>
+          <div class="nav-items-wrapper">
+            <div class="nav-item active" data-target="tab-inline">一键内联打包</div>
+            <div class="nav-item" data-target="tab-asset-upload">图片 / SVG 上传</div>
+            <div class="nav-item" data-target="tab-video-upload">视频上传-海外</div>
+            <div class="nav-item" data-target="tab-ai-badge">图片 AI 标志</div>
+            <div class="nav-item" data-target="tab-html-ai-badge">HTML Section AI 标志</div>
+            <div class="nav-item" data-target="tab-blog-ai-badge">Blog 图片 AI 标志</div>
+            <div class="nav-item" data-target="tab-text">i18n 语言转换</div>
           </div>
-          <div id="launchingPlanSummary" class="diff-summary-bar"></div>
-          <div id="launchingPlanStatus" class="status">正在读取产品上线计划表监测状态...</div>
-          <div id="launchingPlanTableWrap"></div>
-          <div id="launchingPlanSheetsWrap"></div>
         </div>
 
-        <div class="card monitor-empty">
-          <h3>监测中心快捷入口</h3>
-          <p class="desc">也可从这里直接进入官网定时巡查、首页活动链接检查或 GA4 / Search Console 数据看板。</p>
-          <div class="monitor-shortcuts">
-            <button type="button" class="monitor-shortcut" data-jump-target="tab-ezviz-site-audit">EZVIZ 官网定时巡查</button>
-            <button type="button" class="monitor-shortcut" data-jump-target="tab-campaign-tools">Banner / Popup 链接检查</button>
-            <button type="button" class="monitor-shortcut" data-jump-target="tab-ga4">GA4 / GSC 数据连接</button>
-            <a class="button" href="google-data.html">打开 GA4 / GSC 看板 ↗</a>
+        <div class="nav-group">
+          <div class="nav-label">产品资料</div>
+          <div class="nav-items-wrapper">
+            <div class="nav-item" data-target="tab-pdf-upload">DOC上传</div>
+            <div class="nav-item" data-target="tab-spec-upload">Spec 参数解析</div>
           </div>
-          <button id="backToTools" type="button">返回工具箱</button>
         </div>
-      </section>
+
+        <div class="nav-group">
+          <div class="nav-label">后台运营</div>
+          <div class="nav-items-wrapper">
+            <div class="nav-item" data-target="tab-product-revision-sync" data-operation="publish-batch">产品资料操作</div>
+            <div class="nav-item" data-target="tab-product-availability">产品上线站点搜索</div>
+            <div class="nav-item" data-target="tab-product-empty-link">产品空链接创建</div>
+            <div class="nav-item" data-target="tab-global-revision">全球站点修订</div>
+            <div class="nav-item" data-target="tab-wtb-tools">WTB 购买链接</div>
+            <div class="nav-item" data-target="tab-tdk-config">TDK 配置</div>
+          </div>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label">营销与巡查</div>
+          <div class="nav-items-wrapper">
+            <div class="nav-item" data-target="tab-campaign-tools">Banner / Popup / 巡查</div>
+            <div class="nav-item" data-target="tab-ga4">GA4 数据连接</div>
+            <div class="nav-item" data-target="tab-ezviz-site-audit">EZVIZ 官网定时巡查</div>
+          </div>
+        </div>
+      </nav>
+
+      <nav class="sidebar-panel" id="monitorNav" aria-label="监测中心导航" hidden>
+        <div class="sidebar-section-head is-monitor">
+          <span class="sidebar-section-badge">MONITORING</span>
+          <span class="sidebar-section-desc">自动化监测与告警控制台</span>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label">核心监测</div>
+          <div class="nav-items-wrapper">
+            <div class="nav-item monitor-nav-item active" data-monitor-target="tab-monitor" data-title="上线计划表监测">
+              <span class="nav-item-label">上线计划表监测</span>
+              <span id="sidebarLaunchingBadge" class="sidebar-count-badge" hidden>0</span>
+            </div>
+            <div class="nav-item monitor-nav-item" data-monitor-target="tab-monitor-alerts" data-title="告警消息中心">
+              <span class="nav-item-label">告警消息中心</span>
+              <span id="sidebarAlertCenterBadge" class="sidebar-count-badge" hidden>0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label">站点与巡查</div>
+          <div class="nav-items-wrapper">
+            <div class="nav-item monitor-nav-item" data-monitor-target="tab-ezviz-site-audit" data-title="EZVIZ 官网定时巡查">
+              <span class="nav-item-label">官网定时巡查</span>
+            </div>
+            <div class="nav-item monitor-nav-item" data-monitor-target="tab-campaign-tools" data-title="Banner / Popup 链接巡查">
+              <span class="nav-item-label">活动页 / UTM 巡查</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label">数据源与看板</div>
+          <div class="nav-items-wrapper">
+            <div class="nav-item monitor-nav-item" data-monitor-target="tab-ga4" data-title="Google 数据源连接">
+              <span class="nav-item-label">Google 数据源连接</span>
+            </div>
+            <a class="nav-item monitor-nav-ext" href="google-data.html">
+              <span class="nav-item-label">GA4 / GSC 独立看板</span>
+              <span class="nav-ext-arrow">↗</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="monitor-sidebar-footer">
+          <button id="backToTools" type="button" class="sidebar-back-btn">← 返回运营工具箱</button>
+        </div>
+      </nav>
+    </aside>
+
+    <div class="main-container">
+      <main class="content-area">
+        <div class="console-page-header">
+          <div class="console-breadcrumb" id="pageBreadcrumb">EZVIZ 工作台 / 运营工具箱</div>
+          <h1 id="pageTitle" class="page-title">一键内联打包</h1>
+        </div>
+        <section id="tab-monitor" class="tab-content">
+          <div class="monitor-kpi-grid" id="monitorKpiGrid">
+            <div class="monitor-kpi-card is-alert" id="monitorKpiUnreadCard">
+              <div class="monitor-kpi-label">待处理告警</div>
+              <div class="monitor-kpi-value" id="monitorKpiUnread">--</div>
+              <div class="monitor-kpi-sub" id="monitorKpiUnreadSub">正在读取监测数据</div>
+            </div>
+            <div class="monitor-kpi-card is-warn">
+              <div class="monitor-kpi-label">本期异常记录</div>
+              <div class="monitor-kpi-value" id="monitorKpiTotal">--</div>
+              <div class="monitor-kpi-sub" id="monitorKpiAffectedSub">涉及区域 -- 个</div>
+            </div>
+            <div class="monitor-kpi-card is-info">
+              <div class="monitor-kpi-label">已扫描工作表</div>
+              <div class="monitor-kpi-value" id="monitorKpiSheets">--</div>
+              <div class="monitor-kpi-sub" id="monitorKpiRowsSub">累计检查 -- 行</div>
+            </div>
+            <div class="monitor-kpi-card is-ok">
+              <div class="monitor-kpi-label">定时调度周期</div>
+              <div class="monitor-kpi-value" id="monitorKpiInterval">每 7 天</div>
+              <div class="monitor-kpi-sub" id="monitorKpiNextRun">下次自动监测：--</div>
+            </div>
+          </div>
+
+          <div class="card monitor-console-card" id="launchingPlanMonitorCard">
+            <div class="monitor-card-head">
+              <div>
+                <div class="monitor-card-kicker">LAUNCHING PLAN WATCHER · GOOGLE SHEETS</div>
+                <h3>产品上线计划表每周监测</h3>
+                <p class="desc" style="margin-bottom: 0;">每周自动扫描 <strong>[NEW] Website Product Launching Plan</strong> 全部区域工作表，检测是否存在 <code>Launch / Delivery time</code> 未填写 <code>N/A</code>（或类似不上市字样）、<code>Translation Returned Status</code> 已打勾（<code>√</code>），但 <code>Page Status</code> 仍未上线（非 <code>Live</code>）的记录。</p>
+              </div>
+              <a id="launchingPlanSheetLink" class="button monitor-outline-action" href="https://docs.google.com/spreadsheets/d/1WB-qHIK6_jjH56ubzytJyOerl_HsrYJ08zslkMg3Vig/edit?gid=972482843#gid=972482843" target="_blank" rel="noopener noreferrer">打开 Google 表格 ↗</a>
+            </div>
+            <div class="row monitor-controls">
+              <button id="launchingPlanRunBtn" type="button">立即监测</button>
+              <button id="launchingPlanDownloadBtn" type="button" disabled>下载 Excel 报告</button>
+              <button id="launchingPlanRestoreAlertsBtn" type="button" class="monitor-secondary-btn" hidden>恢复已删提醒（0）</button>
+              <label for="launchingPlanSheetFilter" style="margin-left: auto;">筛选区域</label>
+              <select id="launchingPlanSheetFilter" disabled><option value="all">全部异常（0）</option></select>
+            </div>
+            <div id="launchingPlanSummary" class="diff-summary-bar"></div>
+            <div id="launchingPlanStatus" class="status">正在读取产品上线计划表监测状态...</div>
+            <div id="launchingPlanTableWrap"></div>
+            <div id="launchingPlanSheetsWrap"></div>
+          </div>
+        </section>
+
+        <section id="tab-monitor-alerts" class="tab-content">
+          <div class="card monitor-console-card">
+            <div class="monitor-card-head">
+              <div>
+                <div class="monitor-card-kicker">ALERT INBOX · REAL-TIME NOTIFICATIONS</div>
+                <h3>告警消息中心</h3>
+                <p class="desc" style="margin-bottom: 0;">统一管理来自监测中心的异常提醒。支持单条删除、一键清空或随时恢复已删除的消息，状态与顶部悬浮提示卡片及右上角弹窗实时同步。</p>
+              </div>
+              <div class="monitor-alert-inbox-actions">
+                <button id="alertCenterRestoreAllBtn" type="button" class="monitor-secondary-btn" hidden>恢复全部已删</button>
+                <button id="alertCenterClearAllBtn" type="button" class="monitor-danger-btn" hidden>全部删除未读</button>
+              </div>
+            </div>
+            <div class="monitor-inbox-tabs" id="alertCenterFilterTabs" role="tablist" aria-label="消息状态筛选">
+              <button type="button" class="monitor-inbox-tab is-active" data-inbox-filter="unread" aria-selected="true">未读提醒 <span id="alertCenterUnreadCount" class="monitor-inbox-pill">0</span></button>
+              <button type="button" class="monitor-inbox-tab" data-inbox-filter="dismissed" aria-selected="false">已删除 <span id="alertCenterDismissedCount" class="monitor-inbox-pill is-muted">0</span></button>
+              <button type="button" class="monitor-inbox-tab" data-inbox-filter="all" aria-selected="false">全部异常 <span id="alertCenterAllCount" class="monitor-inbox-pill is-muted">0</span></button>
+            </div>
+            <div id="alertCenterList" class="monitor-inbox-list">
+              <div class="monitor-placeholder">正在读取监测消息...</div>
+            </div>
+          </div>
+        </section>
       <div id="tab-inline" class="tab-content active">
         <div class="switch revision-switch" role="group" aria-label="内联类型">
           <button type="button" aria-controls="inlineEzvizPanel" aria-pressed="true">EZVIZ 内联</button>
@@ -1025,8 +1165,11 @@
 
     </main>
   </div>
+  </div>
 
-  <script src="src/ui.js?v=20261214-2"></script>
+  <aside id="monitorToastStack" class="monitor-toast-stack" aria-live="polite" aria-label="监测中心实时消息提示"></aside>
+
+  <script src="src/ui.js?v=20261214-3"></script>
   <script src="src/css-scope.js?v=20261214-1"></script>
   <script src="src/inline-output.js?v=20261112-2"></script>
   <script src="src/module-task-progress.js?v=20261213-6"></script>
@@ -1056,7 +1199,7 @@
   <script src="src/module-tdk-config.js?v=20261213-6"></script>
   <script src="src/module-campaign-tools.js?v=20261120-1"></script>
   <script src="src/module-ezviz-site-audit.js"></script>
-  <script src="src/module-launching-plan-monitor.js?v=20261214-2"></script>
+  <script src="src/module-launching-plan-monitor.js?v=20261214-5"></script>
   <script src="src/module-ga4.js"></script>
   <script src="src/module-specification-translation.js?v=20260814-2"></script>
 </body>

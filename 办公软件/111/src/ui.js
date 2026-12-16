@@ -1,37 +1,85 @@
 (() => {
   const byId = id => document.getElementById(id);
-  const nav = byId("tools");
+  const sidebar = byId("appSidebar") || byId("tools");
+  const toolsNav = byId("tools");
+  const monitorNav = byId("monitorNav");
   const search = byId("toolSearch");
   const monitor = byId("monitor");
   const workspace = byId("workspace");
   const menu = byId("menuToggle");
-  const groups = [...nav.querySelectorAll(".nav-group")];
-  let selected = nav.querySelector(".nav-item.active");
+  const breadcrumb = byId("pageBreadcrumb");
+  const pageTitle = byId("pageTitle");
+  const backToTools = byId("backToTools");
+  const groups = toolsNav ? [...toolsNav.querySelectorAll(".nav-group")] : [];
+
+  let selectedTool = toolsNav?.querySelector(".nav-item.active") || null;
+  let selectedMonitorTab = monitorNav?.querySelector(".monitor-nav-item.active") || null;
+  let isMonitoringMode = false;
 
   function toggleMenu(open) {
-    nav.classList.toggle("open", open);
-    menu.setAttribute("aria-expanded", open);
-    if (open) search.focus();
+    if (!sidebar) return;
+    sidebar.classList.toggle("open", open);
+    menu?.setAttribute("aria-expanded", String(open));
+    if (open && !isMonitoringMode && search) search.focus();
   }
 
-  function show(monitoring) {
-    toggleMenu(false);
-    nav.hidden = menu.hidden = monitoring;
-    monitor.setAttribute("aria-pressed", monitoring);
-    workspace.setAttribute("aria-pressed", !monitoring);
-    selected.classList.toggle("active", !monitoring);
+  function activateTab(tabId) {
     document.querySelector(".tab-content.active")?.classList.remove("active");
-    byId(monitoring ? "tab-monitor" : selected.dataset.target).classList.add("active");
-    byId("pageTitle").textContent = (monitoring ? (monitor.dataset.title || "监测中心") : selected.textContent).trim();
-    document.querySelector(".content-area").scrollTop = 0;
+    const target = byId(tabId);
+    if (target) target.classList.add("active");
+    const contentArea = document.querySelector(".content-area");
+    if (contentArea) contentArea.scrollTop = 0;
   }
+
+  function show(monitoring, monitorTabId) {
+    isMonitoringMode = Boolean(monitoring);
+    toggleMenu(false);
+
+    if (toolsNav) toolsNav.hidden = isMonitoringMode;
+    if (monitorNav) monitorNav.hidden = !isMonitoringMode;
+
+    monitor?.setAttribute("aria-pressed", String(isMonitoringMode));
+    workspace?.setAttribute("aria-pressed", String(!isMonitoringMode));
+
+    if (isMonitoringMode) {
+      if (monitorTabId && monitorNav) {
+        const match = monitorNav.querySelector(`.monitor-nav-item[data-monitor-target="${monitorTabId}"]`);
+        if (match) {
+          selectedMonitorTab?.classList.remove("active");
+          selectedMonitorTab = match;
+        }
+      }
+      selectedMonitorTab?.classList.add("active");
+      const targetId = selectedMonitorTab?.dataset.monitorTarget || "tab-monitor";
+      const titleText = (selectedMonitorTab?.dataset.title || selectedMonitorTab?.querySelector(".nav-item-label")?.textContent || monitor?.dataset.title || "监测中心").trim();
+      activateTab(targetId);
+      if (pageTitle) pageTitle.textContent = titleText;
+      if (breadcrumb) breadcrumb.textContent = `EZVIZ 工作台 / 监测中心`;
+    } else {
+      selectedTool?.classList.add("active");
+      const targetId = selectedTool?.dataset.target || "tab-inline";
+      const titleText = (selectedTool?.textContent || "运营工具箱").trim();
+      activateTab(targetId);
+      if (pageTitle) pageTitle.textContent = titleText;
+      if (breadcrumb) breadcrumb.textContent = `EZVIZ 工作台 / 运营工具箱`;
+    }
+  }
+
+  window.ezvizConsole = {
+    openMonitorTab(tabId = "tab-monitor") {
+      show(true, tabId);
+    },
+    openWorkspace() {
+      show(false);
+    }
+  };
 
   document.querySelectorAll(".revision-switch").forEach(group => {
     const modes = group.querySelectorAll("button[aria-controls]");
     for (const mode of modes) {
       mode.onclick = () => {
         for (const button of modes) {
-          button.setAttribute("aria-pressed", button === mode);
+          button.setAttribute("aria-pressed", String(button === mode));
           const panel = byId(button.getAttribute("aria-controls"));
           if (panel) panel.hidden = button !== mode;
         }
@@ -39,23 +87,49 @@
     }
   });
 
-  monitor.onclick = () => show(true);
-  workspace.onclick = byId("backToTools").onclick = () => show(false);
+  if (monitor) monitor.onclick = () => show(true);
+  if (workspace) workspace.onclick = () => show(false);
+  if (backToTools) backToTools.onclick = () => show(false);
+
   document.querySelectorAll(".monitor-shortcut[data-jump-target]").forEach(button => {
     button.onclick = () => {
-      const target = nav.querySelector(`.nav-item[data-target="${button.dataset.jumpTarget}"]`);
+      const target = toolsNav?.querySelector(`.nav-item[data-target="${button.dataset.jumpTarget}"]`);
       if (target) target.click();
       else show(false);
     };
   });
-  menu.onclick = () => toggleMenu(!nav.classList.contains("open"));
+
+  if (menu) menu.onclick = () => toggleMenu(!sidebar?.classList.contains("open"));
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && nav.classList.contains("open")) {
+    if (event.key === "Escape" && sidebar?.classList.contains("open")) {
       toggleMenu(false);
-      menu.focus();
+      menu?.focus();
     }
   });
-  nav.querySelectorAll(".nav-label,.nav-item").forEach(item => {
+
+  function bindNavGroupLabels(container) {
+    if (!container) return;
+    container.querySelectorAll(".nav-label").forEach(label => {
+      label.tabIndex = 0;
+      label.setAttribute("role", "button");
+      label.setAttribute("aria-expanded", "true");
+      label.onkeydown = event => {
+        if (["Enter", " "].includes(event.key)) {
+          event.preventDefault();
+          label.click();
+        }
+      };
+      label.onclick = () => {
+        const collapsed = label.parentElement.classList.toggle("collapsed");
+        label.setAttribute("aria-expanded", String(!collapsed));
+      };
+    });
+  }
+
+  bindNavGroupLabels(toolsNav);
+  bindNavGroupLabels(monitorNav);
+
+  toolsNav?.querySelectorAll(".nav-item[data-target]").forEach(item => {
     item.tabIndex = 0;
     item.setAttribute("role", "button");
     item.onkeydown = event => {
@@ -64,14 +138,9 @@
         item.click();
       }
     };
-    if (!item.dataset.target) {
-      item.setAttribute("aria-expanded", true);
-      item.onclick = () => item.setAttribute("aria-expanded", !item.parentElement.classList.toggle("collapsed"));
-      return;
-    }
     item.onclick = () => {
-      selected.classList.remove("active");
-      selected = item;
+      selectedTool?.classList.remove("active");
+      selectedTool = item;
       show(false);
       const select = byId("revisionSyncOperation");
       if (item.dataset.operation && select && !select.closest("[inert]")) {
@@ -80,18 +149,38 @@
       }
     };
   });
-  search.oninput = () => {
-    const query = search.value.trim().toLowerCase();
-    for (const group of groups) {
-      for (const item of group.querySelectorAll(".nav-item")) {
-        item.hidden = !item.textContent.toLowerCase().includes(query);
+
+  monitorNav?.querySelectorAll(".monitor-nav-item[data-monitor-target]").forEach(item => {
+    item.tabIndex = 0;
+    item.setAttribute("role", "button");
+    item.onkeydown = event => {
+      if (["Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        item.click();
       }
-      group.hidden = !group.querySelector(".nav-item:not([hidden])");
-      if (query) {
-        group.classList.remove("collapsed");
-        group.querySelector(".nav-label").setAttribute("aria-expanded", true);
+    };
+    item.onclick = () => {
+      selectedMonitorTab?.classList.remove("active");
+      selectedMonitorTab = item;
+      show(true, item.dataset.monitorTarget);
+    };
+  });
+
+  if (search) {
+    search.oninput = () => {
+      const query = search.value.trim().toLowerCase();
+      for (const group of groups) {
+        for (const item of group.querySelectorAll(".nav-item")) {
+          item.hidden = !item.textContent.toLowerCase().includes(query);
+        }
+        group.hidden = !group.querySelector(".nav-item:not([hidden])");
+        if (query) {
+          group.classList.remove("collapsed");
+          group.querySelector(".nav-label")?.setAttribute("aria-expanded", "true");
+        }
       }
-    }
-    byId("noTools").hidden = groups.some(group => !group.hidden);
-  };
+      const noTools = byId("noTools");
+      if (noTools) noTools.hidden = groups.some(group => !group.hidden);
+    };
+  }
 })();
