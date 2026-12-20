@@ -1,6 +1,10 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { execFile } = require("child_process");
+const { promisify } = require("util");
+
+const execFileAsync = promisify(execFile);
 
 const SCOPES = [
   "https://www.googleapis.com/auth/analytics",
@@ -13,6 +17,7 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const DATA_API = "https://analyticsdata.googleapis.com/v1beta";
 const GSC_API = "https://www.googleapis.com/webmasters/v3";
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
+const IAM_CREDENTIALS_API = "https://iamcredentials.googleapis.com/v1";
 const DEFAULT_PRODUCT_TRACKER = {
   spreadsheetId: "1WB-qHIK6_jjH56ubzytJyOerl_HsrYJ08zslkMg3Vig",
   sheetId: 0,
@@ -39,11 +44,62 @@ function oauthClient(value) {
   return { client_id: client.client_id, client_secret: client.client_secret };
 }
 
+function serviceAccountCredentials(value) {
+  const json = typeof value === "string" || Buffer.isBuffer(value) ? JSON.parse(value.toString("utf8")) : value;
+  if (json?.type !== "service_account" || !json?.client_email || !json?.private_key) {
+    throw new Error("Invalid Google service account JSON.");
+  }
+  return {
+    client_email: String(json.client_email).trim(),
+    private_key: String(json.private_key),
+    token_uri: String(json.token_uri || TOKEN_URL).trim() || TOKEN_URL
+  };
+}
+
+function createServiceAccountJwt(sa, scopes = [SCOPES[3]], nowSec = Math.floor(Date.now() / 1000)) {
+  const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({
+    iss: sa.client_email,
+    scope: scopes.join(" "),
+    aud: sa.token_uri || TOKEN_URL,
+    iat: nowSec,
+    exp: nowSec + 3600
+  })).toString("base64url");
+  const signingInput = `${header}.${payload}`;
+  const signer = crypto.createSign("RSA-SHA256");
+  signer.update(signingInput);
+  signer.end();
+  const signature = signer.sign(sa.private_key, "base64url");
+  return `${signingInput}.${signature}`;
+}
+
 const isoDateDaysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+
+async function defaultGcloudAccessToken() {
+  try {
+    const cmd = process.platform === "win32" ? "cmd.exe" : "gcloud";
+    const args = process.platform === "win32"
+      ? ["/d", "/s", "/c", "gcloud.cmd", "auth", "print-access-token"]
+      : ["auth", "print-access-token"];
+    const { stdout } = await execFileAsync(cmd, args, {
+      env: process.env,
+      windowsHide: true,
+      timeout: 30000
+    });
+    const token = String(stdout || "").trim();
+    if (!token) throw new Error("empty");
+    return token;
+  } catch {
+    throw new Error("无法通过 gcloud 获取访问令牌，请先确认已登录 gcloud。");
+  }
+}
 
 function createGa4Connection(options = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const { clientPath, configPath, tokenPath, redirectUri } = options;
+  const serviceAccountPath = options.serviceAccountPath || "";
+  const impersonateServiceAccount = String(options.impersonateServiceAccount || "").trim();
+  const gcloudAccessToken = options.gcloudAccessToken || defaultGcloudAccessToken;
   const pendingPath = options.pendingPath || path.join(path.dirname(tokenPath), "ga4-oauth-pending.json");
   const pending = new Map();
   const productTracker = { ...DEFAULT_PRODUCT_TRACKER, ...(options.productTracker || {}) };
@@ -61,17 +117,45 @@ function createGa4Connection(options = {}) {
     if (!fs.existsSync(clientPath)) throw new Error(`Missing OAuth client JSON: ${clientPath}`);
     return oauthClient(readJson(clientPath));
   };
+  const readServiceAccount = () => {
+    if (!serviceAccountPath || !fs.existsSync(serviceAccountPath)) return null;
+    return serviceAccountCredentials(readJson(serviceAccountPath));
+  };
+  const hasOAuthRefreshToken = () => {
+    try {
+      return Boolean(tokenPath && fs.existsSync(tokenPath) && readJson(tokenPath).refresh_token);
+    } catch {
+      return false;
+    }
+  };
+  const activeServiceAccountEmail = () => {
+    let sa = null;
+    try { sa = readServiceAccount(); } catch { sa = null; }
+    return sa?.client_email || impersonateServiceAccount || "";
+  };
   const saveJson = (file, value, mode) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(value, null, 2), mode ? { mode } : undefined);
   };
   const savePending = (value) => saveJson(pendingPath, value, 0o600);
+  const saveServiceAccount = (input) => {
+    if (!serviceAccountPath) throw new Error("Missing serviceAccountPath configuration.");
+    const parsed = typeof input === "string" || Buffer.isBuffer(input) ? JSON.parse(input.toString("utf8")) : input;
+    const sa = serviceAccountCredentials(parsed);
+    saveJson(serviceAccountPath, parsed, 0o600);
+    cachedToken = null;
+    return { serviceAccountConfigured: true, serviceAccountEmail: sa.client_email };
+  };
 
   async function json(url, options = {}) {
     const response = await fetchImpl(url, options);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 403 && String(url).startsWith(SHEETS_API)) {
+        const saEmail = activeServiceAccountEmail();
+        if (!hasOAuthRefreshToken() && saEmail) {
+          throw new Error(`Google Sheets 权限不足：请将目标表格共享给服务账号 ${saEmail}（权限选择「编辑者 / Editor」）。`);
+        }
         throw new Error("Google Sheets 权限不足。请先在 Google Cloud 启用 Google Sheets API，再到 GA4 / Google 数据页面点击“登录 Google 并连接”重新授权。");
       }
       throw new Error(data.error_description || data.error?.message || data.error || `Google request failed (${response.status}).`);
@@ -79,8 +163,8 @@ function createGa4Connection(options = {}) {
     return data;
   }
 
-  async function tokenRequest(params) {
-    const data = await json(TOKEN_URL, {
+  async function tokenRequest(params, tokenUrl = TOKEN_URL) {
+    const data = await json(tokenUrl, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(params)
@@ -91,14 +175,48 @@ function createGa4Connection(options = {}) {
 
   async function accessToken() {
     if (cachedToken?.expiresAt > Date.now() + 60000) return cachedToken.value;
-    const token = readJson(tokenPath);
-    if (token.access_token && token.expires_at > Date.now() + 60000) return token.access_token;
-    if (!token.refresh_token) throw new Error("Google authorization expired. Reconnect first.");
-    const refreshed = await tokenRequest({ ...readClient(), refresh_token: token.refresh_token, grant_type: "refresh_token" });
-    const saved = { ...token, ...refreshed, refresh_token: token.refresh_token, expires_at: Date.now() + Number(refreshed.expires_in || 3600) * 1000 };
-    saveJson(tokenPath, saved, 0o600);
-    cachedToken = { value: saved.access_token, expiresAt: saved.expires_at };
-    return saved.access_token;
+    if (tokenPath && fs.existsSync(tokenPath)) {
+      const token = readJson(tokenPath);
+      if (token.access_token && token.expires_at > Date.now() + 60000) return token.access_token;
+      if (!token.refresh_token) throw new Error("Google authorization expired. Reconnect first.");
+      const refreshed = await tokenRequest({ ...readClient(), refresh_token: token.refresh_token, grant_type: "refresh_token" });
+      const saved = { ...token, ...refreshed, refresh_token: token.refresh_token, expires_at: Date.now() + Number(refreshed.expires_in || 3600) * 1000 };
+      saveJson(tokenPath, saved, 0o600);
+      cachedToken = { value: saved.access_token, expiresAt: saved.expires_at };
+      return saved.access_token;
+    }
+    const sa = readServiceAccount();
+    if (sa) {
+      const jwt = createServiceAccountJwt(sa, [SCOPES[3]]);
+      const data = await tokenRequest({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: jwt
+      }, sa.token_uri || TOKEN_URL);
+      cachedToken = { value: data.access_token, expiresAt: Date.now() + Number(data.expires_in || 3600) * 1000 };
+      return data.access_token;
+    }
+    if (impersonateServiceAccount) {
+      const userToken = await gcloudAccessToken();
+      const data = await json(
+        `${IAM_CREDENTIALS_API}/projects/-/serviceAccounts/${encodeURIComponent(impersonateServiceAccount)}:generateAccessToken`,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${userToken}`,
+            "content-type": "application/json"
+          },
+          body: JSON.stringify({ scope: [SCOPES[3]], lifetime: "3600s" })
+        }
+      );
+      if (!data?.accessToken) throw new Error("IAM Credentials API did not return an accessToken.");
+      const parsedExp = data.expireTime ? Date.parse(data.expireTime) : NaN;
+      cachedToken = {
+        value: data.accessToken,
+        expiresAt: Number.isFinite(parsedExp) ? parsedExp : Date.now() + 3000 * 1000
+      };
+      return data.accessToken;
+    }
+    throw new Error("Google authorization expired. Reconnect first.");
   }
 
   async function google(url, body, token) {
@@ -126,12 +244,29 @@ function createGa4Connection(options = {}) {
     };
   }
 
+  function saveOAuthClient(input) {
+    const client = oauthClient(input);
+    const normalized = input?.installed || input?.web ? (typeof input === "string" || Buffer.isBuffer(input) ? JSON.parse(input.toString("utf8")) : input) : { installed: client };
+    saveJson(clientPath, normalized, 0o600);
+    return { configured: true, clientPath: path.basename(clientPath) };
+  }
+
   function start(input) {
-    const id = propertyId(input?.propertyId);
+    const purpose = String(input?.purpose || "ga4").trim().toLowerCase();
+    const rawPropertyId = String(input?.propertyId ?? "").trim();
+    let id = "";
+    if (purpose === "sheets") {
+      if (rawPropertyId) id = propertyId(rawPropertyId);
+      else if (fs.existsSync(configPath)) {
+        try { id = propertyId(readJson(configPath).propertyId); } catch {}
+      }
+    } else {
+      id = propertyId(rawPropertyId);
+      saveJson(configPath, { propertyId: id });
+    }
     const client = readClient();
-    saveJson(configPath, { propertyId: id });
     const state = crypto.randomBytes(24).toString("hex");
-    const request = { propertyId: id, createdAt: Date.now() };
+    const request = { propertyId: id, purpose, createdAt: Date.now() };
     pending.set(state, request);
     const saved = readPending();
     for (const [key, value] of Object.entries(saved)) {
@@ -141,6 +276,7 @@ function createGa4Connection(options = {}) {
     savePending(saved);
     return {
       propertyId: id,
+      purpose,
       authUrl: `${AUTH_URL}?${new URLSearchParams({
         client_id: client.client_id,
         redirect_uri: redirectUri,
@@ -168,6 +304,13 @@ function createGa4Connection(options = {}) {
     delete saved[key];
     savePending(saved);
     cachedToken = { value: token.access_token, expiresAt: token.expires_at };
+    if (request.purpose === "sheets" || !request.propertyId) {
+      return {
+        propertyId: request.propertyId || "",
+        sheetsConnected: String(token.scope || "").split(/\s+/).includes(SCOPES[3]),
+        report: null
+      };
+    }
     return { propertyId: request.propertyId, report: await runReport(request.propertyId, token.access_token) };
   }
 
@@ -327,34 +470,114 @@ function createGa4Connection(options = {}) {
     };
   }
 
+  async function readSpreadsheetValues(spreadsheetId, ranges = [], options = {}) {
+    const id = String(spreadsheetId || productTracker.spreadsheetId || "").trim();
+    if (!id) throw new Error("Google Sheet spreadsheetId 不能为空。");
+    const list = (Array.isArray(ranges) ? ranges : [ranges]).map((item) => String(item || "").trim()).filter(Boolean);
+    if (!list.length) throw new Error("Google Sheet ranges 不能为空。");
+    const valueRenderOption = String(options.valueRenderOption || "FORMATTED_VALUE").trim();
+    const base = `${SHEETS_API}/${encodeURIComponent(id)}`;
+    const valueRanges = [];
+    const chunkSize = 25;
+    for (let index = 0; index < list.length; index += chunkSize) {
+      const chunk = list.slice(index, index + chunkSize);
+      const query = chunk.map((range) => `ranges=${encodeURIComponent(range)}`).join("&");
+      const batch = await google(
+        `${base}/values:batchGet?${query}&majorDimension=ROWS&valueRenderOption=${encodeURIComponent(valueRenderOption)}`
+      );
+      valueRanges.push(...(batch.valueRanges || []));
+    }
+    return { spreadsheetId: id, valueRanges };
+  }
+
+  async function readSpreadsheetSheetList(spreadsheetId) {
+    const id = String(spreadsheetId || productTracker.spreadsheetId || "").trim();
+    if (!id) throw new Error("Google Sheet spreadsheetId 不能为空。");
+    const base = `${SHEETS_API}/${encodeURIComponent(id)}`;
+    const metadata = await google(`${base}?fields=properties.title,sheets(properties(sheetId,title,hidden,gridProperties))`);
+    return {
+      spreadsheetId: id,
+      spreadsheetTitle: String(metadata.properties?.title || ""),
+      sheets: (metadata.sheets || []).map((item) => {
+        const props = item.properties || {};
+        return {
+          sheetId: Number(props.sheetId),
+          title: String(props.title || ""),
+          hidden: Boolean(props.hidden),
+          rowCount: Number(props.gridProperties?.rowCount || 0),
+          columnCount: Number(props.gridProperties?.columnCount || 0)
+        };
+      })
+    };
+  }
+
+  async function batchUpdateSpreadsheetValues(spreadsheetId, data = [], options = {}) {
+    const id = String(spreadsheetId || productTracker.spreadsheetId || "").trim();
+    if (!id) throw new Error("Google Sheet spreadsheetId 不能为空。");
+    const items = Array.isArray(data) ? data.filter((entry) => entry && entry.range && Array.isArray(entry.values)) : [];
+    if (!items.length) return { spreadsheetId: id, totalUpdatedCells: 0, responses: [] };
+    const valueInputOption = String(options.valueInputOption || "RAW").trim();
+    const base = `${SHEETS_API}/${encodeURIComponent(id)}`;
+    let totalUpdatedCells = 0;
+    const responses = [];
+    const chunkSize = 200;
+    for (let index = 0; index < items.length; index += chunkSize) {
+      const chunk = items.slice(index, index + chunkSize);
+      const result = await google(`${base}/values:batchUpdate`, {
+        valueInputOption,
+        data: chunk
+      });
+      totalUpdatedCells += Number(result?.totalUpdatedCells || 0);
+      responses.push(result);
+    }
+    return { spreadsheetId: id, totalUpdatedCells, responses };
+  }
+
   function status() {
     let id = "";
+    let sa = null;
+    try { sa = readServiceAccount(); } catch { sa = null; }
+    let hasClient = false;
     try {
-      id = propertyId(readJson(configPath).propertyId);
       readClient();
-      const token = fs.existsSync(tokenPath) ? readJson(tokenPath) : {};
-      return {
-        configured: true,
-        connected: Boolean(token.refresh_token),
-        sheetsConnected: String(token.scope || "").split(/\s+/).includes(SCOPES[3]),
-        propertyId: id
-      };
+      hasClient = true;
     } catch {
-      return { configured: fs.existsSync(clientPath), connected: false, sheetsConnected: false, propertyId: id };
+      hasClient = Boolean(clientPath && fs.existsSync(clientPath));
     }
+    try { id = propertyId(readJson(configPath).propertyId); } catch {}
+    let token = {};
+    try { token = tokenPath && fs.existsSync(tokenPath) ? readJson(tokenPath) : {}; } catch {}
+    const hasRefreshToken = Boolean(token.refresh_token);
+    const oauthSheetsScope = String(token.scope || "").split(/\s+/).includes(SCOPES[3]);
+    const saEmail = sa?.client_email || impersonateServiceAccount || "";
+    const hasSa = Boolean(saEmail);
+    return {
+      configured: hasClient || hasSa,
+      connected: hasRefreshToken || hasSa,
+      sheetsConnected: oauthSheetsScope || hasSa,
+      authMode: hasRefreshToken ? "oauth" : (hasSa ? "service-account" : "none"),
+      serviceAccountConfigured: hasSa,
+      serviceAccountEmail: saEmail,
+      propertyId: id
+    };
   }
 
   return {
     start,
     complete,
+    saveOAuthClient,
+    saveServiceAccount,
     test,
     status,
     listSearchConsoleSites,
     querySearchConsole,
     inspectServiceCenterProduct,
     syncServiceCenterProduct,
-    readSpreadsheetSheets
+    readSpreadsheetSheets,
+    readSpreadsheetSheetList,
+    readSpreadsheetValues,
+    batchUpdateSpreadsheetValues
   };
 }
 
-module.exports = { propertyId, oauthClient, createGa4Connection, SCOPES, isoDateDaysAgo, DEFAULT_PRODUCT_TRACKER };
+module.exports = { propertyId, oauthClient, serviceAccountCredentials, createServiceAccountJwt, createGa4Connection, SCOPES, isoDateDaysAgo, DEFAULT_PRODUCT_TRACKER };

@@ -327,7 +327,9 @@ function writeState(statePath, state) {
 }
 
 function createLaunchingPlanMonitor(options = {}) {
-  const ga4Feature = options.ga4Feature;
+  const sheetsFeature = options.sheetsFeature;
+  const liveSync = options.liveSync;
+  const liveSyncEnabled = Boolean(liveSync) && options.liveSyncEnabled !== false;
   const spreadsheetId = options.spreadsheetId || DEFAULT_SPREADSHEET_ID;
   const defaultGid = options.defaultGid ?? DEFAULT_SHEET_GID;
   const intervalMs = Math.max(60000, Number(options.intervalMs) || ONE_WEEK_MS);
@@ -356,10 +358,10 @@ function createLaunchingPlanMonitor(options = {}) {
   }
 
   function getState() {
-    const ga4Status = typeof ga4Feature?.status === "function"
-      ? ga4Feature.status()
-      : { connected: false, sheetsConnected: false };
+    const auth = options.ga4Feature?.status?.();
     return {
+      googleConnected: Boolean(auth?.connected),
+      sheetsConnected: Boolean(auth?.sheetsConnected),
       enabled: true,
       spreadsheetId,
       defaultGid,
@@ -367,8 +369,9 @@ function createLaunchingPlanMonitor(options = {}) {
       intervalMs,
       intervalDays: Number((intervalMs / 86400000).toFixed(2)),
       running: Boolean(runningPromise),
-      googleConnected: Boolean(ga4Status.connected),
-      sheetsConnected: Boolean(ga4Status.sheetsConnected),
+      sourceType: auth?.sheetsConnected ? "google-sheets" : "shared-link",
+      liveSyncEnabled,
+      liveWarning: state.liveWarning || null,
       lastSource: state.lastSource || null,
       lastStartedAt: state.lastStartedAt || null,
       lastFinishedAt: state.lastFinishedAt || null,
@@ -381,7 +384,7 @@ function createLaunchingPlanMonitor(options = {}) {
   }
 
   async function runCheck({ source = "manual" } = {}) {
-    if (runningPromise) {
+    if (runningPromise || liveSync?.getState().running) {
       const error = new Error("产品上线计划表监测正在执行中，请稍候。");
       error.statusCode = 409;
       throw error;
@@ -391,15 +394,28 @@ function createLaunchingPlanMonitor(options = {}) {
       lastSource: source,
       lastStartedAt: startedAt,
       lastStatus: "running",
+      liveWarning: null,
       lastError: null
     });
 
-    runningPromise = (async () => {
+    const task = (async () => {
       try {
-        if (!ga4Feature || typeof ga4Feature.readSpreadsheetSheets !== "function") {
+        const reader = options.ga4Feature?.status?.().sheetsConnected ? options.ga4Feature : sheetsFeature;
+        if (!reader || typeof reader.readSpreadsheetSheets !== "function") {
           throw new Error("未配置 Google Sheets 读取服务。");
         }
-        const workbook = await ga4Feature.readSpreadsheetSheets(spreadsheetId, { rangeSuffix: "A:H" });
+        // Finish writes and read-back before scanning for missing Live statuses.
+        if (liveSyncEnabled) {
+          try {
+            const { result } = await liveSync.runSync({ source, dryRun: false });
+            if (result.writeMode === "preview-only" || result.writeMode === "written-with-warning") {
+              persist({ liveWarning: result.writeNote });
+            }
+          } catch (error) {
+            persist({ liveWarning: "Live 巡查失败，已继续检查上线计划：" + error.message });
+          }
+        }
+        const workbook = await reader.readSpreadsheetSheets(spreadsheetId, { rangeSuffix: "A:H" });
         const finishedAt = new Date(nowFn()).toISOString();
         const result = analyzeLaunchingPlanWorkbook({
           spreadsheetId,
@@ -408,6 +424,7 @@ function createLaunchingPlanMonitor(options = {}) {
           sheets: workbook.sheets,
           checkedAt: finishedAt
         });
+        if (!result.totalSheets) throw new Error("未识别到上线计划工作表，请检查表格结构。");
         let reportPath = state.lastReportPath || null;
         if (writeReport) {
           reportPath = writeLaunchingPlanExcelReport(result, { outputDir });
@@ -433,18 +450,19 @@ function createLaunchingPlanMonitor(options = {}) {
           nextRunAt: source === "schedule" ? retryAt : (state.nextRunAt || retryAt)
         });
         throw error;
-      } finally {
-        runningPromise = null;
       }
     })();
 
-    return runningPromise;
+    runningPromise = task;
+    try {
+      return await task;
+    } finally {
+      runningPromise = null;
+    }
   }
 
   function tick() {
-    if (runningPromise) return;
-    const ga4Status = typeof ga4Feature?.status === "function" ? ga4Feature.status() : null;
-    if (ga4Status && (!ga4Status.connected || !ga4Status.sheetsConnected)) return;
+    if (runningPromise || liveSync?.getState().running) return;
     if (nowFn() >= nextRunTimestamp()) {
       runCheck({ source: "schedule" }).catch((error) => {
         console.warn("[launching-plan-monitor] 定时监测失败:", error?.message || error);

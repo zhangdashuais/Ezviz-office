@@ -165,13 +165,13 @@
     }
     if (navbarStatusPill && navbarMonitorStatusText) {
       const running = Boolean(currentMonitor?.running);
-      const disconnected = currentMonitor && (!currentMonitor.googleConnected || !currentMonitor.sheetsConnected);
+      const disconnected = currentMonitor?.lastStatus === "failed";
       navbarStatusPill.classList.toggle("is-alert", count > 0);
       navbarStatusPill.classList.toggle("is-warn", Boolean(disconnected));
       if (running) {
         navbarMonitorStatusText.textContent = "监测扫描中...";
       } else if (disconnected) {
-        navbarMonitorStatusText.textContent = "待连接 Google Sheets";
+        navbarMonitorStatusText.textContent = "上次监测失败";
       } else if (count > 0) {
         navbarMonitorStatusText.textContent = `${count} 条待处理告警`;
       } else {
@@ -193,7 +193,7 @@
     }
     if (kpiUnreadSub) {
       if (!currentMonitor) kpiUnreadSub.textContent = "正在读取监测数据";
-      else if (!currentMonitor.googleConnected || !currentMonitor.sheetsConnected) kpiUnreadSub.textContent = "请先完成 Google OAuth 授权";
+      else if (currentMonitor.lastStatus === "failed") kpiUnreadSub.textContent = "上次监测失败，请检查共享链接";
       else if (!result) kpiUnreadSub.textContent = "尚未执行首次扫描";
       else if (active.length > 0) kpiUnreadSub.textContent = dismissedCount > 0 ? `已删除 ${dismissedCount} 条，可随时恢复` : "需尽快处理上线状态";
       else kpiUnreadSub.textContent = dismissedCount > 0 ? `全部提醒已处理（已删 ${dismissedCount} 条）` : "当前无待处理告警";
@@ -241,10 +241,6 @@
 
     if (!currentMonitor) {
       alertCenterList.innerHTML = '<div class="monitor-placeholder">正在读取监测消息...</div>';
-      return;
-    }
-    if (!currentMonitor.googleConnected || !currentMonitor.sheetsConnected) {
-      alertCenterList.innerHTML = '<div class="monitor-placeholder">Google Sheets 尚未授权连接，请从左侧切换至“Google 数据源连接”完成授权。</div>';
       return;
     }
 
@@ -369,10 +365,6 @@
 
     if (!currentMonitor) {
       popoverList.innerHTML = '<div class="monitor-popover-empty">正在读取监测消息...</div>';
-      return;
-    }
-    if (!currentMonitor.googleConnected || !currentMonitor.sheetsConnected) {
-      popoverList.innerHTML = '<div class="monitor-popover-empty">Google Sheets 尚未授权连接，点击下方进入监测中心查看。</div>';
       return;
     }
     if (!active.length) {
@@ -577,7 +569,7 @@
 
   function renderIssuesTable(result) {
     if (!result) {
-      tableWrap.innerHTML = '<div class="monitor-placeholder">尚未执行监测，点击“立即监测”读取表格并检查异常。</div>';
+      tableWrap.innerHTML = '<div class="monitor-placeholder">尚未执行监测，点击上方监测按钮读取表格并检查异常。</div>';
       return;
     }
     const filterValue = sheetFilter?.value || "all";
@@ -656,9 +648,19 @@
     `;
   }
 
+  function setPlanRunning(running) {
+    runBtn.disabled = running;
+    window.dispatchEvent(new CustomEvent("launching-plan-progress", { detail: { running } }));
+  }
+
   function renderMonitor(monitor) {
+    const previous = currentMonitor;
     currentMonitor = monitor;
     if (!monitor) return;
+    runBtn.textContent = monitor.liveSyncEnabled ? "同步 Live 并监测" : "立即监测";
+    if (previous?.running !== monitor.running || previous?.lastFinishedAt !== monitor.lastFinishedAt) {
+      setPlanRunning(monitor.running);
+    }
     if (sheetLink && monitor.spreadsheetUrl) sheetLink.href = monitor.spreadsheetUrl;
     if (downloadBtn) downloadBtn.disabled = !monitor.lastReportPath;
 
@@ -685,12 +687,13 @@
         chips.push(`<span class="diff-chip is-warn">未读提醒：${escapeHtml(activeCount)} 条</span>`);
       }
     }
+    if (monitor.liveWarning) {
+      chips.push(`<span class="diff-chip is-warn">${escapeHtml(monitor.liveWarning)}</span>`);
+    }
     summaryEl.innerHTML = chips.join("");
 
-    if (!monitor.googleConnected || !monitor.sheetsConnected) {
-      setStatus("Google Sheets 尚未授权连接，请先前往“GA4 / GSC 数据连接”完成 Google OAuth 授权。", "warn");
-    } else if (monitor.running) {
-      setStatus("正在读取 Google 表格并监测各区域上线状态...");
+    if (monitor.running) {
+      setStatus("正在执行上线计划监测，请稍候...");
     } else if (monitor.lastStatus === "failed") {
       setStatus(`上次监测失败：${monitor.lastError || "未知错误"}`, "warn");
     } else if (result) {
@@ -700,7 +703,7 @@
         setStatus(`监测完成：已扫描 ${result.totalSheets} 个区域共 ${result.totalRowsChecked} 行，未发现异常。`, "ok");
       }
     } else {
-      setStatus("定时监测已启用（每周一次），可点击“立即监测”马上检查当前表格状态。");
+      setStatus("定时监测已启用（每周一次），可点击上方监测按钮马上检查当前表格状态。");
     }
 
     renderFilterOptions(result);
@@ -831,8 +834,8 @@
   }
 
   runBtn.addEventListener("click", async () => {
-    runBtn.disabled = true;
-    setStatus("正在读取 Google 表格全部区域工作表，请稍候...");
+    setPlanRunning(true);
+    setStatus(currentMonitor?.liveSyncEnabled ? "正在巡查分类页，回填 Live 后将核对上线计划..." : "正在读取上线计划表...");
     try {
       const response = await fetch("/api/monitor/launching-plan/run", { method: "POST" });
       const payload = await response.json().catch(() => ({}));
@@ -843,7 +846,7 @@
     } catch (error) {
       setStatus(`监测失败：${error?.message || String(error)}`, "warn");
     } finally {
-      runBtn.disabled = false;
+      setPlanRunning(Boolean(currentMonitor?.running));
     }
   });
 

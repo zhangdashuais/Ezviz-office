@@ -196,13 +196,13 @@
             <div class="monitor-card-head">
               <div>
                 <div class="monitor-card-kicker">LAUNCHING PLAN WATCHER · GOOGLE SHEETS</div>
-                <h3>产品上线计划表每周监测</h3>
-                <p class="desc" style="margin-bottom: 0;">每周自动扫描 <strong>[NEW] Website Product Launching Plan</strong> 全部区域工作表，检测是否存在 <code>Launch / Delivery time</code> 未填写 <code>N/A</code>（或类似不上市字样）、<code>Translation Returned Status</code> 已打勾（<code>√</code>），但 <code>Page Status</code> 仍未上线（非 <code>Live</code>）的记录。</p>
+                <h3>上线计划监测与 Live 回填</h3>
+                <p class="desc" style="margin-bottom: 0;">手动或定时运行时，先巡查分类页并回填 Live，再扫描 <strong>[NEW] Website Product Launching Plan</strong> 全部区域工作表，检测是否存在 <code>Launch / Delivery time</code> 未填写 <code>N/A</code>（或类似不上市字样）、<code>Translation Returned Status</code> 已打勾（<code>√</code>），但 <code>Page Status</code> 仍未上线（非 <code>Live</code>）的记录。</p>
               </div>
               <a id="launchingPlanSheetLink" class="button monitor-outline-action" href="https://docs.google.com/spreadsheets/d/1WB-qHIK6_jjH56ubzytJyOerl_HsrYJ08zslkMg3Vig/edit?gid=972482843#gid=972482843" target="_blank" rel="noopener noreferrer">打开 Google 表格 ↗</a>
             </div>
             <div class="row monitor-controls">
-              <button id="launchingPlanRunBtn" type="button">立即监测</button>
+              <button id="launchingPlanRunBtn" type="button">同步 Live 并监测</button>
               <button id="launchingPlanDownloadBtn" type="button" disabled>下载 Excel 报告</button>
               <button id="launchingPlanRestoreAlertsBtn" type="button" class="monitor-secondary-btn" hidden>恢复已删提醒（0）</button>
               <label for="launchingPlanSheetFilter" style="margin-left: auto;">筛选区域</label>
@@ -212,6 +212,41 @@
             <div id="launchingPlanStatus" class="status">正在读取产品上线计划表监测状态...</div>
             <div id="launchingPlanTableWrap"></div>
             <div id="launchingPlanSheetsWrap"></div>
+          </div>
+
+          <div class="card monitor-console-card" id="categoryLiveSyncCard">
+            <div class="monitor-card-head">
+              <div>
+                <div class="monitor-card-kicker">CATEGORY LIVE SYNC · AUTO MARK LIVE</div>
+                <h3>分类页巡查与 Live 回填明细</h3>
+                <p class="desc" style="margin-bottom: 0;">跟随上线计划监测，读取 <strong>Product Status</strong>（<code>gid=0</code>）第一列产品，巡查各 EZVIZ 站点分类页是否已上架；仅对<strong>空且无公式</strong>的单元格写入 <code>Live</code>（全球列写 <code>Product Status!D</code>，国家站点写对应分表 <code>H</code> 列以保留 <code>XLOOKUP</code> 汇总公式）并回读核验。</p>
+              </div>
+              <a class="button monitor-outline-action" href="https://docs.google.com/spreadsheets/d/1WB-qHIK6_jjH56ubzytJyOerl_HsrYJ08zslkMg3Vig/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer">打开 Product Status ↗</a>
+            </div>
+            <div class="row monitor-controls">
+              <button id="categoryLiveSyncPreviewBtn" type="button" class="monitor-secondary-btn">只读预览 Live</button>
+              <button id="categoryLiveSyncDownloadBtn" type="button" disabled>下载 Excel 报告</button>
+              <button id="categoryLiveSyncAuthBtn" type="button" class="monitor-secondary-btn" style="margin-left: auto;">连接 Google 授权</button>
+              <input id="categoryLiveSyncClientFile" type="file" accept=".json,application/json" hidden>
+            </div>
+            <div id="categoryLiveSyncAuthHint" class="desc" hidden style="margin-top: 8px;"></div>
+            <details id="categoryLiveSyncWebhookPanel" style="margin-top: 10px;">
+              <summary style="cursor: pointer; font-weight: 600;">免 OAuth 写入：Google Apps Script Web App 配置（推荐）</summary>
+              <div class="desc" style="margin: 8px 0;">在 Google 表格点击「扩展程序 → Apps Script」，粘贴下方脚本并在项目设置添加脚本属性 <code>LIVE_SYNC_SECRET</code>，部署为 Web 应用（执行身份：我；谁可以访问：任何人），填入 <code>/exec</code> 地址与密钥即可免 OAuth 自动写表。</div>
+              <div class="row" style="gap: 8px; flex-wrap: wrap;">
+                <button id="categoryLiveSyncCopyScriptBtn" type="button" class="monitor-secondary-btn">复制 Apps Script 代码</button>
+                <button id="categoryLiveSyncGenSecretBtn" type="button" class="monitor-secondary-btn">生成随机密钥</button>
+              </div>
+              <div class="row" style="gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+                <input id="categoryLiveSyncWebhookUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" style="flex: 2; min-width: 260px;">
+                <input id="categoryLiveSyncWebhookSecret" type="password" placeholder="LIVE_SYNC_SECRET 密钥" autocomplete="off" style="flex: 1; min-width: 180px;">
+                <button id="categoryLiveSyncSaveWebhookBtn" type="button">保存并测试连接</button>
+              </div>
+            </details>
+            <div id="categoryLiveSyncSummary" class="diff-summary-bar"></div>
+            <div id="categoryLiveSyncStatus" class="status">正在读取分类页 Live 巡查状态...</div>
+            <div id="categoryLiveSyncTableWrap"></div>
+            <div id="categoryLiveSyncSitesWrap"></div>
           </div>
         </section>
 
@@ -1199,7 +1234,8 @@
   <script src="src/module-tdk-config.js?v=20261213-6"></script>
   <script src="src/module-campaign-tools.js?v=20261120-1"></script>
   <script src="src/module-ezviz-site-audit.js"></script>
-  <script src="src/module-launching-plan-monitor.js?v=20261214-5"></script>
+  <script src="src/module-launching-plan-monitor.js?v=live-plan-1"></script>
+  <script src="src/module-category-live-sync.js?v=live-plan-1"></script>
   <script src="src/module-ga4.js"></script>
   <script src="src/module-specification-translation.js?v=20260814-2"></script>
 </body>

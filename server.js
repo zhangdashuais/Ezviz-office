@@ -51,6 +51,11 @@ const {
   ONE_WEEK_MS
 } = require("./src/server/features/launching-plan-monitor");
 const { registerLaunchingPlanMonitorRoutes } = require("./src/server/routes/launching-plan-monitor-routes");
+const {
+  createCategoryLiveSync,
+  DEFAULT_STATUS_SHEET_GID: CATEGORY_LIVE_SYNC_GID
+} = require("./src/server/features/category-live-sync");
+const { registerCategoryLiveSyncRoutes } = require("./src/server/routes/category-live-sync-routes");
 const { registerHtmlAiBadgeRoutes } = require("./src/server/routes/html-ai-badge-routes");
 const { registerBlogAiBadgeRoutes } = require("./src/server/routes/blog-ai-badge-routes");
 
@@ -710,12 +715,33 @@ const ga4Feature = createGa4Connection({
   clientPath: path.join(CREDENTIAL_ROOT, "ga4-oauth-client.json"),
   configPath: GA4_CONFIG_PATH,
   tokenPath: path.join(ROOT, "runtime", "ga4-oauth-token.json"),
+  serviceAccountPath: process.env.EZVIZ_GOOGLE_SERVICE_ACCOUNT_PATH || path.join(CREDENTIAL_ROOT, "sheets-service-account.json"),
+  impersonateServiceAccount: process.env.EZVIZ_GOOGLE_IMPERSONATE_SA || "",
   redirectUri: `http://localhost:${PORT}/api/ga4/oauth/callback`
+});
+
+const CATEGORY_LIVE_SYNC_OUTPUT_DIR = path.join(ROOT, "outputs", "category-live-sync");
+const CATEGORY_LIVE_SYNC_SCRIPT_PATH = path.join(ROOT, "scripts", "google-apps-script-live-sync.gs");
+const categoryLiveSyncFeature = createCategoryLiveSync({
+  spreadsheetId: process.env.EZVIZ_LAUNCHING_PLAN_SPREADSHEET_ID || LAUNCHING_PLAN_SPREADSHEET_ID,
+  statusSheetGid: Number(process.env.EZVIZ_CATEGORY_LIVE_SYNC_GID ?? CATEGORY_LIVE_SYNC_GID),
+  readCampaignConfig,
+  getCampaignSites,
+  ga4Feature,
+  webhookUrl: process.env.EZVIZ_CATEGORY_LIVE_SYNC_WEBHOOK_URL,
+  webhookSecret: process.env.EZVIZ_CATEGORY_LIVE_SYNC_WEBHOOK_TOKEN,
+  webhookConfigPath: path.join(ROOT, "runtime", "category-live-sync-webhook.json"),
+  autoWrite: process.env.EZVIZ_CATEGORY_LIVE_SYNC_WRITE !== "0",
+  outputDir: CATEGORY_LIVE_SYNC_OUTPUT_DIR,
+  statePath: path.join(ROOT, "runtime", "category-live-sync-state.json")
 });
 
 const LAUNCHING_PLAN_MONITOR_OUTPUT_DIR = path.join(ROOT, "outputs", "launching-plan-monitor");
 const launchingPlanMonitor = createLaunchingPlanMonitor({
+  liveSync: categoryLiveSyncFeature,
+  liveSyncEnabled: process.env.EZVIZ_CATEGORY_LIVE_SYNC_ENABLED !== "0",
   ga4Feature,
+  sheetsFeature: require("./src/server/features/shared-launching-sheet"),
   spreadsheetId: process.env.EZVIZ_LAUNCHING_PLAN_SPREADSHEET_ID || LAUNCHING_PLAN_SPREADSHEET_ID,
   defaultGid: Number(process.env.EZVIZ_LAUNCHING_PLAN_GID || LAUNCHING_PLAN_SHEET_GID),
   intervalMs: Number(process.env.EZVIZ_LAUNCHING_PLAN_MONITOR_INTERVAL_MS) || ONE_WEEK_MS,
@@ -876,6 +902,12 @@ registerGa4Routes(app, { feature: ga4Feature });
 registerLaunchingPlanMonitorRoutes(app, {
   monitor: launchingPlanMonitor,
   outputDir: LAUNCHING_PLAN_MONITOR_OUTPUT_DIR
+});
+registerCategoryLiveSyncRoutes(app, {
+  feature: categoryLiveSyncFeature,
+  monitor: launchingPlanMonitor,
+  outputDir: CATEGORY_LIVE_SYNC_OUTPUT_DIR,
+  appsScriptPath: CATEGORY_LIVE_SYNC_SCRIPT_PATH
 });
 
 app.use((error, _req, res, next) => {

@@ -164,3 +164,63 @@ test("createLaunchingPlanMonitor persists state, writes Excel report, and schedu
   assert.equal(issueSheetRows[1][0], "RO");
   assert.equal(issueSheetRows[1][2], "TP5 Poe Kit");
 });
+
+test("shared sheet uses Google gids and keeps row offsets within A:H", () => {
+  const { parseSharedWorkbook } = require("./shared-launching-sheet");
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([[], ["A", "", "", "", "", "", "", "H", "I"]]), "EU");
+  const bytes = XLSX.write(book, { type: "buffer", bookType: "xlsx" });
+  const { sheets } = parseSharedWorkbook(bytes, 'items.push({name: "EU", pageUrl: "url", gid: "972482843"});');
+  assert.equal(sheets[0].sheetId, 972482843);
+  assert.equal(sheets[0].values[1][7], "H");
+  assert.equal(sheets[0].values[1].length, 8);
+  assert.throws(() => parseSharedWorkbook(bytes, ""), /无法匹配/);
+  assert.throws(() => parseSharedWorkbook(Buffer.from("login"), ""), /无法匿名下载/);
+});
+
+test("manual and scheduled checks sync Live once before evaluating alerts and reject overlap", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "combined-plan-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const calls = [];
+  let status = "";
+  let fail = false;
+  const monitor = createLaunchingPlanMonitor({
+    statePath: path.join(root, "state.json"),
+    writeReport: false,
+    liveSync: {
+      getState: () => ({ running: false }),
+      async runSync({ source, dryRun }) {
+        calls.push(source);
+        assert.equal(dryRun, false);
+        if (fail) throw new Error("offline");
+        await Promise.resolve();
+        status = "Live";
+        return { result: { writeMode: "written" } };
+      }
+    },
+    sheetsFeature: {
+      async readSpreadsheetSheets() {
+        calls.push("read");
+        return { sheets: [{ title: "RO", sheetId: 7, values: [
+          [], ["Product"],
+          ["", "", "", "", "", "Launch time", "Translation Returned Status", "Page Status"],
+          ["CP8", "", "", "", "", "2026/10/3", "√", status]
+        ] }] };
+      }
+    }
+  });
+  for (const source of ["manual", "schedule"]) {
+    status = "";
+    const first = monitor.runCheck({ source });
+    await assert.rejects(monitor.runCheck(), { statusCode: 409 });
+    const run = await first;
+    assert.equal(run.result.issueCount, 0);
+    assert.equal(run.state.liveWarning, null);
+  }
+  assert.deepEqual(calls, ["manual", "read", "schedule", "read"]);
+  fail = true;
+  status = "";
+  const failed = await monitor.runCheck();
+  assert.match(failed.state.liveWarning, /offline/);
+  assert.equal(failed.result.issueCount, 1);
+});
