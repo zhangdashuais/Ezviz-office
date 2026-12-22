@@ -9,7 +9,9 @@ const {
   normalizeShopUploadCredentials,
   shopApiHeadersFromRequest,
   uploadImageWithShopToken,
-  validateRemoteImageUrl
+  uploadRemoteScriptToFs,
+  validateRemoteImageUrl,
+  validateRemoteScriptUrl
 } = require("./asset-upload-routes");
 
 test("Webflow upload token keeps the filename outside the digest", () => {
@@ -99,4 +101,54 @@ test("remote album image URL validation blocks unsafe network targets", () => {
   assert.equal(isPrivateAddress("10.0.0.1"), true);
   assert.equal(isPrivateAddress("192.168.1.1"), true);
   assert.equal(isPrivateAddress("8.8.8.8"), false);
+});
+
+test("remote script URL validation accepts HTTPS and protocol-relative URLs and blocks unsafe targets", () => {
+  assert.equal(validateRemoteScriptUrl("https://cdn.example.com/lib/widget.js?v=1").href, "https://cdn.example.com/lib/widget.js?v=1");
+  assert.equal(validateRemoteScriptUrl("//cdn.example.com/lib/widget.js").href, "https://cdn.example.com/lib/widget.js");
+  assert.throws(() => validateRemoteScriptUrl("http://cdn.example.com/lib/widget.js"), /HTTPS/);
+  assert.throws(() => validateRemoteScriptUrl("https://localhost/widget.js"), /本机|内网/);
+  assert.throws(() => validateRemoteScriptUrl("https://10.0.0.1/widget.js"), /本机|内网/);
+});
+
+test("uploadRemoteScriptToFs downloads a remote JS file and re-uploads through BV protocol", async () => {
+  const dns = require("dns").promises;
+  const originalLookup = dns.lookup;
+  const originalFetch = global.fetch;
+  const originalSecret = process.env.FS_UPLOAD_SECRET;
+  process.env.FS_UPLOAD_SECRET = "test-secret";
+  dns.lookup = async () => [{ address: "93.184.216.34", family: 4 }];
+  global.fetch = async (url, options) => {
+    const href = typeof url === "string" ? url : url.href;
+    if (href === "https://cdn.example.com/vendor/custom") {
+      return new Response("window.bvLoaded = true;", {
+        status: 200,
+        headers: { "content-type": "application/javascript" }
+      });
+    }
+    assert.equal(href, "https://fs.ezvizlife.com/upload.php");
+    assert.equal(options.body.get("app"), "beansview");
+    assert.equal(options.body.get("appid"), "beansview");
+    assert.equal(options.body.get("flag"), "files");
+    assert.equal(options.body.get("file").name, "custom.js");
+    return new Response(JSON.stringify({ status: true, uri: "beansview/files/custom.js" }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const result = await uploadRemoteScriptToFs(
+      "https://fs.ezvizlife.com/upload.php",
+      "https://cdn.example.com/vendor/custom",
+      { platform: "bv" }
+    );
+    assert.equal(result.url, "https://mfs.beansview.com/beansview/files/custom.js");
+    assert.equal(result.fileName, "custom.js");
+    assert.equal(result.platform, "bv");
+  } finally {
+    dns.lookup = originalLookup;
+    global.fetch = originalFetch;
+    if (originalSecret === undefined) delete process.env.FS_UPLOAD_SECRET;
+    else process.env.FS_UPLOAD_SECRET = originalSecret;
+  }
 });

@@ -4,7 +4,9 @@ const {
   createServiceUploadToken,
   createWebflowUploadToken,
   normalizeWebflowAssetUrl,
+  normalizeWebflowPlatform,
   normalizeSvgBuffer,
+  parseWebflowBundleConfig,
   uploadWebflowAssetBuffer,
   validateWebflowUploadTarget
 } = require("./webflow-asset-upload");
@@ -14,16 +16,54 @@ test("builds the Webflow upload token from the filename", () => {
   assert.equal(token, "67e017132901fb252308a0acef14a2c000000asset.png");
 });
 
+test("builds the BV upload token with the beansview app id", () => {
+  const token = createWebflowUploadToken("asset.png", "secret", 1_700_000_000_000, "beansview");
+  assert.match(token, /^[a-f0-9]{32}00000asset\.png$/);
+  const ezvizToken = createWebflowUploadToken("asset.png", "secret", 1_700_000_000_000, "mall");
+  assert.notEqual(token, ezvizToken);
+});
+
 test("builds the service attachment upload token from the filename", () => {
   const token = createServiceUploadToken("datasheet.pdf", "secret", 1_700_000_000_000);
   assert.equal(token, "a88d779b99c34b91c7d2f7a3aadb682300000datasheet.pdf");
 });
 
-test("normalizes filesystem URIs to the CDN host", () => {
+test("normalizes filesystem URIs to the CDN host for EZVIZ and BV", () => {
   assert.equal(
     normalizeWebflowAssetUrl({ uri: "mfs.ezvizlife.com/mall/static/file.svg" }),
     "https://mfs.ezvizlife.com/mall/static/file.svg"
   );
+  assert.equal(
+    normalizeWebflowAssetUrl({ uri: "beansview/files/webflow.css" }, "bv"),
+    "https://mfs.beansview.com/beansview/files/webflow.css"
+  );
+  assert.equal(
+    normalizeWebflowAssetUrl({ uri: "mfs.beansview.com/beansview/files/hero.png" }, "bv"),
+    "https://mfs.beansview.com/beansview/files/hero.png"
+  );
+  assert.equal(
+    normalizeWebflowAssetUrl({ uri: "https://mfs.beansview.com/custom.js" }, "bv"),
+    "https://mfs.beansview.com/custom.js"
+  );
+});
+
+test("parses EZVIZ and BV configs from the h5-v2 Webflow bundle source", () => {
+  const fakeBundle = [
+    'FS_CONFIG:Object({APP:"mall",UPLOAD_URL:"https://fs.ezvizlife.com/upload.php"})',
+    'const r=n(456),i="mall",a="deadbeef1234";function s(e){}',
+    'zt={ezviz:{app:"mall",flag:"static",uriPrefix:jt},bv:{app:"beansview",flag:"files",uriPrefix:"https://mfs.beansview.com/"}}'
+  ].join(";");
+  const parsed = parseWebflowBundleConfig(fakeBundle);
+  assert.equal(parsed.secret, "deadbeef1234");
+  assert.equal(parsed.uploadUrl, "https://fs.ezvizlife.com/upload.php");
+  assert.deepEqual(parsed.platforms.ezviz, { app: "mall", flag: "static", uriPrefix: "https://" });
+  assert.deepEqual(parsed.platforms.bv, { app: "beansview", flag: "files", uriPrefix: "https://mfs.beansview.com/" });
+});
+
+test("validates Webflow upload platform values", () => {
+  assert.equal(normalizeWebflowPlatform(), "ezviz");
+  assert.equal(normalizeWebflowPlatform("BV"), "bv");
+  assert.throws(() => normalizeWebflowPlatform("unknown"), /Unsupported Webflow upload platform/);
 });
 
 test("adds an XML declaration to SVGs rejected by the filesystem", () => {
@@ -68,6 +108,50 @@ test("uploads Webflow images, CSS and JS through the repaired mall static protoc
       mimetype: "text/css"
     });
     assert.equal(result.url, "https://mfs.ezvizlife.com/mall/static/webflow.css");
+    assert.equal(result.platform, "ezviz");
+  } finally {
+    global.fetch = originalFetch;
+    if (originalSecret === undefined) delete process.env.FS_UPLOAD_SECRET;
+    else process.env.FS_UPLOAD_SECRET = originalSecret;
+  }
+});
+
+test("uploads BV CSS, JS and SVG assets through the beansview files protocol", async () => {
+  const originalFetch = global.fetch;
+  const originalSecret = process.env.FS_UPLOAD_SECRET;
+  process.env.FS_UPLOAD_SECRET = "test-secret";
+  const captured = [];
+  global.fetch = async (url, options) => {
+    assert.equal(url, "https://fs.ezvizlife.com/upload.php");
+    const file = options.body.get("file");
+    captured.push({
+      app: options.body.get("app"),
+      appid: options.body.get("appid"),
+      flag: options.body.get("flag"),
+      fileName: file.name,
+      fileType: file.type,
+      bodyText: Buffer.from(await file.arrayBuffer()).toString("utf8")
+    });
+    return new Response(JSON.stringify({
+      status: true,
+      uri: `beansview/files/${file.name}`
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const css = await uploadWebflowAssetBuffer(Buffer.from(".bv{}"), { originalname: "webflow.css" }, undefined, { platform: "bv" });
+    const js = await uploadWebflowAssetBuffer(Buffer.from("console.log(1)"), { originalname: "webflow.js" }, undefined, { platform: "bv" });
+    const svg = await uploadWebflowAssetBuffer(Buffer.from("<svg viewBox=\"0 0 1 1\"/>"), { originalname: "icon.svg" }, undefined, { platform: "bv" });
+
+    assert.equal(css.url, "https://mfs.beansview.com/beansview/files/webflow.css");
+    assert.equal(js.url, "https://mfs.beansview.com/beansview/files/webflow.js");
+    assert.equal(svg.url, "https://mfs.beansview.com/beansview/files/icon.svg");
+    assert.equal(css.platform, "bv");
+    assert.equal(captured[0].app, "beansview");
+    assert.equal(captured[0].appid, "beansview");
+    assert.equal(captured[0].flag, "files");
+    assert.equal(captured[0].fileType, "text/css");
+    assert.equal(captured[1].fileType, "text/javascript");
+    assert.match(captured[2].bodyText, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<svg/);
   } finally {
     global.fetch = originalFetch;
     if (originalSecret === undefined) delete process.env.FS_UPLOAD_SECRET;
