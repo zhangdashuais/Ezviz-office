@@ -1,13 +1,22 @@
 const crypto = require("crypto");
 const { normalizeProductNameForMatch } = require("./product-name-utils");
-const { goodsIdFromEditorUrl } = require("./product-backend-record");
-const { buildNewShopRevisionPayload } = require("./product-revision-sync");
+const {
+  NEW_SHOP_GOODS_API_BASE,
+  goodsIdFromEditorUrl,
+  isNewShopUrl,
+  goodsApiOriginForPage
+} = require("./product-backend-record");
+const {
+  buildNewShopRevisionPayload,
+  normalizeInternationalImageUrl
+} = require("./product-revision-sync");
 
 const DEFAULT_EMPTY_DETAIL = "<p>1<p>";
 const MAX_EMPTY_LINK_PRODUCTS = 20;
 const GOODS_ADD_URL = "https://shop.ezvizlife.com/goods/do-add";
 const GOODS_EDIT_URL = "https://shop.ezvizlife.com/goods/do-edit-goods";
 const GOODS_INDEX_URL = "https://shop.ezvizlife.com/goods/index";
+const NEW_SHOP_GOODS_INDEX_URL = "https://new-shop.ezvizlife.com/goods/index";
 const GOODS_EDITOR_URL = "https://shop.ezvizlife.com/goods/add";
 
 function legacyReferenceEditorUrl(goodsId) {
@@ -68,6 +77,79 @@ function buildEmptyProductPayload(sourcePayload, productName, detailHtml = DEFAU
   });
   delete payload.goods_id;
   return payload;
+}
+
+function buildNewShopEmptyCreatePayload(record, productName, detailHtml = DEFAULT_EMPTY_DETAIL) {
+  const data = JSON.parse(JSON.stringify(record || {}));
+  const html = normalizedDetailHtml(detailHtml);
+  const images = (Array.isArray(data.images) ? data.images : []).map((item) => ({
+    imageId: item.imageId,
+    imageUrl: normalizeInternationalImageUrl(item.imageUrl),
+    isDefault: Boolean(item.isDefault)
+  }));
+  const defaultImage = images.find((item) => item.isDefault) || images[0] || null;
+  const sourceProducts = Array.isArray(data.products) ? data.products : [];
+  const products = sourceProducts.map((item, index) => ({
+    isOnSale: item.isOnsale === true || item.isOnsale === 1 || item.isOnSale === true,
+    imageId: item.imageId || defaultImage?.imageId || 0,
+    imageUrl: normalizeInternationalImageUrl(item.imageUrl || defaultImage?.imageUrl || ""),
+    productBn: sourceProducts.length > 1 ? `${productName}-${index + 1}` : productName,
+    productSpec: (item.productSpec || []).map((spec) => ({
+      goodsSpecValueId: spec.goodsSpecValueId,
+      specName: spec.specName,
+      specValue: spec.specValue
+    })),
+    salePrice: Number(item.salePrice || 0).toFixed(2),
+    marketPrice: Number(item.marketPrice || 0).toFixed(2),
+    store: Number(item.store ?? 0),
+    weight: String(item.weight ?? ""),
+    volume: String(item.volumn ?? item.volume ?? ""),
+    frozenStore: Number(item.frozenStore ?? 0),
+    desc: item.desc || "",
+    isDefault: item.isDefault === true || item.isDefault === 1
+  }));
+  return {
+    goodsCatId: data.goodsCatId,
+    goodsTypeId: data.goodsTypeId,
+    goodsName: productName,
+    goodsCode: productName,
+    keyword: productName,
+    goodsBrandId: data.brandId ?? data.goodsBrandId,
+    brief: productName,
+    goodsIntroduce: data.goodsIntroduce || "",
+    templateId: 0,
+    images,
+    realShotCode: data.realShotCode || "",
+    promotionVideoCode: data.promotionVideoCode || "",
+    unit: data.unit || "",
+    setUptime: data.setUptime,
+    upTime: Number(data.setUptime) === 2 ? String(data.upTime || "") : "",
+    frozenStoreType: data.frozenStoreType,
+    pointRate: data.pointRate == null ? "" : String(data.pointRate),
+    isSearch: false,
+    sort: data.sort ?? 100,
+    products,
+    pcDetail: { summary: html, ext: [] },
+    mobileDetail: { summary: html, ext: [] },
+    pcRelations: [],
+    mobileRelations: [],
+    recommend: [],
+    recommendedGoodsIds: [],
+    seoInfo: {
+      webTitle: productName,
+      keyword: productName,
+      webDesc: productName,
+      setUrl: ""
+    },
+    whereToBuy: [],
+    goodsExtraInfo: {
+      goodsTitle: productName,
+      defaultImage: normalizeInternationalImageUrl(data.goodsExtraInfo?.defaultImage || ""),
+      images: (Array.isArray(data.goodsExtraInfo?.images) ? data.goodsExtraInfo.images : [])
+        .map((item) => normalizeInternationalImageUrl(typeof item === "string" ? item : item?.url || ""))
+        .filter(Boolean)
+    }
+  };
 }
 
 function publicProductUrl(value) {
@@ -170,7 +252,17 @@ function createProductEmptyLinkFeature(deps) {
   }
 
   async function readReference(page, referenceProductName, logs) {
-    await page.goto(GOODS_INDEX_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
+    if (isNewShopUrl(page.url())) {
+      await page.goto(new URL("/goods/index", page.url()).href, {
+        waitUntil: "domcontentloaded",
+        timeout: 60000
+      });
+    } else {
+      await page.goto(GOODS_INDEX_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
+      if (!/(?:shop|new(?:-[a-z]{2,3})?-shop)\.ezvizlife\.com\/goods\/index/i.test(page.url())) {
+        await page.goto(NEW_SHOP_GOODS_INDEX_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
+      }
+    }
     await page.waitForTimeout(1200);
     const edit = await openProductEditorByName(
       page,
@@ -178,7 +270,36 @@ function createProductEmptyLinkFeature(deps) {
       logs,
       { exactOnly: true }
     );
-    const goodsId = goodsIdFromEditorUrl(edit.editUrl || page.url());
+    const editorUrl = edit.editUrl || page.url();
+    const goodsId = goodsIdFromEditorUrl(editorUrl);
+    if (!/^\d+$/.test(String(goodsId || ""))) throw new Error("参考产品缺少有效 goods_id。");
+
+    if (isNewShopEditorUrl(editorUrl)) {
+      const origin = await goodsApiOriginForPage(page);
+      const response = await page.request.post(`${origin}/goods/get-detail`, {
+        data: { goodsId: Number(goodsId) },
+        timeout: 60000
+      });
+      const result = await response.json().catch(() => null);
+      const record = result?.data;
+      if (!response.ok() || Number(result?.code) !== 200 || String(record?.goodsId) !== String(goodsId)) {
+        throw new Error(result?.msg || result?.message
+          || `新版参考产品详情读取失败（HTTP ${response.status()}）。`);
+      }
+      if (normalizeProductNameForMatch(record.goodsName) !== normalizeProductNameForMatch(referenceProductName)) {
+        throw new Error(`参考产品名称不一致：期望 ${referenceProductName}，实际 ${record.goodsName || "空"}。`);
+      }
+      if (!record.images?.length || !record.products?.length) {
+        throw new Error("参考产品尚未完整加载 Product Album 或规格，请稍后重试。");
+      }
+      return {
+        mode: "new-shop",
+        goodsId: String(record.goodsId),
+        payload: record,
+        editUrl: editorUrl
+      };
+    }
+
     const legacyEditUrl = legacyReferenceEditorUrl(goodsId);
     if (page.url() !== legacyEditUrl) {
       await page.goto(legacyEditUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -212,7 +333,7 @@ function createProductEmptyLinkFeature(deps) {
     if (!source.payload?.images?.length || !source.payload?.spec?.length) {
       throw new Error("参考产品尚未完整加载 Product Album 或规格，请稍后重试。");
     }
-    return { ...source, editUrl: legacyEditUrl };
+    return { mode: "legacy", ...source, editUrl: legacyEditUrl };
   }
 
   async function inspect(body, logs) {
@@ -246,8 +367,12 @@ function createProductEmptyLinkFeature(deps) {
       reference: {
         productName: internal.values.referenceProductName,
         goodsId: internal.reference.goodsId,
-        imageCount: internal.reference.payload.images.length,
-        specificationCount: internal.reference.payload.spec.length
+        imageCount: (internal.reference.payload?.images || []).length,
+        specificationCount: (
+          internal.reference.payload?.spec
+          || internal.reference.payload?.products
+          || []
+        ).length
       },
       detailHtml: internal.values.detailHtml,
       productCount: internal.results.length,
@@ -266,7 +391,26 @@ function createProductEmptyLinkFeature(deps) {
     return publicResult(internal, "product-empty-link-preview");
   }
 
-  async function addProduct(page, payload) {
+  async function addProduct(page, payload, mode = "legacy") {
+    if (mode === "new-shop") {
+      const origin = await goodsApiOriginForPage(page);
+      const response = await page.request.post(`${origin}/goods/create`, {
+        data: payload,
+        timeout: 60000
+      });
+      const text = await response.text().catch(() => "");
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error("新版产品新增接口返回的不是 JSON：" + text.slice(0, 200));
+      }
+      if (!response.ok() || Number(data?.code) !== 200) {
+        throw new Error(`产品新增失败（HTTP ${response.status()}）：`
+          + (data?.msg || data?.message || "新版后台未返回原因"));
+      }
+      return data;
+    }
     const response = await page.request.post(GOODS_ADD_URL, {
       data: { data: payload },
       headers: { "x-requested-with": "XMLHttpRequest" },
@@ -286,15 +430,43 @@ function createProductEmptyLinkFeature(deps) {
     return data;
   }
 
+  async function findNewShopListProduct(page, productName, goodsId = "") {
+    try {
+      const origin = await goodsApiOriginForPage(page);
+      const response = await page.request.post(`${origin}/goods/get-goods-list`, {
+        data: { page: 1, pageSize: 20, search: productName },
+        timeout: 60000
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok() || Number(result?.code) !== 200 || !Array.isArray(result?.data)) {
+        return null;
+      }
+      const normalizedTarget = normalizeProductNameForMatch(productName);
+      const match = result.data.find((row) =>
+        (goodsId && String(row?.goodsId ?? row?.goods_id ?? row?.id ?? "") === String(goodsId))
+        || normalizeProductNameForMatch(row?.name ?? row?.goodsName ?? row?.goods_name ?? "") === normalizedTarget
+      );
+      if (!match) return null;
+      return {
+        goodsId: String(match.goodsId ?? match.goods_id ?? match.id ?? ""),
+        name: String(match.name ?? match.goodsName ?? match.goods_name ?? ""),
+        url: String(match.url ?? match.link ?? match.productUrl ?? "")
+      };
+    } catch {
+      return null;
+    }
+  }
+
   async function rawProductReadback(page, goodsId, editorUrl = page.url()) {
     if (isNewShopEditorUrl(editorUrl)) {
-      const response = await page.request.post("https://sgpshop-api.ezvizlife.com/goods/get-detail", {
+      const origin = await goodsApiOriginForPage(page);
+      const response = await page.request.post(`${origin}/goods/get-detail`, {
         data: { goodsId: Number(goodsId) },
         timeout: 60000
       });
       const result = await response.json().catch(() => null);
       const record = result?.data;
-      if (!response.ok() || result?.code !== 200 || String(record?.goodsId) !== String(goodsId)) {
+      if (!response.ok() || Number(result?.code) !== 200 || String(record?.goodsId) !== String(goodsId)) {
         throw new Error(result?.msg || result?.message
           || `新版产品回读失败（HTTP ${response.status()}）`);
       }
@@ -331,9 +503,12 @@ function createProductEmptyLinkFeature(deps) {
     const editorUrl = isNewShopEditorUrl(openedEditorUrl)
       ? openedEditorUrl
       : legacyReferenceEditorUrl(goodsId);
-    await page.goto(editorUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
-    if (isNewShopEditorUrl(page.url())) {
-      const api = "https://sgpshop-api.ezvizlife.com/goods";
+    if (!isNewShopEditorUrl(openedEditorUrl) || !isNewShopEditorUrl(page.url())) {
+      await page.goto(editorUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+    }
+    if (isNewShopEditorUrl(openedEditorUrl) || isNewShopEditorUrl(page.url())) {
+      const origin = await goodsApiOriginForPage(page);
+      const api = `${origin}/goods`;
       const [detailResponse, channelsResponse] = await Promise.all([
         page.request.post(`${api}/get-detail`, {
           data: { goodsId: Number(goodsId) }, timeout: 60000
@@ -344,12 +519,12 @@ function createProductEmptyLinkFeature(deps) {
       ]);
       const detail = await detailResponse.json().catch(() => null);
       const channels = await channelsResponse.json().catch(() => null);
-      if (!detailResponse.ok() || detail?.code !== 200
+      if (!detailResponse.ok() || Number(detail?.code) !== 200
         || String(detail.data?.goodsId) !== String(goodsId)) {
         throw new Error(detail?.msg || detail?.message
           || `新版产品详情读取失败（HTTP ${detailResponse.status()}）。`);
       }
-      if (!channelsResponse.ok() || channels?.code !== 200 || !Array.isArray(channels.data)) {
+      if (!channelsResponse.ok() || Number(channels?.code) !== 200 || !Array.isArray(channels.data)) {
         throw new Error(channels?.msg || channels?.message
           || `新版产品购买渠道读取失败（HTTP ${channelsResponse.status()}）。`);
       }
@@ -364,7 +539,7 @@ function createProductEmptyLinkFeature(deps) {
         timeout: 60000
       });
       const result = await response.json().catch(() => null);
-      if (!response.ok() || result?.code !== 200) {
+      if (!response.ok() || Number(result?.code) !== 200) {
         throw new Error(`产品占位详情保存失败（HTTP ${response.status()}）：`
           + (result?.msg || result?.message || "新版后台未返回原因"));
       }
@@ -417,6 +592,7 @@ function createProductEmptyLinkFeature(deps) {
     if (!expected || expected !== internal.previewFingerprint) {
       throw new Error("参考产品、产品列表或后台状态已变化，请重新预览。");
     }
+    const isNewShop = internal.reference.mode === "new-shop";
     const results = [];
     for (const item of internal.results) {
       if (item.status !== "ready") {
@@ -425,46 +601,120 @@ function createProductEmptyLinkFeature(deps) {
       }
       try {
         logLine(logs, `创建国际站产品空链接：${item.productName}`);
-        const payload = buildEmptyProductPayload(
-          internal.reference.payload,
-          item.productName,
-          internal.values.detailHtml
-        );
-        await addProduct(internal.session.page, payload);
-        const edit = await openProductEditorByName(
-          internal.session.page,
-          item.productName,
-          logs,
-          { exactOnly: true }
-        );
-        const goodsId = goodsIdFromEditorUrl(edit.editUrl);
-        if (!goodsId) throw new Error("创建后未能读取 goods_id。");
-        const expectedDetail = normalizedDetailHtml(internal.values.detailHtml);
-        await saveCreatedProductDetails(
-          internal.session.page,
-          goodsId,
-          item.productName,
-          expectedDetail,
-          edit.editUrl
-        );
-        const readback = await rawProductReadback(
-          internal.session.page,
-          goodsId,
-          edit.editUrl
-        );
-        const verified = readback.name === item.productName
-          && readback.bn === item.productName
-          && readback.summary_intro === expectedDetail
-          && readback.mobile_summary_intro === expectedDetail
-          && Number(readback.is_search) === 0
-          && Number(readback.cat_id) === Number(payload.cat_id)
-          && Number(readback.type_id) === Number(payload.type_id)
-          && readback.images?.length === payload.images?.length
-          && readback.spec?.length === payload.spec?.length;
-        if (!verified) {
-          throw new Error("产品已经创建，但后台回读内容不一致；为避免重复创建，未自动重试。");
+        const payload = isNewShop
+          ? buildNewShopEmptyCreatePayload(
+            internal.reference.payload,
+            item.productName,
+            internal.values.detailHtml
+          )
+          : buildEmptyProductPayload(
+            internal.reference.payload,
+            item.productName,
+            internal.values.detailHtml
+          );
+        const createResult = await addProduct(internal.session.page, payload, internal.reference.mode);
+        let edit = null;
+        let goodsId = "";
+        let productPageUrl = "";
+        let editorUrl = "";
+
+        if (isNewShop) {
+          const createdGoodsId = String(
+            createResult?.data?.goodsId
+            ?? createResult?.data?.goods_id
+            ?? createResult?.data?.id
+            ?? (/^\d+$/.test(String(createResult?.data || "")) ? createResult.data : "")
+          );
+          try {
+            edit = await openProductEditorByName(
+              internal.session.page,
+              item.productName,
+              logs,
+              { exactOnly: true }
+            );
+            goodsId = goodsIdFromEditorUrl(edit.editUrl || "");
+            productPageUrl = edit.productPageUrl || "";
+            editorUrl = edit.editUrl || "";
+          } catch {
+            edit = null;
+          }
+          if (!goodsId && /^\d+$/.test(createdGoodsId)) goodsId = createdGoodsId;
+          if (!goodsId || !productPageUrl) {
+            const listRow = await findNewShopListProduct(
+              internal.session.page,
+              item.productName,
+              goodsId
+            );
+            if (!goodsId && listRow?.goodsId) goodsId = listRow.goodsId;
+            if (!productPageUrl && listRow?.url) productPageUrl = listRow.url;
+          }
+          if (!goodsId) throw new Error("创建后未能读取 goods_id。");
+          if (!editorUrl) {
+            const origin = isNewShopUrl(internal.session.page.url())
+              ? new URL(internal.session.page.url()).origin
+              : "https://new-shop.ezvizlife.com";
+            editorUrl = `${origin}/goods/edit/${goodsId}`;
+          }
+        } else {
+          edit = await openProductEditorByName(
+            internal.session.page,
+            item.productName,
+            logs,
+            { exactOnly: true }
+          );
+          goodsId = goodsIdFromEditorUrl(edit.editUrl);
+          if (!goodsId) throw new Error("创建后未能读取 goods_id。");
+          editorUrl = edit.editUrl;
+          productPageUrl = edit.productPageUrl || "";
         }
-        const productUrl = publicProductUrl(edit.productPageUrl);
+
+        const expectedDetail = normalizedDetailHtml(internal.values.detailHtml);
+        let readback;
+        if (isNewShop) {
+          readback = await rawProductReadback(internal.session.page, goodsId, editorUrl);
+          if (readback.summary_intro !== expectedDetail
+            || readback.mobile_summary_intro !== expectedDetail
+            || Number(readback.is_search) !== 0) {
+            await saveCreatedProductDetails(
+              internal.session.page,
+              goodsId,
+              item.productName,
+              expectedDetail,
+              editorUrl
+            );
+            readback = await rawProductReadback(internal.session.page, goodsId, editorUrl);
+          }
+        } else {
+          await saveCreatedProductDetails(
+            internal.session.page,
+            goodsId,
+            item.productName,
+            expectedDetail,
+            editorUrl
+          );
+          readback = await rawProductReadback(internal.session.page, goodsId, editorUrl);
+        }
+
+        const expectedCatId = isNewShop ? payload.goodsCatId : payload.cat_id;
+        const expectedTypeId = isNewShop ? payload.goodsTypeId : payload.type_id;
+        const expectedImageCount = (payload.images || []).length;
+        const expectedSpecCount = (isNewShop ? payload.products : payload.spec || []).length;
+        const mismatches = [];
+        if (readback.name !== item.productName) mismatches.push("name");
+        if (readback.bn !== item.productName) mismatches.push("bn");
+        if (readback.summary_intro !== expectedDetail) mismatches.push("summary_intro");
+        if (readback.mobile_summary_intro !== expectedDetail) mismatches.push("mobile_summary_intro");
+        if (Number(readback.is_search) !== 0) mismatches.push("is_search");
+        if (Number(readback.cat_id) !== Number(expectedCatId)) mismatches.push("cat_id");
+        if (Number(readback.type_id) !== Number(expectedTypeId)) mismatches.push("type_id");
+        if ((readback.images?.length || 0) !== expectedImageCount) mismatches.push("images");
+        if ((readback.spec?.length || 0) !== expectedSpecCount) mismatches.push("spec");
+        if (mismatches.length) {
+          throw new Error(
+            `产品已经创建，但后台回读内容不一致；为避免重复创建，未自动重试。（差异字段：${mismatches.join("、")}）`
+          );
+        }
+        const productUrl = publicProductUrl(productPageUrl);
         results.push({
           productName: item.productName,
           status: "completed",
@@ -498,8 +748,11 @@ function createProductEmptyLinkFeature(deps) {
 module.exports = {
   DEFAULT_EMPTY_DETAIL,
   MAX_EMPTY_LINK_PRODUCTS,
+  NEW_SHOP_GOODS_INDEX_URL,
+  NEW_SHOP_GOODS_API_BASE,
   parseProductNames,
   buildEmptyProductPayload,
+  buildNewShopEmptyCreatePayload,
   legacyReferenceEditorUrl,
   normalizedDetailHtml,
   publicProductUrl,
