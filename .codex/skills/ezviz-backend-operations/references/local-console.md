@@ -23,7 +23,7 @@ i18n 转换从 HTML 生成新字段时，英文原文中的源码换行、缩进
 | 产品资料处理 | Datasheet 生成 Spec 表 | 从 PDF/文本生成 Spec Excel | 本地生成 |
 | 产品资料处理 | 网站翻译表精简 | 自动识别 Datasheet 与 Specification 的语言列；选择目标语言后分别导出仅含英文和目标语言的工作簿，并保留原模板及字体颜色 | 本地生成 |
 | 后台运营 | 全球站点修订 | Specification 翻译或 Detail 批量替换 | 分别预览，确认后写入后台 |
-| 产品上架与维护 | 产品上架（单产品或文件夹批量） | 单产品模式填写产品名并分别上传 Spec 与 Datasheet，复用 `/api/product-publishing/preview`、`submit`；批量模式从文件夹识别多个产品。目标站点只显示各产品 Specification 状态为 `OK` 的语言列；没有状态行的普通独立 Spec 文件保留兼容行为。两种模式均可选择是否覆盖已有译文、是否绑定 Product Support，均须先预览。英文源列和 `Sheet1` 不修改 | `preview` 只读；`submit` 写后台并回读 |
+| 产品上架与维护 | 产品上架（单产品或文件夹批量） | 单产品模式填写产品名并分别上传 Spec 与 Datasheet，复用 `/api/product-publishing/preview`、`submit`；批量模式从文件夹识别多个产品。目标站点只显示各产品 Specification 状态为 `OK` 的语言列；没有状态行的普通独立 Spec 文件保留兼容行为。英文站点自动把 Datasheet 第 2 列英文原文映射为 `English (Source)`，用于 Product Description 和英文译文填充；后台英文原文列与 `Sheet1` 仍不修改。两种模式均可选择是否覆盖已有译文、是否绑定 Product Support，均须先预览 | `preview` 只读；`submit` 写后台并回读 |
 | 产品上架与维护 | Product Support 自动绑定 | 批量上架默认开启；预览按完整产品名精确匹配商城产品和 Support Center 产品，提交在产品保存后写入并回读。候选缺失或同名候选不唯一时只告警跳过，不做模糊绑定，不影响已完成的上架步骤 | `preview` 只读；`submit` 写后台并回读 |
 | 产品上架与维护 | 已上架产品单独更新 Specification | `updateScope=specification-only` 时只保存并回读 Specification；可直接上传欧洲云盘的 Datasheet + Spec/Specification 双工作表 Excel，自动选择规格工作表。操作下拉中的“只改语言包”会跳转至独立的单产品 Datasheet 更新语言包功能，不再读取产品 Detail/Spec | `preview` 只读；`submit` 写后台并回读 |
 | 产品上架与维护 | Details 一键同步 | 固定以国际站同名产品为源，只需填写产品名并选择目标站点；可选上传一张 Product Album 高清图，预览只检查字段，提交时上传并逐站替换、回读；目标站点来自全局启用站点配置，包含 South Asia (`sas`)、Hungary (`hu`)和 Greece (`gr`)；同步 PC Details Overview，目标站不存在产品时跳过；未识别的规格字段名不会阻止仅同步 Overview。保存后区分“回读通过”“Overview 通过但其他自定义字段需核查”“保存请求成功但回读未确认”，逐字段列出差异；不修改语言包或 Product Description | `preview` 只读；`submit` 写后台并回读 |

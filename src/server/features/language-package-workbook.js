@@ -4,7 +4,11 @@ const fs = require("fs");
 const path = require("path");
 const XLSX = require("xlsx");
 const { singleLineCellText } = require("./spreadsheet-text");
-const { publishingSheetName } = require("../../../办公软件/111/src/product-publishing-input-rules");
+const {
+  ENGLISH_SOURCE_HEADER,
+  isEnglishPublishingHeader,
+  publishingSheetName
+} = require("../../../办公软件/111/src/product-publishing-input-rules");
 
 function normalize(value) {
   return String(value == null ? "" : value)
@@ -42,7 +46,7 @@ function yellowPublishingDependency(cell) {
   return text.match(/^If you have proofread\s+(.+?),\s*then no need to review the following strings\.?$/i)?.[1]?.trim() || "";
 }
 
-function parseLanguageDatasheet(input) {
+function parseLanguageDatasheet(input, options = {}) {
   const buffer = readInputBuffer(input);
   const workbook = XLSX.read(buffer, { type: "buffer", cellText: true, cellStyles: true });
   const sheetName = publishingSheetName(workbook.SheetNames, "datasheet");
@@ -54,6 +58,14 @@ function parseLanguageDatasheet(input) {
   for (let column = range.s.c + 2; column <= range.e.c; column += 1) {
     const header = normalize(cellValue(sheet, range.s.r, column));
     if (header) headers.push({ header, column });
+  }
+  if (options.includeSourceAsEnglish === true
+    && !headers.some(({ header }) => isEnglishPublishingHeader(header))) {
+    headers.unshift({
+      header: ENGLISH_SOURCE_HEADER,
+      column: range.s.c + 1,
+      sourceColumn: true
+    });
   }
   const rows = [];
   const dependencies = [];
@@ -70,8 +82,8 @@ function parseLanguageDatasheet(input) {
     const key = normalize(cellValue(sheet, row, range.s.c));
     const source = normalize(cellValue(sheet, row, range.s.c + 1));
     const translations = {};
-    headers.forEach(({ header, column }) => {
-      const value = cellValue(sheet, row, column);
+    headers.forEach(({ header, column, sourceColumn }) => {
+      const value = sourceColumn ? source : cellValue(sheet, row, column);
       translations[header] = normalizeTranslationLineBreaks(value);
     });
     const hasTranslation = Object.values(translations).some((value) => normalize(value));

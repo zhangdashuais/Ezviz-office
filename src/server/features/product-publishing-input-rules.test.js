@@ -1,6 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  ENGLISH_SOURCE_HEADER,
+  isEnglishPublishingHeader,
+  publishingDatasheetHeaders,
   hasCombinedPublishingSheets,
   publishingSheetName,
   readyPublishingHeaders,
@@ -12,6 +15,19 @@ const {
   publishingWorkbookInfo,
   publishingProductMatchKey
 } = require("../../../办公软件/111/src/product-publishing-input-rules");
+
+test("adds the Datasheet source column as an English publishing choice only when needed", () => {
+  assert.equal(isEnglishPublishingHeader("1_English (English-英文)"), true);
+  assert.deepEqual(
+    publishingDatasheetHeaders(["German", "French"], true),
+    [ENGLISH_SOURCE_HEADER, "German", "French"]
+  );
+  assert.deepEqual(
+    publishingDatasheetHeaders(["English", "German"], true),
+    ["English", "German"]
+  );
+  assert.deepEqual(publishingDatasheetHeaders(["German"], false), ["German"]);
+});
 
 test("detects and names a combined Europe-drive publishing workbook", () => {
   assert.equal(hasCombinedPublishingSheets(["Datasheet", "Specification"]), true);

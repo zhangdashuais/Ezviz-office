@@ -13,7 +13,7 @@ const SITE_LANGUAGE_NEEDLES = {
   be: ["dutch", "nederlands", "belgie"], it: ["italian", "italiano"], es: ["spanish-", "espanol"],
   pl: ["polish", "polski"], cz: ["czech"], nl: ["dutch", "nederlands"],
   tr: ["turkish"], ro: ["romanian"], th: ["thai"], vn: ["vietnamese"],
-  jp: ["japanese"], kr: ["korean"], id: ["indonesian", "indonesia"],
+  jp: ["japanese"], kr: ["korean"], id: ["english"],
   br: ["brazilian portuguese", "portuguese - brazil"],
   la: ["spanish(latin)", "latin america"], arg: ["spanish(latin)", "latin america"],
   ar: ["arabic"], sa: ["arabic"], cn: ["chinese", "繁体中文", "简体中文"]

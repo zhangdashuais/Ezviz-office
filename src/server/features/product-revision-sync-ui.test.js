@@ -95,3 +95,26 @@ test("single-product publishing supports uploading a single combined Europe Webs
 test("single-product publish submit rendering handles null sourceSite safely", () => {
   assert.match(script, /publishing\s*\?\s*"复制源：逐目标站从本站国际产品列表读取，不登录国际站账号"\s*:\s*\(languageOnly \|\| !result\.sourceSite\)/);
 });
+
+test("my, id, and in target sites auto-match English in the publishing UI", () => {
+  assert.match(script, /\bin:\s*\["english"\]/);
+  assert.match(script, /\bmy:\s*\["english"\]/);
+  assert.match(script, /\bid:\s*\["english"\]/);
+});
+
+test("revision UI exposes red-only language, red-only Spec, and skip-readback checkboxes", () => {
+  assert.match(html, /id="revisionRedOnlyLanguage" type="checkbox"/);
+  assert.match(html, /id="revisionRedOnlySpec" type="checkbox"/);
+  assert.match(html, /id="revisionSkipReadback" type="checkbox"/);
+  assert.match(script, /form\.append\("redOnlyLanguage", "1"\)/);
+  assert.match(script, /form\.append\("redOnlySpec", "1"\)/);
+  assert.match(script, /form\.append\("skipReadbackVerification", "1"\)/);
+  assert.match(script, /成功（已跳过回读核验）/);
+});
+
+test("publishing UI enables launching plan sync by default and alerts when rows are missing", () => {
+  assert.match(html, /id="revisionSyncLaunchingPlan" type="checkbox" checked/);
+  assert.match(script, /form\.append\("syncLaunchingPlan", syncLaunchingPlanInput\.checked \? "1" : "0"\)/);
+  assert.match(script, /alertLaunchingPlanIssues\(data\.result\)/);
+  assert.match(script, /window\.alert\(/);
+});

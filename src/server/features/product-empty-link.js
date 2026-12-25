@@ -106,6 +106,18 @@ function buildNewShopEmptyCreatePayload(record, productName, detailHtml = DEFAUL
     volume: String(item.volumn ?? item.volume ?? ""),
     frozenStore: Number(item.frozenStore ?? 0),
     desc: item.desc || "",
+    productIntroduction: item.productIntroduction || "",
+    productName: item.productName || productName,
+    sku: (Array.isArray(item.sku) ? item.sku : []).map((s) => ({
+      skuNo: s.skuNo,
+      num: s.num,
+      salePrice: Number(s.salePrice || 0).toFixed(2),
+      marketPrice: Number(s.marketPrice || 0).toFixed(2),
+      weight: String(s.weight ?? 0),
+      volume: String(s.volume ?? s.volumn ?? 0),
+      delisted: s.delisted ?? 0
+    })),
+    isSplitPrice: Number(item.isSplitPrice ?? 0),
     isDefault: item.isDefault === true || item.isDefault === 1
   }));
   return {
@@ -125,7 +137,9 @@ function buildNewShopEmptyCreatePayload(record, productName, detailHtml = DEFAUL
     setUptime: data.setUptime,
     upTime: Number(data.setUptime) === 2 ? String(data.upTime || "") : "",
     frozenStoreType: data.frozenStoreType,
-    pointRate: data.pointRate == null ? "" : String(data.pointRate),
+    pointRate: data.pointRate == null || data.pointRate === ""
+      ? ""
+      : (Number.isFinite(Number(data.pointRate)) ? String(Number(data.pointRate)) : String(data.pointRate)),
     isSearch: false,
     sort: data.sort ?? 100,
     products,

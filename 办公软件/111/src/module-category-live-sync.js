@@ -83,7 +83,7 @@
             : "未配置写入通道（只读预览可用；写入可配 Apps Script 或 OAuth）")));
     const chips = [
       `写入通道：${authText}`,
-      `调度周期：每 ${sync?.intervalDays || 7} 天`,
+      `调度周期：每 ${sync?.intervalDays || 2} 天`,
       sync?.enabled ? `下次巡查：${formatTime(sync.nextRunAt)}` : "Live 联动已关闭",
       result ? `产品数：${stats.productCount || 0}` : "",
       result ? `待写入 Live：${stats.pendingWriteCount || 0}` : "",
@@ -359,7 +359,7 @@
         showAuthHint("首次使用需选择本机 Google OAuth <strong>桌面应用</strong>客户端 JSON（仅保存在 <code>credentials/ga4-oauth-client.json</code>，不会提交 Git），选完即自动打开 Google 授权页。");
         clientFileInput.click();
       } else {
-        showAuthHint(`请将 Google OAuth 桌面客户端 JSON 放入 <code>credentials/ga4-oauth-client.json</code> 后再点击授权，或前往 <a href="google-data.html">GA4 / GSC 页面 ↗</a>。`);
+        showAuthHint(`请将 Google OAuth 桌面客户端 JSON 放入 <code>credentials/ga4-oauth-client.json</code> 后再点击授权。`);
       }
     });
   }
@@ -413,7 +413,7 @@
         }
         webhookSecretInput.type = "password";
         statusEl.textContent = data.configured
-          ? `Apps Script Web App 连接成功（表格：${data.ping?.title || "已验证"}），之后每周将免 OAuth 自动标记 Live。`
+          ? `Apps Script Web App 连接成功（表格：${data.ping?.title || "已验证"}），之后每 2 天将免 OAuth 自动标记 Live。`
           : "已清除 Apps Script Web App 配置。";
       } catch (error) {
         statusEl.textContent = `Apps Script 连接失败：${error?.message || error}`;

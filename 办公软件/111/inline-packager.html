@@ -43,7 +43,7 @@
             </div>
             <div id="monitorPopoverList" class="monitor-popover-list"></div>
             <div class="monitor-popover-foot">
-              <span id="monitorPopoverMeta" class="monitor-popover-meta">每周自动监测</span>
+              <span id="monitorPopoverMeta" class="monitor-popover-meta">每 2 天自动监测</span>
               <button id="monitorPopoverOpenBtn" type="button" class="monitor-link-btn">进入监测中心 →</button>
             </div>
           </div>
@@ -55,7 +55,6 @@
         <span class="status-pulse-dot" aria-hidden="true"></span>
         <span id="navbarMonitorStatusText">监测运行中</span>
       </button>
-      <a class="navbar-ext-link" href="google-data.html">GA4 / GSC 看板 ↗</a>
     </div>
   </header>
 
@@ -95,19 +94,9 @@
             <div class="nav-item" data-target="tab-product-revision-sync" data-operation="publish-batch">产品资料操作</div>
             <div class="nav-item" data-target="tab-product-availability">产品上线站点搜索</div>
             <div class="nav-item" data-target="tab-product-empty-link">产品空链接创建</div>
-            <div class="nav-item" data-target="tab-global-revision">全球站点修订</div>
             <div class="nav-item" data-target="tab-wtb-tools">WTB 购买链接</div>
-            <div class="nav-item" data-target="tab-tdk-config">TDK 配置</div>
           </div>
         </div>
-
-        <div class="nav-group">
-          <div class="nav-label">营销与巡查</div>
-          <div class="nav-items-wrapper">
-            <div class="nav-item" data-target="tab-campaign-tools">Banner / Popup / 巡查</div>
-            <div class="nav-item" data-target="tab-ga4">GA4 数据连接</div>
-            <div class="nav-item" data-target="tab-ezviz-site-audit">EZVIZ 官网定时巡查</div>
-          </div>
         </div>
       </nav>
 
@@ -130,30 +119,6 @@
             </div>
           </div>
         </div>
-
-        <div class="nav-group">
-          <div class="nav-label">站点与巡查</div>
-          <div class="nav-items-wrapper">
-            <div class="nav-item monitor-nav-item" data-monitor-target="tab-ezviz-site-audit" data-title="EZVIZ 官网定时巡查">
-              <span class="nav-item-label">官网定时巡查</span>
-            </div>
-            <div class="nav-item monitor-nav-item" data-monitor-target="tab-campaign-tools" data-title="Banner / Popup 链接巡查">
-              <span class="nav-item-label">活动页 / UTM 巡查</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="nav-group">
-          <div class="nav-label">数据源与看板</div>
-          <div class="nav-items-wrapper">
-            <div class="nav-item monitor-nav-item" data-monitor-target="tab-ga4" data-title="Google 数据源连接">
-              <span class="nav-item-label">Google 数据源连接</span>
-            </div>
-            <a class="nav-item monitor-nav-ext" href="google-data.html">
-              <span class="nav-item-label">GA4 / GSC 独立看板</span>
-              <span class="nav-ext-arrow">↗</span>
-            </a>
-          </div>
         </div>
 
         <div class="monitor-sidebar-footer">
@@ -187,7 +152,7 @@
             </div>
             <div class="monitor-kpi-card is-ok">
               <div class="monitor-kpi-label">定时调度周期</div>
-              <div class="monitor-kpi-value" id="monitorKpiInterval">每 7 天</div>
+              <div class="monitor-kpi-value" id="monitorKpiInterval">每 2 天</div>
               <div class="monitor-kpi-sub" id="monitorKpiNextRun">下次自动监测：--</div>
             </div>
           </div>
@@ -772,6 +737,10 @@
           <p id="revisionSyncLanguageHelp" class="desc">产品上架语言包操作：先按目标站点选择 Datasheet 语种列 → 下载该站当前总语言包 → 以站点包的字段键和原文列为准，仅把 Datasheet 对应译文覆盖到目标列 → 上传新语言包 → 再次下载回读验证。</p>
           <label id="revisionForceTranslationOverwriteLabel" class="check-row" hidden><input id="revisionForceTranslationOverwrite" type="checkbox"> 覆盖当前冲突语言包译文（默认关闭；仅覆盖目标译文，不修改英文原文或 Sheet1）</label>
           <label id="revisionBindProductSupportLabel" class="check-row" hidden><input id="revisionBindProductSupport" type="checkbox" checked> 上架后绑定 Product Support（默认开启；仅按产品名称精确匹配，缺失或重名时告警并跳过）</label>
+          <label id="revisionSyncLaunchingPlanLabel" class="check-row" hidden><input id="revisionSyncLaunchingPlan" type="checkbox" checked> 上架成功后自动回填上线计划表 [NEW] Website Product Launching Plan（找不到产品时弹窗提醒确认）</label>
+          <label id="revisionRedOnlyLanguageLabel" class="check-row" hidden><input id="revisionRedOnlyLanguage" type="checkbox"> 仅修订语言包标红部分（支持字段 Key 列、英文原文列或当前目标语种列标红；未标红行跳过）</label>
+          <label id="revisionRedOnlySpecLabel" class="check-row" hidden><input id="revisionRedOnlySpec" type="checkbox"> 仅修订 Spec 标红行（保留未标红行、排版和原有尺寸图）</label>
+          <label id="revisionSkipReadbackLabel" class="check-row" hidden><input id="revisionSkipReadback" type="checkbox"> 跳过保存后回读核验（节省耗时/token，仅按后台接口返回判定）</label>
           <div class="row">
             <button id="revisionSyncSelectMatched" type="button">一键选择全部可执行站点</button>
             <button id="revisionSyncClearTargets" type="button">清空目标站点</button>
@@ -877,88 +846,6 @@
         </div>
       </div>
 
-      <section id="tab-global-revision" class="tab-content">
-        <div class="switch revision-switch" role="group" aria-label="修订类型">
-          <button aria-controls="revisionSpec" aria-pressed="true">Specification 翻译</button>
-          <button aria-controls="revisionDetail" aria-pressed="false">Detail 批量替换</button>
-        </div>
-        <div id="revisionSpec">
-          <div class="card">
-            <h3>全站 Specification 语种替换</h3>
-            <p class="desc">从当前站点一个已翻译的产品详情页自动读取 Specification 译文，再扫描该站点全部产品，把 Specification 和 Specifications 统一替换为该译文。请先预览，确认后再批量保存。</p>
-            <div class="form-grid">
-              <label for="specTranslationSite">站点</label>
-              <select id="specTranslationSite"><option value="">正在加载站点...</option></select>
-              <label for="specTranslationReferenceUrl">已翻译详情页</label>
-              <input id="specTranslationReferenceUrl" type="url" placeholder="https://www.ezviz.com/...">
-            </div>
-            <div class="row">
-              <button id="specTranslationPreview" type="button">扫描全部产品并预览</button>
-              <button id="specTranslationSubmit" type="button" disabled>确认批量替换</button>
-            </div>
-          </div>
-          <div id="specTranslationStatus" class="status">请选择站点，并填写该站点一个已翻译的产品详情页地址。</div>
-          <div class="card spec-output-card">
-            <h3>批量扫描结果</h3>
-            <textarea id="specTranslationHtml" placeholder="译文、产品数量和每个产品的命中情况会显示在这里…"></textarea>
-          </div>
-          <div class="card spec-output-card">
-            <h3>执行日志</h3>
-            <textarea id="specTranslationLogs" placeholder="页面定位、替换数量和保存结果…"></textarea>
-          </div>
-        </div>
-        <div id="revisionDetail" hidden>
-          <div class="card">
-            <h3>Detail 地址替换与代码块删除</h3>
-            <p class="desc">优先使用信息模板：每个产品最多配置两组地址替换，并可同时删除一个完整代码块。系统逐产品预览全部命中，一次保存并回读验证。</p>
-            <div class="form-grid">
-              <label for="detailAddressOperationSelect">操作类型</label>
-              <select id="detailAddressOperationSelect">
-                <option value="all" selected>全选（地址替换 + 删除代码块）</option>
-                <option value="delete">删除指定代码块</option>
-                <option value="replace">替换完整地址</option>
-              </select>
-              <label for="detailAddressSiteSelect" style="grid-column:1 / -1;margin-top:8px;">国家站点</label>
-              <div style="grid-column:1 / -1;">
-                <div class="row">
-                  <button id="detailAddressSelectAllSites" type="button">全选站点</button>
-                  <button id="detailAddressClearSites" type="button">清空站点</button>
-                </div>
-                <div id="detailAddressSiteSelect" class="site-grid">正在加载站点...</div>
-              </div>
-              <label for="detailAddressProductNamesInput">产品名称（可多个）</label>
-              <textarea id="detailAddressProductNamesInput" class="detail-temporary-field" rows="4" placeholder="每行一个产品，也支持逗号或分号分隔，例如：&#10;CP8&#10;H8c&#10;EB3"></textarea>
-              <label for="detailAddressExcelInput">修订信息 Excel</label>
-              <div>
-                <input id="detailAddressExcelInput" type="file" accept=".xlsx,.xls">
-                <a class="button" id="detailAddressTemplateDownload" href="/api/detail-address-replacement/template" download="Detail临时功能信息模板.xlsx">下载信息模板</a>
-                <div class="desc">表头 6 列：<code>Product_Name</code>、<code>Old_Address_1</code>、<code>New_Address_1</code>、<code>Old_Address_2</code>、<code>New_Address_2</code>、<code>Delete_Code_Block</code>。</div>
-              </div>
-              <label id="detailAddressTargetLabel" for="detailAddressOldUrlInput">被替换的完整地址</label>
-              <textarea id="detailAddressOldUrlInput" class="detail-temporary-field" rows="3" placeholder="https://mfs.ezvizlife.com/old-image.jpg"></textarea>
-              <label id="detailAddressReplacementLabel" for="detailAddressNewUrlInput">替换后的完整地址</label>
-              <textarea id="detailAddressNewUrlInput" class="detail-temporary-field" rows="3" placeholder="https://mfs.ezvizlife.com/new-image.jpg"></textarea>
-              <label id="detailAddressDeleteCodeLabel" for="detailAddressDeleteCodeInput">要删除的完整代码块</label>
-              <textarea id="detailAddressDeleteCodeInput" class="detail-temporary-field" rows="4" placeholder="仅“全选”模式使用；不删除可留空"></textarea>
-              <label for="detailAddressUsernameInput">商城账号</label>
-              <input id="detailAddressUsernameInput" type="text" placeholder="留空则按站点从网站账号密码表读取">
-              <label for="detailAddressPasswordInput">商城密码</label>
-              <input id="detailAddressPasswordInput" type="password" placeholder="留空则按站点从网站账号密码表读取">
-            </div>
-            <div class="row">
-              <button id="detailAddressPreviewBtn" type="button">预览操作（不保存）</button>
-              <button id="detailAddressSubmitBtn" type="button" disabled>确认并执行</button>
-            </div>
-          </div>
-          <div id="detailAddressStatus" class="status">正在加载国家站点...</div>
-          <div class="card">
-            <h3>操作预览与执行结果</h3>
-            <textarea id="detailAddressOutput" placeholder="每个产品的命中字段、次数、保存状态和回读结果会显示在这里..."></textarea>
-          </div>
-        </div>
-
-      </section>
-
       <div id="tab-wtb-tools" class="tab-content">
         <div class="card">
           <h3>WTB 产品购买链接</h3>
@@ -1001,237 +888,6 @@
         <textarea id="wtbOutput" placeholder="WTB 清单和后台配置结果会显示在这里..."></textarea>
       </div>
 
-      <div id="tab-tdk-config" class="tab-content">
-        <div class="card">
-          <h3>TDK 配置通道</h3>
-          <p class="desc">用于批量配置所选国家站点的 Title、Keyword 和 Discription。校验通过后会复用对应商城后台登录态，直接调用 TDK 接口逐行新增配置。</p>
-          <div class="row">
-            <a class="button" id="tdkTemplateDownload" href="templates/TDK配置模板.xlsx" download>下载 TDK 信息模板</a>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>配置数据</h3>
-          <div class="form-grid">
-            <label for="tdkSiteSelect">国家站点</label>
-            <select id="tdkSiteSelect">
-              <option value="">正在加载站点...</option>
-            </select>
-            <label for="tdkExcelInput">TDK Excel</label>
-            <input id="tdkExcelInput" type="file" accept=".xlsx,.xls">
-
-          </div>
-          <div class="row">
-            <button id="tdkValidateBtn" type="button">校验并预览</button>
-            <button id="tdkSubmitBtn" type="button" disabled title="校验通过后可提交">执行 TDK 后台配置</button>
-          </div>
-        </div>
-
-        <div id="tdkStatus" class="status">请先下载四字段模板并填写，或上传已有 TDK Excel。</div>
-        <textarea id="tdkOutput" placeholder="字段校验、数据预览、逐行提交结果和日志会显示在这里..."></textarea>
-      </div>
-
-      <div id="tab-campaign-tools" class="tab-content">
-        <div class="card">
-          <h3>Banner / Popup / 巡查</h3>
-          <p class="desc">活动配置、站点清单和巡查规则均来自本项目。普通 Banner 与 Popup 的 EZVIZ 站内链接会在预览和提交时默认补齐或纠正 UTM，外部链接保持不变；Banner 执行后台配置后会自动放到目标位置，发布后会巡查链接。</p>
-
-          <div class="row">
-            <button id="campaignReloadSitesBtn" type="button">加载站点</button>
-            <button id="campaignSelectAllBtn" type="button">全选站点</button>
-            <button id="campaignClearSitesBtn" type="button">清空站点</button>
-          </div>
-          <div class="form-grid">
-            <label>商城账号</label>
-            <input id="campaignShopUsernameInput" type="text" placeholder="留空则按站点从网站账号密码表读取">
-            <label>商城密码</label>
-            <input id="campaignShopPasswordInput" type="password" placeholder="留空则按站点从网站账号密码表读取">
-          </div>
-          <div id="campaignSites" class="site-grid">站点尚未加载。</div>
-        </div>
-
-        <div class="card">
-          <h3>Banner 数据</h3>
-          <div class="sub-card">
-            <h4>DTC 德法西意荷专用</h4>
-            <p class="desc">固定站点：德国、法国、西班牙、意大利、荷兰。只需填写本地素材根路径和统一上线/下线时间，并选择投放类型。Banner 标题固定为空白占位，Model 自动写入：DE Angebote / FR Promotion / ES Venta Especial / IT Offerte top / NL Mega deal；链接固定为各站点 <code>/store/topic/hot-sale</code> 并自动添加 UTM。Banner 默认隐藏 More、新窗口打开并直接发布；Popup 创建后直接启用。</p>
-            <div class="form-grid">
-              <label>DTC 本地素材根路径</label>
-              <input id="dtcAssetRootPathInput" type="text" placeholder="例如 D:\DTC\2026-09；内含 de/fr/es/it/nl 国家目录" required>
-              <label>DTC 投放类型</label>
-              <select id="dtcPlacementModeSelect">
-                <option value="both" selected>Banner + Popup</option>
-                <option value="banner">仅 Banner</option>
-                <option value="popup">仅 Popup</option>
-              </select>
-              <label>DTC Banner 字体颜色</label>
-              <select id="dtcBannerColorSelect">
-                <option value="White" selected>White</option>
-                <option value="Black">Black</option>
-              </select>
-              <label>DTC 统一上线时间</label>
-              <input id="dtcOnlineInput" type="datetime-local" required>
-              <label>DTC 统一下线时间</label>
-              <input id="dtcOfflineInput" type="datetime-local" required>
-            </div>
-            <p class="desc">每个国家目录内用 <code>banner-pc</code>、<code>banner-mobile</code>、<code>popup</code> 标识素材（也可作为子目录名）。单文件上限 10 MB；Mobile 缺失时回退使用 PC 图。缺失、重复或超限只跳过对应国家。</p>
-            <div class="row">
-              <button id="dtcInspectAssetsBtn" type="button">读取并检查本地素材</button>
-              <button id="dtcBuildPlanBtn" type="button">生成 DTC 清单（不提交后台）</button>
-              <button id="dtcSubmitBtn" type="button">执行 DTC Banner + Popup</button>
-            </div>
-          </div>
-          <div class="form-grid">
-            <label for="bannerHeadlineInput">标题 Headline（必填）</label>
-            <input id="bannerHeadlineInput" type="text" placeholder="例如 EP8 Ultra" required>
-            <label>链接 Link（站内链接默认添加 UTM）</label>
-            <input id="bannerLinkInput" type="text" placeholder="https://www.ezviz.com/...">
-            <label>副标题 Slogan</label>
-            <input id="bannerSloganInput" type="text">
-            <label>型号 Model</label>
-            <input id="bannerModelInput" type="text">
-            <label>简介 Introduction</label>
-            <input id="bannerIntroInput" type="text">
-            <label>字体颜色</label>
-            <select id="bannerColorSelect">
-              <option value="White" selected>White</option>
-              <option value="Black">Black</option>
-            </select>
-            <label>轮播位置</label>
-            <input id="bannerPositionInput" type="text" value="所有站点第 1 位" readonly>
-            <label>上线时间 UTC</label>
-            <input id="bannerOnlineInput" type="datetime-local">
-            <label>下线时间 UTC</label>
-            <input id="bannerOfflineInput" type="datetime-local">
-          </div>
-          <div class="row">
-            <label>PC 图片（新版首页建议 1920×940）</label>
-            <input id="bannerPcImageInput" type="file" accept=".jpg,.jpeg,.png,.gif">
-            <label>Mobile 图片（新版首页建议 750×1234）</label>
-            <input id="bannerMobileImageInput" type="file" accept=".jpg,.jpeg,.png,.gif">
-          </div>
-          <div class="check-row">
-            <label><input id="bannerNoMoreButtonInput" type="checkbox"> 隐藏 More 按钮</label>
-            <label><input id="bannerOpenNewTabInput" type="checkbox"> 新窗口打开</label>
-            <label><input id="bannerPublishInput" type="checkbox"> 上传后发布</label>
-          </div>
-          <div class="row">
-            <button id="bannerBuildPlanBtn" type="button">生成 Banner 清单（不提交后台）</button>
-            <button id="bannerSubmitBtn" type="button">执行 Banner 后台配置</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>Popup 数据</h3>
-          <div class="form-grid">
-            <label>Popup Name</label>
-            <input id="popupNameInput" type="text">
-            <label>Popup Brief</label>
-            <input id="popupBriefInput" type="text">
-            <label>展示位置</label>
-            <select id="popupWhereInput">
-              <option value="all page" selected>all page</option>
-              <option value="home page">home page</option>
-              <option value="custom page">custom page</option>
-            </select>
-            <label>频率</label>
-            <select id="popupFrequencyInput">
-              <option value="once per day" selected>once per day</option>
-              <option value="only once">only once</option>
-            </select>
-            <label>开始时间</label>
-            <input id="popupStartInput" type="datetime-local">
-            <label>结束时间</label>
-            <input id="popupEndInput" type="datetime-local">
-            <label>Web Url（站内链接默认添加 UTM）</label>
-            <input id="popupWebUrlInput" type="text" placeholder="https://www.ezviz.com/...">
-            <label>Mobile Url（站内链接默认添加 UTM）</label>
-            <input id="popupMobileUrlInput" type="text" placeholder="默认同 Web Url">
-          </div>
-          <div class="row">
-            <label>Popup 图片</label>
-            <input id="popupImageInput" type="file" accept=".jpg,.jpeg,.png,.gif">
-          </div>
-          <div class="check-row">
-            <label><input id="popupEnableInput" type="checkbox" checked> 提交后启用</label>
-          </div>
-          <div class="row">
-            <button id="popupBuildPlanBtn" type="button">生成 Popup 清单（不提交后台）</button>
-            <button id="popupSubmitBtn" type="button">执行 Popup 后台配置</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>指定国家 Banner / Popup 链接检查</h3>
-          <p class="desc">可多选国家站点，批量读取前台当前显示的全部 Banner / Popup 跳转链接，检查可达性、最终地址和 UTM；此功能只读，不修改后台。读取首个链接和修复 Banner UTM 时仍须只选一个国家。</p>
-          <div class="row">
-            <label for="campaignAuditSiteSelect">目标国家（可多选）</label>
-            <select id="campaignAuditSiteSelect" multiple size="7" aria-label="Banner Popup 巡查目标国家">
-              <option value="" disabled>请先加载站点</option>
-            </select>
-            <button id="campaignAuditSelectAllBtn" type="button">全选国家</button>
-            <button id="campaignAuditClearBtn" type="button">清空国家</button>
-            <label>巡查类型</label>
-            <select id="campaignAuditPlacementSelect">
-              <option value="all" selected>banner + popup</option>
-              <option value="banner">banner</option>
-              <option value="popup">popup</option>
-            </select>
-            <label>Popup 等待 ms</label>
-            <input id="campaignPopupWaitInput" type="number" value="5000" min="0">
-            <button id="campaignRunAuditBtn" type="button">检查所选国家链接</button>
-            <button id="campaignInspectFirstLinkBtn" type="button">读取首个跳转链接</button>
-            <button id="campaignFixBannerUtmBtn" type="button">修复 Banner UTM</button>
-          </div>
-        </div>
-
-        <div id="campaignStatus" class="status">请先加载站点。</div>
-        <textarea id="campaignOutput" placeholder="任务清单、UTM 链接和巡查结果会显示在这里..."></textarea>
-      </div>
-
-      <div id="tab-ga4" class="tab-content">
-        <div class="card">
-          <h3>连接 GA4 / Search Console / Google Sheets</h3>
-          <p class="desc">使用 Google OAuth 授予 GA4、Search Console 与 Google Sheets 权限，不保存 Google 账号密码；此连接与服务中心资料上传相互独立。</p>
-          <div class="row">
-            <label for="ga4PropertyId">Property ID</label>
-            <input id="ga4PropertyId" type="text" inputmode="numeric" value="311294431" placeholder="例如 123456789">
-            <span class="desc" style="margin: 0;">OAuth JSON 固定读取 credentials/ga4-oauth-client.json</span>
-          </div>
-          <div class="row">
-            <button id="ga4Connect" type="button">登录 Google 并连接</button>
-            <button id="ga4Test" type="button">测试已有连接</button>
-            <a class="button" href="google-data.html">打开独立服务页</a>
-          </div>
-          <div class="row">
-            <label for="gscSiteUrl">GSC 站点 URL</label>
-            <input id="gscSiteUrl" type="text" placeholder="例如 https://www.ezviz.com/ 或 sc-domain:ezviz.com" style="flex: 1;">
-            <button id="gscListSites" type="button">读取 GSC 站点</button>
-            <button id="gscTest" type="button">测试 GSC 数据</button>
-          </div>
-          <p class="desc">OAuth 客户端与 refresh token 仅保存在本机且不会提交 Git；GA4 验证读取最近 7 天 activeUsers、sessions 和 screenPageViews，GSC 验证读取最近 7 天搜索表现。</p>
-        </div>
-        <div id="ga4Status" class="status">正在读取 Google 数据连接状态...</div>
-        <textarea id="ga4Output" placeholder="GA4 / Search Console 连接信息和最近 7 天数据会显示在这里..."></textarea>
-      </div>
-
-      <div id="tab-ezviz-site-audit" class="tab-content">
-        <div class="card">
-          <h3>EZVIZ 官网随机产品巡查</h3>
-          <p class="desc">动态读取 EZVIZ 国际站地区列表，每个站点从 Security Cameras 与 Smart Home 中随机抽取产品，只检查标语和 Detail 正文是否存在、语言是否与站点一致；不检查页面内链接、Support、Datasheet 或图片。</p>
-          <div class="row">
-            <label for="ezvizSiteAuditSampleSize">每站随机产品数</label>
-            <input id="ezvizSiteAuditSampleSize" type="number" value="5" min="1" max="20">
-            <button id="ezvizSiteAuditRunBtn" type="button">开始全站巡查</button>
-          </div>
-          <p class="desc">定时策略：服务启动后自动补跑到期任务，之后每 2 天运行一次。结果保存到 outputs/ezviz-site-audit，每份 Excel 包含执行摘要、产品明细和问题清单。</p>
-          <div id="ezvizSiteAuditScheduleStatus" class="status">正在读取定时巡查状态...</div>
-        </div>
-
-        <div id="ezvizSiteAuditStatus" class="status">等待启动 EZVIZ 官网巡查任务。</div>
-        <textarea id="ezvizSiteAuditOutput" placeholder="站点、随机产品、巡查进度和问题清单会显示在这里..."></textarea>
-      </div>
-
     </main>
   </div>
   </div>
@@ -1264,13 +920,8 @@
   <script src="src/content-sync-report.js?v=20261213-7"></script>
   <script src="src/module-product-revision-sync.js?v=20261214-2"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
-  <script src="src/module-detail-address-replacement.js?v=20260814-6"></script>
-  <script src="src/module-tdk-config.js?v=20261213-6"></script>
-  <script src="src/module-campaign-tools.js?v=20261120-1"></script>
-  <script src="src/module-ezviz-site-audit.js"></script>
+  <script src="src/module-wtb.js"></script>
   <script src="src/module-launching-plan-monitor.js?v=live-plan-1"></script>
   <script src="src/module-category-live-sync.js?v=live-plan-1"></script>
-  <script src="src/module-ga4.js"></script>
-  <script src="src/module-specification-translation.js?v=20260814-2"></script>
 </body>
 </html>

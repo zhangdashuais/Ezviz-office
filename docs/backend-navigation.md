@@ -114,6 +114,8 @@ Detail 批量替换默认选择“全选”，可在一次预览中同时处理�
 
 “后台产品资料操作”新增单产品上架模式：输入产品名称，分别上传 Spec 与 Datasheet（也可将同一个含 `Spec`、`Datasheet` 双工作表的文件分别选入两个输入框），核对目标语言列后调用既有单产品 `/api/product-publishing/preview` 与 `/api/product-publishing/submit`。单产品也可选择冲突译文覆盖和 Product Support 绑定，必须预览后才能提交；文件夹批量模式保持不变。
 
+产品上架支持英文站点。Specification 继续匹配工作簿英文列；Datasheet 在没有实际英文译文表头时，通过仅在上架流程启用的虚拟表头 `English (Source)` 把第二列英文原文映射为目标站译文。若工作簿已有可识别的英文译文列，则使用实际列且不生成虚拟列。服务端解析、批量预览和提交使用同一规则；写入仍只作用于目标译文列，不修改语言包英文源列或 `Sheet1`。
+
 文件夹批量模式读取双工作表 `- Website.xlsx` 时，也会去掉下载副本编号（如 `- Website (1).xlsx`），再以完整产品名查询商城；相似产品只作为诊断提示，不自动把 Kit、非 Kit 等不同型号当作同一产品。
 
 上架表格同时有西班牙语和拉美西班牙语列时，`es` 精确匹配语言编号 `15_`，`la` / `arg` 精确匹配 `42_`；只有缺少唯一编号匹配时才退回语言名称匹配，避免西班牙站因两个 Español 表头同时命中而被隐藏。
@@ -174,3 +176,12 @@ HTML 文本节点中的换行、缩进和连续空格会压缩为单个空格后
 运行 `node scripts/audit-europe-category-support.js`。站点来自本地 `/api/campaign/sites`，默认覆盖 `eu,de,fr,it,es,pl,cz,be,uk,nl,ro,tr`；可通过 `CATEGORY_AUDIT_SITES` 指定其中的站点代码。
 
 逐站发现 Security Cameras / Smart Home 分类入口，点击顶部分类导航以及产品卡片的全部可选变体组合，核对切换后的型号、详情链接与图片地址。全部变体按站点和产品 ID 去重后，读取详情页及 Support 入口并检查目标页面可访问性。原始结果和分类页截图保存在 `outputs/europe-category-support-audit-2026-10-15/`。不会提交后台配置，也不执行自动绑定。
+
+# Category Page 与 Combination 方案留存
+
+已实测记录旧版后台 `Category Page`（`/category/index`、`/category/list`、`/category/detail`、`/category/save`）与 `Combination`（`/combination/index`、`/combination/list`、`/combination/detail`、`/combination/save`）的完整接口契约与安全流程，供后续开发自动挂分类页与变体链接功能复用：
+
+- 方案文档：[docs/category-combination-plan.md](category-combination-plan.md)
+- 机器可读配置：[src/server/config/category-combination-plan.json](../src/server/config/category-combination-plan.json)
+
+产品修订新增三个默认关闭的可选参数：`redOnlyLanguage=1`（仅修订 Datasheet 字段 Key 列、英文原文列或当前目标语种列标红的行）、`redOnlySpec=1`（仅修订 Spec Excel 标红行并保留原尺寸图及未标红行）和 `skipReadbackVerification=1`（跳过保存/上传后回读核验以节省耗时与 token）；Spec 解析同步检测 `#VALUE!` 等公式错误并在结果 warnings 中告警，非英文站点沿用复制源标语时也会显式提醒核对语种。

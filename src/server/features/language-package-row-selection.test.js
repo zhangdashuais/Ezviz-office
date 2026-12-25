@@ -76,3 +76,21 @@ test("Czech Datasheet selection recognizes the localized Cesko language row", ()
 
   assert.match(selected.rowText, /^Česko/);
 });
+
+test("Malaysia, Indonesia, and India prefer English language rows over Malay or Indonesian rows", () => {
+  assert.equal(chooseLanguageRowCandidate([
+    { rowText: "Bahasa Melayu-MYSTORE Delete Edit Download", langCode: "ms-MY" },
+    { rowText: "English-MYSTORE Delete Edit Download", langCode: "en-MY" }
+  ], "my").langCode, "en-MY");
+  assert.equal(chooseLanguageRowCandidate([
+    { rowText: "Indonesia-IDSTORE Delete Edit Download", langCode: "id-ID" },
+    { rowText: "English-IDSTORE Delete Edit Download", langCode: "en-ID" }
+  ], "id").langCode, "en-ID");
+  assert.equal(chooseLanguageRowCandidate([
+    { rowText: "Indonesia-IDSTORE Delete Edit Download", langCode: "id-ID" },
+    { rowText: "English-IDSTORE Delete Edit Download", langCode: "en-ID" }
+  ], "id", "1_English (English-英文)").langCode, "en-ID");
+  assert.equal(chooseLanguageRowCandidate([
+    { rowText: "English-INSTORE Delete Edit Download", langCode: "en-IN" }
+  ], "in", "English (Source)").langCode, "en-IN");
+});
