@@ -140,7 +140,7 @@ feature_table(doc, [
     ("活动巡查", "检查 Banner / Popup 坏链和 UTM 命名", "读取 / 可修复 UTM"),
     ("EZVIZ 官网巡查", "随机抽取多站点产品并检查内容质量", "读取巡查"),
     ("Datasheet 生成 Spec 表", "从 PDF 或规格文本生成统一 Spec Excel", "本地生成"),
-    ("Specification 翻译上架", "翻译并保存产品 Specifications 内容", "可提交后台"),
+    ("全球站点修订", "可勾选同步 Details、只改 Specification 和只改语言包", "预览后确认"),
     ("后台产品替换", "只读 Details 下的 Overview 与 Specifications HTML", "已开放只读接口"),
 ])
 
@@ -170,8 +170,8 @@ doc.add_heading("5.2 语言包上传", level=2)
 add_text(doc, "把 .xls 或 .xlsx 语言包上传至商城后台 Language Management。")
 steps(doc, ["加载站点并只选择一个目标站点。", "选择语言包文件。", "填写语言代码；留空时尝试从文件名开头识别。", "点击“上传语言包”，查看后台响应和日志。"])
 
-doc.add_heading("5.3 Specification 翻译上架", level=2)
-add_text(doc, "用于生成产品 Specification HTML，并在确认站点、产品和语言后保存至相应后台。执行前应先检查生成内容和产品定位是否正确。")
+doc.add_heading("5.3 已上架产品修订", level=2)
+add_text(doc, "进入全球站点修订，勾选需要运行的项目并选择目标站点。核对各项目的预览，再确认保存。")
 
 doc.add_heading("6. 服务中心资料上传", level=1)
 add_text(doc, "用于处理产品 Datasheet、Spec、高清图等资料，并按勾选动作创建下载中心资料、访问语言扩展接口、更新产品背景图或生成 SharePoint 归档计划。")

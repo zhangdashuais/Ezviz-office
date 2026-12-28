@@ -376,18 +376,6 @@ test("WTB reads the new editor channel API and preserves existing channel metada
     url: () => "https://new-shop.ezvizlife.com/goods/edit/351650",
     request: { async post(url, options) {
       assert.deepEqual(options.data, { goodsId: 351650 });
-      if (/\/goods\/get-detail$/.test(url)) return {
-        ok: () => true, status: () => 200, async json() { return {
-          code: 200,
-          data: {
-            goodsId: 351650, goodsName: "H8c", goodsCode: "H8c", brief: "",
-            pcDetail: { summary: "overview", ext: [] },
-            mobileDetail: { summary: "", ext: [] },
-            goodsExtraInfo: { goodsTitle: "H8c", images: [] },
-            images: [], products: []
-          }
-        }; }
-      };
       assert.match(url, /\/goods\/get-where-to-buy$/);
       return { ok: () => true, status: () => 200, async json() { return {
         code: 200,
@@ -403,10 +391,6 @@ test("WTB reads the new editor channel API and preserves existing channel metada
     { platform: "Amazon", url: "https://new.example" }
   ]);
   assert.equal(update.payload.goodsId, 351650);
-  assert.equal(update.payload.goodsExtraInfo.goodsTitle, "H8c");
-  assert.deepEqual(update.payload.whereToBuy, [
-    { title: "amazon", hrefUrl: "https://new.example", sort: 5 }
-  ]);
   assert.deepEqual(update.payload.__wtbApplied, [
     { platform: "amazon", url: "https://new.example" }
   ]);
@@ -414,28 +398,51 @@ test("WTB reads the new editor channel API and preserves existing channel metada
   assert.equal(update.whereToBuy.amazon.src, "image.png");
 });
 
-test("WTB new editor fills the matched channel and verifies the modify response", async () => {
+function createWtbEditorFixture(names, { legacyLabel = false } = {}) {
+  const inputs = names.map((name, index) => ({
+    id: "additional_whereToBuy_0_rows_" + index + "_hrefUrl",
+    readOnly: false,
+    disabled: false,
+    ownerDocument: {
+      getElementById(id) {
+        assert.equal(id, "additional_whereToBuy_0_rows_" + index + "_retailerName");
+        return legacyLabel ? { value: name } : null;
+      }
+    },
+    closest(selector) {
+      assert.equal(selector, ".ant-form-item");
+      return { parentElement: {
+        querySelector(selector) {
+          assert.equal(selector, "span[title]");
+          return legacyLabel ? null : { getAttribute: () => name };
+        }
+      } };
+    }
+  }));
   const filled = [];
+  let submitted = false;
   const page = {
     url: () => "https://new-shop.ezvizlife.com/goods/edit/351650",
     getByRole(role, options) {
-      assert.match(role, /tab|button/);
-      if (role === "tab") return { async click() {} };
+      if (role === "tab") {
+        assert.match("Additional Information", options.name);
+        return { async click() {} };
+      }
+      assert.equal(role, "button");
       assert.match("Submit", options.name);
-      return { async click() {} };
+      return { async click() { submitted = true; } };
     },
     locator(selector) {
-      assert.match(selector, /additional_whereToBuy_/);
-      if (selector.endsWith('_retailerName"]')) {
+      if (selector.startsWith('input[id^=')) {
         return {
-          async evaluateAll() {
-            return [{ id: "additional_whereToBuy_0_rows_3_retailerName", platform: "amazon" }];
-          }
+          first: () => ({ async waitFor() {} }),
+          async evaluateAll(read) { return read(inputs); }
         };
       }
+      const input = inputs.find((item) => selector === '[id="' + item.id + '"]');
+      assert.ok(input);
       return {
-        async count() { return 1; },
-        async fill(value) { filled.push(value); }
+        async fill(value) { filled.push([input.id, value]); }
       };
     },
     async waitForResponse(predicate) {
@@ -450,11 +457,38 @@ test("WTB new editor fills the matched channel and verifies the modify response"
       return response;
     }
   };
+  return { page, filled, submitted: () => submitted };
+}
+
+test("WTB matches the new editor's text labels and waits for the modify response", async () => {
+  const { page, filled, submitted } = createWtbEditorFixture(["Biedronka Home", "Amazon", "Best Buy"]);
   const result = await createPlanFeature()._test.postWtbDirectUpdate(page, {
-    goodsId: 351650,
-    whereToBuy: [{ title: "amazon", hrefUrl: "https://new.example", sort: 5 }],
-    __wtbApplied: [{ platform: "amazon", url: "https://new.example" }]
+    goodsId: "351650",
+    __wtbApplied: [{ platform: "Amazon", url: "https://new.example" }]
   });
-  assert.deepEqual(filled, ["https://new.example"]);
+  assert.deepEqual(filled, [["additional_whereToBuy_0_rows_1_hrefUrl", "https://new.example"]]);
+  assert.equal(submitted(), true);
   assert.equal(result.backendStatus, 200);
+});
+
+test("WTB still supports retailer name inputs in older editions of the new editor", async () => {
+  const { page, filled } = createWtbEditorFixture(["Amazon"], { legacyLabel: true });
+  await createPlanFeature()._test.postWtbDirectUpdate(page, {
+    goodsId: "351650",
+    __wtbApplied: [{ platform: "Amazon", url: "https://new.example" }]
+  });
+  assert.equal(filled.length, 1);
+});
+
+test("WTB stops before filling or saving when multiple channels have the same label", async () => {
+  const { page, filled, submitted } = createWtbEditorFixture(["Best Buy", "Amazon", "Amazon"]);
+  await assert.rejects(createPlanFeature()._test.postWtbDirectUpdate(page, {
+    goodsId: "351650",
+    __wtbApplied: [
+      { platform: "Best Buy", url: "https://bestbuy.example" },
+      { platform: "Amazon", url: "https://new.example" }
+    ]
+  }), /无法唯一定位购买渠道/);
+  assert.deepEqual(filled, []);
+  assert.equal(submitted(), false);
 });

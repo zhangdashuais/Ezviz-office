@@ -541,6 +541,14 @@ function contentSyncFingerprint(snapshot) {
   }));
 }
 
+function specificationRevisionFingerprint(snapshot) {
+  return hashValue(JSON.stringify([
+    snapshot.goodsId,
+    snapshot.detail.specificationsFieldName,
+    snapshot.detail.specifications
+  ]));
+}
+
 function contentSyncDifference(beforeValue, afterValue) {
   const before = String(beforeValue ?? "");
   const after = String(afterValue ?? "");
@@ -2205,7 +2213,9 @@ function createProductRevisionSyncFeature(deps) {
             };
           }
         } else {
-          current = await readProductSnapshot(session.page, request.productName, logs);
+          current = await readProductSnapshot(
+            session.page, request.productName, logs, "", { requireSpecifications: !languagePackageOnly }
+          );
           if (targetOnly) {
             targetSource = {
               snapshot: current,
@@ -2319,6 +2329,7 @@ function createProductRevisionSyncFeature(deps) {
           site: target.site,
           authenticatedIdentity: session.authenticatedIdentity,
           goodsId: current?.goodsId || "",
+          ...(specificationOnly ? { fingerprint: specificationRevisionFingerprint(current) } : {}),
           editUrl: current?.editUrl || "",
           copyRequired,
           targetProductName,
@@ -2718,7 +2729,15 @@ function createProductRevisionSyncFeature(deps) {
             };
           }
         }
-        if (!before) before = await readProductSnapshot(session.page, activeProductName, logs);
+        if (!before) {
+          before = await readProductSnapshot(
+            session.page, activeProductName, logs, "", { requireSpecifications: !languagePackageOnly }
+          );
+        }
+        if (specificationOnly && body?.expectedSpecificationTargetFingerprints
+          && body.expectedSpecificationTargetFingerprints[target.site.siteCode] !== specificationRevisionFingerprint(before)) {
+          throw new Error(`${target.site.name} 的 Specification 在预览后发生变化，请重新预览。`);
+        }
         if (targetOnly) {
           targetSource = {
             snapshot: before,
@@ -2855,7 +2874,8 @@ function createProductRevisionSyncFeature(deps) {
             specifications: desired.specifications,
             productDescription: expectedProductDescription,
             currentSpecificationFieldName: before.detail.specificationsFieldName,
-            nextSpecificationFieldName: desiredSpecificationFieldName
+            nextSpecificationFieldName: desiredSpecificationFieldName,
+            fillAdsProductTitle: !specificationOnly
           });
           save = saved.save;
           after = saved.after;

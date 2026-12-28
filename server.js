@@ -4,7 +4,6 @@ const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
 
-const { spawn } = require("child_process");
 const { AsyncLocalStorage } = require("async_hooks");
 const { chromium } = require("playwright");
 const { createWtbFeature } = require("./src/server/features/wtb");
@@ -13,17 +12,9 @@ const { createLanguagePackageFeature } = require("./src/server/features/language
 const { registerLanguagePackageRoutes } = require("./src/server/routes/language-package-routes");
 const { createEcadminVideoFeature } = require("./src/server/features/ecadmin-video");
 const { registerEcadminVideoRoutes } = require("./src/server/routes/ecadmin-video-routes");
-const { createEzvizSiteAuditFeature } = require("./src/server/features/ezviz-site-audit");
-const { registerEzvizSiteAuditRoutes } = require("./src/server/features/ezviz-site-audit/routes");
-const { createEzvizSiteAuditScheduler, TWO_DAYS_MS } = require("./src/server/features/ezviz-site-audit/scheduler");
 const { createShopCredentials } = require("./src/server/features/shop-credentials");
 const { createProductManagement } = require("./src/server/features/product-management");
-const { createBannerManagement } = require("./src/server/features/banner-management");
-const { createPopupManagement } = require("./src/server/features/popup-management");
-const { createDtcCampaign } = require("./src/server/features/dtc-campaign");
 const { createBrowserAuth, isShopBackendUrl } = require("./src/server/features/browser-auth");
-const { createSpecificationTranslationFeature } = require("./src/server/features/specification-translation");
-const { registerSpecificationTranslationRoutes } = require("./src/server/routes/specification-translation-routes");
 const { registerCampaignRoutes } = require("./src/server/routes/campaign-routes");
 const { registerAssetUploadRoutes, uploadToFs, uploadUrlToFs } = require("./src/server/routes/asset-upload-routes");
 const { createTdkManagement } = require("./src/server/features/tdk-management");
@@ -36,13 +27,10 @@ const { createProductSupportBindingFeature } = require("./src/server/features/pr
 const { createProductDelistingFeature } = require("./src/server/features/product-delisting");
 const { createProductEmptyLinkFeature } = require("./src/server/features/product-empty-link");
 const { registerProductRevisionSyncRoutes } = require("./src/server/routes/product-revision-sync-routes");
+const { registerProductRevisionDatasheetRoutes } = require("./src/server/routes/product-revision-datasheet-routes");
 const { registerProductEmptyLinkRoutes } = require("./src/server/routes/product-empty-link-routes");
-const {
-  createCampaignLinkInspector,
-  isInternalCampaignUrl,
-  buildCampaignUrl
-} = require("./src/server/features/campaign-link-inspector");
 const { createGa4Connection } = require("./src/server/features/ga4-connection");
+const { registerMonitorCenter } = require("./src/server/monitor");
 const { registerGa4Routes } = require("./src/server/routes/ga4-routes");
 const {
   createLaunchingPlanMonitor,
@@ -70,28 +58,12 @@ const SHOP_PROFILE_DIR = path.resolve(process.env.EZVIZ_SHOP_PROFILE_DIR || path
 const CREDENTIAL_ROOT = path.join(ROOT, "credentials");
 const GA4_CONFIG_PATH = path.join(ROOT, "runtime", "ga4-config.json");
 const CAMPAIGN_CONFIG_PATH = path.resolve(process.env.EZVIZ_CAMPAIGN_CONFIG || path.join(ROOT, "config", "banner-check.json"));
-const CAMPAIGN_AUDIT_SCRIPT = path.join(ROOT, "scripts", "check-homepage-campaign-rendered.mjs");
-const BANNER_CONFIG_DOC = path.join(ROOT, "docs", "homepage-banner-config.md");
-const POPUP_CONFIG_DOC = path.join(ROOT, "docs", "popup-upload.md");
 const CREDENTIAL_WORKBOOK_NAMES = ["网站账号密码", "账号密码"];
 const SHOP_DASHBOARD_URL = "https://shop.ezvizlife.com/templates/index";
-const SHOP_HOMEPAGE_URL = "https://shop.ezvizlife.com/pages/index";
 const SHOP_LOGIN_URL = "https://usauth.ezvizlife.com/signIn?from=ezviz_mall_global_gateway&r=1726447618240890209&returnUrl=www.ezvizlife.com&host=";
 const SHOP_LOGOUT_URL = "https://sgpwww.ezvizlife.com/login/logout.html";
-const NEW_SHOP_POPUP_EDIT_URL = "https://new-shop.ezvizlife.com/popup/edit";
-const NEW_SHOP_POPUP_INDEX_URL = "https://new-shop.ezvizlife.com/popup/index";
 const NEW_SHOP_TDK_INDEX_URL = "https://new-shop.ezvizlife.com/tdk/index";
 const NEW_SHOP_API_BASE = "https://sgpshop-api.ezvizlife.com";
-const FS_UPLOAD_URL = "https://fs.ezvizlife.com/upload.php";
-const SHOP_WTB_INDEX_URL = "https://shop.ezvizlife.com/whereToBuy/index";
-const ezvizSiteAuditFeature = createEzvizSiteAuditFeature({ chromium });
-const ezvizSiteAuditScheduler = createEzvizSiteAuditScheduler({
-  feature: ezvizSiteAuditFeature,
-  intervalMs: Number(process.env.EZVIZ_SITE_AUDIT_INTERVAL_MS) || TWO_DAYS_MS,
-  sampleSize: Number(process.env.EZVIZ_SITE_AUDIT_SAMPLE_SIZE) || 5,
-  outputDir: path.join(ROOT, "outputs", "ezviz-site-audit"),
-  statePath: path.join(ROOT, "runtime", "ezviz-site-audit-schedule.json")
-});
 const shopCredentials = createShopCredentials({
   desktopRoot: DESKTOP_ROOT,
   additionalRoots: [CREDENTIAL_ROOT],
@@ -228,35 +200,17 @@ const browserAuth = createBrowserAuth({
   chromium, PROFILE_DIR, SHOP_PROFILE_DIR, SHOP_DASHBOARD_URL, SHOP_LOGIN_URL,
   SHOP_LOGOUT_URL, shopCredentials, logLine, normalizeBool
 });
-const bannerManagement = createBannerManagement({
-  fs, path, logLine, normalizeBool, SHOP_HOMEPAGE_URL,
-  readCampaignConfig, getShopContext: browserAuth.getShopContext,
-  getOpenPage: browserAuth.getOpenPage,
-  ensureShopLoggedIn: browserAuth.ensureShopLoggedIn, credentialDomainForSite,
-  selectedCampaignSites, parseSelectedSites,
-  buildCampaignUrl, buildBannerPlan, auditAndRepairBannerAfterSubmit
-});
-const requireSingleCampaignSite = (...args) => bannerManagement.requireSingleSite(...args);
-const popupManagement = createPopupManagement({
-  fs, path, logLine, normalizeBool, FS_UPLOAD_URL, NEW_SHOP_API_BASE, NEW_SHOP_POPUP_EDIT_URL,
-  readCampaignConfig, requireSingleCampaignSite,
-  getShopContext: browserAuth.getShopContext, getOpenPage: browserAuth.getOpenPage,
-  ensureShopLoggedIn: browserAuth.ensureShopLoggedIn, credentialDomainForSite, buildPopupPlan
-});
-const dtcCampaign = createDtcCampaign({
-  buildBannerPlan, buildPopupPlan,
-  banner: bannerManagement, popup: popupManagement, logLine
-});
-const specificationTranslationFeature = createSpecificationTranslationFeature({
-  logLine,
-  shopCredentials,
-  openProductEditorByName: productManagement.openByName
-});
-const campaignLinkInspector = createCampaignLinkInspector({ chromium });
+function requireSingleCampaignSite(config, body) {
+  const sites = selectedCampaignSites(config, parseSelectedSites(body.sites));
+  if (sites.length !== 1) {
+    throw new Error("实际提交后台一次只能选择一个站点，请在页面选择当前登录账号对应的单个站点。");
+  }
+  return sites[0];
+}
 
 function readCampaignConfig() {
   if (!fs.existsSync(CAMPAIGN_CONFIG_PATH)) {
-    throw new Error("未找到项目内巡查配置：" + CAMPAIGN_CONFIG_PATH);
+    throw new Error("未找到项目内站点配置：" + CAMPAIGN_CONFIG_PATH);
   }
   return JSON.parse(fs.readFileSync(CAMPAIGN_CONFIG_PATH, "utf8").replace(/^\uFEFF/, ""));
 }
@@ -287,411 +241,6 @@ function selectedCampaignSites(config, selectedCodes) {
   if (!selectedCodes.length) return [];
   const selectedSet = new Set(selectedCodes);
   return sites.filter((site) => selectedSet.has(site.siteCode));
-}
-
-function localizedCampaignUrlSuggestion(rawUrl, site, options, config) {
-  const value = String(rawUrl || "").trim();
-  if (!value || !site || site.siteCode === "hq" || !isInternalCampaignUrl(value, config)) return "";
-
-  try {
-    const parsed = new URL(value);
-    const siteUrl = new URL(site.url);
-    const sitePrefix = siteUrl.pathname.replace(/\/+$/, "");
-    if (!sitePrefix || sitePrefix === "/" || parsed.pathname === sitePrefix || parsed.pathname.startsWith(sitePrefix + "/")) {
-      return "";
-    }
-
-    const suggested = new URL(parsed.toString());
-    suggested.pathname = sitePrefix + (parsed.pathname.startsWith("/") ? parsed.pathname : "/" + parsed.pathname);
-    return buildCampaignUrl(suggested.toString(), options, config);
-  } catch {
-    return "";
-  }
-}
-
-function fileSummary(file) {
-  if (!file) return null;
-  return {
-    name: file.originalname || file.filename,
-    localPath: file.path,
-    size: file.size
-  };
-}
-
-function buildBannerPlan(body, files) {
-  const config = readCampaignConfig();
-  const sites = selectedCampaignSites(config, parseSelectedSites(body.sites));
-  if (!sites.length) throw new Error("请至少勾选一个站点。");
-
-  const headline = String(body.headline || "").trim();
-  if (!headline) throw new Error("Banner Headline 为必填项。");
-
-  const rawLink = String(body.link || "").trim();
-  const pcImage = files?.pcImage?.[0] || null;
-  const mobileImage = files?.mobileImage?.[0] || null;
-  const commonFields = {
-    headline,
-    slogan: String(body.slogan || "").trim(),
-    model: String(body.model || "").trim(),
-    introduction: String(body.introduction || "").trim(),
-    color: String(body.color || "White"),
-    onlineAtUtc: String(body.onlineAtUtc || "").trim(),
-    offlineAtUtc: String(body.offlineAtUtc || "").trim(),
-    noMoreButton: normalizeBool(body.noMoreButton),
-    openNewTab: normalizeBool(body.openNewTab),
-    publishAfterUpload: normalizeBool(body.publishAfterUpload)
-  };
-
-  return {
-    mode: "banner-plan",
-    source: {
-      config: CAMPAIGN_CONFIG_PATH,
-      doc: BANNER_CONFIG_DOC
-    },
-    note: "此接口仅生成 Banner 清单和 UTM 数据，不提交后台。需要实际保存到 shop 后台时，请使用 /api/campaign/banner-submit 或页面里的“执行 Banner 后台配置”。",
-    selectedSites: sites,
-    files: {
-      pcImage: fileSummary(pcImage),
-      mobileImage: fileSummary(mobileImage)
-    },
-    generatedUrls: Object.fromEntries(sites.map((site) => {
-      const position = bannerManagement.targetPosition(site);
-      const options = { siteCode: site.campaignCode || site.siteCode, placement: "banner", position };
-      return [site.siteCode, buildCampaignUrl(rawLink, options, config)];
-    })),
-    items: sites.map((site) => {
-      const position = bannerManagement.targetPosition(site);
-      const options = { siteCode: site.campaignCode || site.siteCode, placement: "banner", position };
-      const url = buildCampaignUrl(rawLink, options, config);
-      const localizedUrl = localizedCampaignUrlSuggestion(rawLink, site, options, config);
-      return {
-        site,
-        url,
-        localizedUrlSuggestion: localizedUrl,
-        warning: localizedUrl ? `当前链接没有 ${site.url.replace("https://www.ezviz.com", "")} 站点路径；如该站点需要本地化路径，可使用 localizedUrlSuggestion。` : "",
-        rawUrl: rawLink,
-        fields: { ...commonFields, position: String(position) },
-        backend: {
-          listUrl: "https://shop.ezvizlife.com/pages/index",
-          editorPage: "Homepage / 当前唯一启用模板",
-          widget: "新版 swipeBanner (index) 组件；旧版 .home-banner.js-widget-wrapper",
-          uploadTarget: "PC / Mobile 图片上传至文件服务后写入对应 Banner 字段"
-        }
-      };
-    })
-  };
-}
-
-function buildPopupPlan(body, files) {
-  const config = readCampaignConfig();
-  const sites = selectedCampaignSites(config, parseSelectedSites(body.sites));
-  if (!sites.length) throw new Error("请至少勾选一个站点。");
-
-  const rawWebUrl = String(body.webUrl || "").trim();
-  const rawMobileUrl = String(body.mobileUrl || body.webUrl || "").trim();
-  const popupImage = files?.image?.[0] || null;
-  const commonFields = {
-    name: String(body.name || "").trim(),
-    brief: String(body.brief || "").trim(),
-    whereToShow: String(body.whereToShow || "all page"),
-    frequency: String(body.frequency || "once per day"),
-    startAt: String(body.startAt || "").trim(),
-    endAt: String(body.endAt || "").trim(),
-    enableAfterSubmit: normalizeBool(body.enableAfterSubmit)
-  };
-
-  return {
-    mode: "popup-plan",
-    source: {
-      config: CAMPAIGN_CONFIG_PATH,
-      doc: POPUP_CONFIG_DOC
-    },
-    note: "此接口仅生成 Popup 清单和 UTM 数据，不提交后台。需要实际保存到 new-shop 后台时，请使用 /api/campaign/popup-submit 或页面里的“执行 Popup 后台配置”。",
-    selectedSites: sites,
-    files: {
-      image: fileSummary(popupImage)
-    },
-    generatedUrls: Object.fromEntries(sites.map((site) => {
-      const options = { siteCode: site.campaignCode || site.siteCode, placement: "popup" };
-      return [site.siteCode, buildCampaignUrl(rawWebUrl, options, config)];
-    })),
-    items: sites.map((site) => {
-      const options = { siteCode: site.campaignCode || site.siteCode, placement: "popup" };
-      const webUrl = buildCampaignUrl(rawWebUrl, options, config);
-      const mobileUrl = buildCampaignUrl(rawMobileUrl, options, config);
-      const localizedWebUrl = localizedCampaignUrlSuggestion(rawWebUrl, site, options, config);
-      const localizedMobileUrl = localizedCampaignUrlSuggestion(rawMobileUrl, site, options, config);
-      return {
-        site,
-        webUrl,
-        mobileUrl,
-        localizedWebUrlSuggestion: localizedWebUrl,
-        localizedMobileUrlSuggestion: localizedMobileUrl,
-        warning: localizedWebUrl || localizedMobileUrl ? `当前链接没有 ${site.url.replace("https://www.ezviz.com", "")} 站点路径；如该站点需要本地化路径，可使用 localizedUrlSuggestion。` : "",
-        rawWebUrl,
-        rawMobileUrl,
-        fields: commonFields,
-        backend: {
-          listUrl: "https://new-shop.ezvizlife.com/popup/index",
-          editUrl: "https://new-shop.ezvizlife.com/popup/edit",
-          popupType: "Image"
-        }
-      };
-    })
-  };
-}
-
-const campaignAuditJobs = new Map();
-
-function createCampaignAuditInvocation(body) {
-  const config = readCampaignConfig();
-  const selectedCodes = parseSelectedSites(body.sites);
-  const sites = selectedCampaignSites(config, selectedCodes);
-  if (!sites.length) throw new Error("请至少勾选一个站点。");
-  if (!fs.existsSync(CAMPAIGN_AUDIT_SCRIPT)) {
-    throw new Error("未找到项目内巡查脚本：" + CAMPAIGN_AUDIT_SCRIPT);
-  }
-
-  const tempDir = path.join(UPLOAD_ROOT, "campaign-audit");
-  fs.mkdirSync(tempDir, { recursive: true });
-  const tempConfigPath = path.join(tempDir, "banner-check-" + Date.now() + ".json");
-  const selectedSet = new Set(sites.map((site) => site.siteCode));
-  const scopedConfig = {
-    ...config,
-    sites: (config.sites || [])
-      .filter((site) => selectedSet.has(site.siteCode))
-      .map((site) => ({ ...site, enabled: true }))
-  };
-  fs.writeFileSync(tempConfigPath, JSON.stringify(scopedConfig, null, 2), "utf8");
-
-  const placement = String(body.placement || "banner");
-  const popupWaitMs = String(body.popupWaitMs || config.rendered?.popupWaitMs || 5000);
-  const args = [CAMPAIGN_AUDIT_SCRIPT, "--config", tempConfigPath, "--popup-wait-ms", popupWaitMs];
-  if (placement && placement !== "all") args.push("--placement", placement);
-  return { args, sites, tempConfigPath };
-}
-
-function runCampaignAudit(body) {
-  const invocation = createCampaignAuditInvocation(body);
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, invocation.args, {
-      cwd: ROOT,
-      windowsHide: true
-    });
-    let stdout = "";
-    let stderr = "";
-    const timer = setTimeout(() => {
-      child.kill("SIGTERM");
-      stderr += "\n巡查超时，已停止。";
-    }, 10 * 60 * 1000);
-
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk.toString();
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk.toString();
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      resolve({
-        ok: code === 0,
-        code,
-        selectedSites: invocation.sites,
-        tempConfigPath: invocation.tempConfigPath,
-        stdout,
-        stderr
-      });
-    });
-  });
-}
-
-function appendCampaignAuditJobChunk(job, stream, chunk) {
-  const text = chunk.toString();
-  if (stream === "stdout") job.stdout += text;
-  if (stream === "stderr") job.stderr += text;
-  const bufferKey = stream + "Buffer";
-  job[bufferKey] = (job[bufferKey] || "") + text;
-  const lines = job[bufferKey].split(/\r?\n/);
-  job[bufferKey] = lines.pop() || "";
-  for (const line of lines) {
-    const message = line.trim();
-    if (!message) continue;
-    job.logs.push({ at: new Date().toISOString(), stream, message });
-    if (job.logs.length > 1000) job.logs.shift();
-  }
-}
-
-function startCampaignAuditJob(body) {
-  const invocation = createCampaignAuditInvocation(body);
-  const jobId = "audit-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
-  const job = {
-    id: jobId,
-    status: "running",
-    startedAt: new Date().toISOString(),
-    finishedAt: null,
-    selectedSites: invocation.sites,
-    tempConfigPath: invocation.tempConfigPath,
-    stdout: "",
-    stderr: "",
-    stdoutBuffer: "",
-    stderrBuffer: "",
-    logs: [],
-    result: null,
-    error: null
-  };
-  campaignAuditJobs.set(jobId, job);
-  job.logs.push({
-    at: job.startedAt,
-    stream: "system",
-    message: "巡查任务已启动，共 " + invocation.sites.length + " 个站点。"
-  });
-
-  const child = spawn(process.execPath, invocation.args, {
-    cwd: ROOT,
-    windowsHide: true
-  });
-  job.child = child;
-  const timer = setTimeout(() => {
-    child.kill("SIGTERM");
-    appendCampaignAuditJobChunk(job, "stderr", "\n巡查超时，已停止。\n");
-  }, 10 * 60 * 1000);
-
-  child.stdout.on("data", (chunk) => appendCampaignAuditJobChunk(job, "stdout", chunk));
-  child.stderr.on("data", (chunk) => appendCampaignAuditJobChunk(job, "stderr", chunk));
-  child.on("error", (error) => {
-    job.status = "failed";
-    job.error = error && error.message ? error.message : String(error);
-    job.finishedAt = new Date().toISOString();
-    job.logs.push({ at: job.finishedAt, stream: "system", message: "巡查启动失败：" + job.error });
-    clearTimeout(timer);
-  });
-  child.on("close", (code) => {
-    clearTimeout(timer);
-    if (job.stdoutBuffer) appendCampaignAuditJobChunk(job, "stdout", "\n");
-    if (job.stderrBuffer) appendCampaignAuditJobChunk(job, "stderr", "\n");
-    const result = {
-      ok: code === 0,
-      code,
-      selectedSites: invocation.sites,
-      tempConfigPath: invocation.tempConfigPath,
-      stdout: job.stdout,
-      stderr: job.stderr
-    };
-    result.issues = campaignAuditIssues(result);
-    job.result = result;
-    job.status = code === 0 ? "completed" : "failed";
-    job.finishedAt = new Date().toISOString();
-    job.logs.push({
-      at: job.finishedAt,
-      stream: "system",
-      message: code === 0 ? "巡查完成。" : "巡查失败，退出码：" + code
-    });
-    setTimeout(() => campaignAuditJobs.delete(jobId), 30 * 60 * 1000);
-  });
-
-  return job;
-}
-
-function campaignAuditReportPath(stdout) {
-  const lines = String(stdout || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  return lines.find((line) => /^[A-Za-z]:\\.*homepage-campaign-rendered-.*\.json$/i.test(line.replace(/^- /, "")))?.replace(/^- /, "") || "";
-}
-
-function loadCampaignAuditReport(auditResult) {
-  const reportPath = campaignAuditReportPath(auditResult?.stdout || "");
-  if (!reportPath || !fs.existsSync(reportPath)) return null;
-  try {
-    return {
-      path: reportPath,
-      report: JSON.parse(fs.readFileSync(reportPath, "utf8").replace(/^\uFEFF/, ""))
-    };
-  } catch {
-    return null;
-  }
-}
-
-function campaignAuditIssues(auditResult) {
-  const loaded = loadCampaignAuditReport(auditResult);
-  const report = loaded?.report || null;
-  const links = [];
-  for (const site of report?.sites || []) {
-    for (const link of site.links || []) {
-      links.push({
-        site: site.site,
-        siteCode: site.siteCode,
-        homepage: site.homepage,
-        placement: link.placement,
-        position: link.position,
-        text: link.text,
-        url: link.resolvedUrl || link.href,
-        status: link.status,
-        finalUrl: link.finalUrl || "",
-        ok: link.ok,
-        internal: link.internal,
-        utmValid: link.utmValid,
-        utmProblems: link.utmProblems || [],
-        correctedUrl: link.correctedUrl || "",
-        error: link.error || ""
-      });
-    }
-  }
-  const brokenLinks = links.filter((link) => link.ok === false || (link.status && (link.status < 200 || link.status >= 400)));
-  const invalidUtmLinks = links.filter((link) => link.internal && link.utmValid === false);
-  return {
-    reportPath: loaded?.path || "",
-    summary: report?.summary || null,
-    links,
-    brokenLinks,
-    invalidUtmLinks
-  };
-}
-
-async function auditAndRepairBannerAfterSubmit(site, body, logs) {
-  logLine(logs, "Banner 已提交，开始巡查当前站点链接和 UTM。");
-  const firstAudit = await runCampaignAudit({
-    sites: JSON.stringify([site.siteCode]),
-    placement: "banner",
-    popupWaitMs: body.popupWaitMs || "5000"
-  });
-  const firstIssues = campaignAuditIssues(firstAudit);
-  logLine(logs, "首次巡查完成：坏链 " + firstIssues.brokenLinks.length + " 条，UTM 问题 " + firstIssues.invalidUtmLinks.length + " 条。");
-
-  let repairResult = null;
-  let finalAudit = firstAudit;
-  let finalIssues = firstIssues;
-  if (firstIssues.invalidUtmLinks.length > 0) {
-    const repairLogs = [];
-    logLine(logs, "发现 UTM 命名问题，开始自动修复。");
-    repairResult = await bannerManagement.fixUtm({ ...(body || {}), sites: JSON.stringify([site.siteCode]), publishAfterFix: "1" }, repairLogs);
-    repairLogs.forEach((line) => logLine(logs, "[UTM修复] " + line));
-    finalAudit = await runCampaignAudit({
-      sites: JSON.stringify([site.siteCode]),
-      placement: "banner",
-      popupWaitMs: body.popupWaitMs || "5000"
-    });
-    finalIssues = campaignAuditIssues(finalAudit);
-    logLine(logs, "修复后复查完成：坏链 " + finalIssues.brokenLinks.length + " 条，UTM 问题 " + finalIssues.invalidUtmLinks.length + " 条。");
-  }
-
-  return {
-    first: {
-      ok: firstAudit.ok,
-      code: firstAudit.code,
-      reportPath: firstIssues.reportPath,
-      summary: firstIssues.summary,
-      brokenLinks: firstIssues.brokenLinks,
-      invalidUtmLinks: firstIssues.invalidUtmLinks
-    },
-    repair: repairResult,
-    final: {
-      ok: finalAudit.ok,
-      code: finalAudit.code,
-      reportPath: finalIssues.reportPath,
-      summary: finalIssues.summary,
-      brokenLinks: finalIssues.brokenLinks,
-      invalidUtmLinks: finalIssues.invalidUtmLinks
-    }
-  };
 }
 
 const wtbFeature = createWtbFeature({
@@ -752,13 +301,12 @@ const launchingPlanMonitor = createLaunchingPlanMonitor({
 const ecadminVideoFeature = createEcadminVideoFeature(browserAuth);
 
 registerCampaignRoutes(app, {
-  upload, logLine, normalizeBool, readCampaignConfig, getCampaignSites, parseSelectedSites,
+  logLine, normalizeBool, readCampaignConfig, getCampaignSites,
   getShopContext: browserAuth.getShopContext,
   getOpenPage: browserAuth.getOpenPage,
   ensureShopLoggedIn: browserAuth.ensureShopLoggedIn,
   runWithShopLock: browserAuth.runWithShopLock,
   credentialDomainForSite: shopCredentials.domainForSite, isShopBackendUrl,
-  banner: bannerManagement,
   product: {
     openFirstEdit: productManagement.openFirstEdit,
     openAdditionalInformation: productManagement.openAdditionalInformation,
@@ -767,11 +315,7 @@ registerCampaignRoutes(app, {
     inspectCurrentSiteProducts: productManagement.inspectCurrentSiteProducts,
     copy: productManagement.copy
   },
-  popup: popupManagement,
-  dtc: dtcCampaign,
-  wtbProbe: productManagement.probeWhereToBuySettings,
-  campaignLinkInspector, buildBannerPlan, buildPopupPlan, runCampaignAudit,
-  campaignAuditIssues, startCampaignAuditJob, campaignAuditJobs
+  wtbProbe: productManagement.probeWhereToBuySettings
 });
 
 const tdkManagement = createTdkManagement({
@@ -868,6 +412,7 @@ registerProductRevisionSyncRoutes(app, {
   logLine,
   runWithShopLock: browserAuth.runWithShopLock
 });
+registerProductRevisionDatasheetRoutes(app, { uploadRoot: UPLOAD_ROOT });
 registerProductEmptyLinkRoutes(app, {
   upload,
   feature: productEmptyLinkFeature,
@@ -886,18 +431,7 @@ registerAssetUploadRoutes(app, {
 registerHtmlAiBadgeRoutes(app);
 registerBlogAiBadgeRoutes(app);
 
-registerSpecificationTranslationRoutes(app, {
-  upload,
-  logLine,
-  feature: specificationTranslationFeature,
-  browserAuth,
-  shopCredentials,
-  readCampaignConfig,
-  getCampaignSites
-});
-
 registerEcadminVideoRoutes(app, { ecadminVideoFeature, upload, fs });
-registerEzvizSiteAuditRoutes(app, { feature: ezvizSiteAuditFeature, scheduler: ezvizSiteAuditScheduler });
 registerGa4Routes(app, { feature: ga4Feature });
 registerLaunchingPlanMonitorRoutes(app, {
   monitor: launchingPlanMonitor,
@@ -910,6 +444,11 @@ registerCategoryLiveSyncRoutes(app, {
   appsScriptPath: CATEGORY_LIVE_SYNC_SCRIPT_PATH
 });
 
+const monitorCenter = registerMonitorCenter(app, {
+  root: ROOT, credentialsDir: CREDENTIAL_ROOT, port: PORT, ga4Feature,
+  plan: launchingPlanMonitor, live: categoryLiveSyncFeature, readCampaignConfig, getCampaignSites
+});
+
 app.use((error, _req, res, next) => {
   if (error?.code !== "TASK_CANCELLED") return next(error);
   if (res.headersSent) return next(error);
@@ -918,7 +457,7 @@ app.use((error, _req, res, next) => {
 
 app.listen(PORT, "127.0.0.1", () => {
   startCleanup(ROOT);
+  monitorCenter.start();
   console.log(`Office software platform is running at http://localhost:${PORT}/inline-packager.html`);
-  if (process.env.EZVIZ_SITE_AUDIT_SCHEDULE_ENABLED !== "0") ezvizSiteAuditScheduler.start();
   if (process.env.EZVIZ_LAUNCHING_PLAN_MONITOR_ENABLED !== "0") launchingPlanMonitor.start();
 });

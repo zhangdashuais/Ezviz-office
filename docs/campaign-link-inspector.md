@@ -42,35 +42,11 @@ utm_campaign=web_fr_popup
 
 ## 使用方式
 
-后台管理页面进入“Banner / Popup / 巡查”，可在独立国家列表多选站点，选择 `banner`、`popup` 或 `banner + popup`，然后点击“检查所选国家链接”进行批量巡查。若使用“读取首个跳转链接”，仍须只选择一个站点。结果区会显示：
-
-- 页面实际渲染的跳转地址
-- 活动位置和文案
-- HTTP 状态及最终重定向地址
-- UTM 是否正确
-- 有问题时的建议修正地址
-
-命令行也可以直接运行：
+该命令行脚本一次检查一个站点，可选 Banner、Popup 或两者。输出包含活动位置、实际跳转地址、最终重定向地址、HTTP 状态及 UTM 校验结果。
 
 ```powershell
 npm run inspect:campaign-link -- --site inter --placement banner
 npm run inspect:campaign-link -- --site fr --placement popup --popup-wait-ms 5000
-```
-
-对应 API：
-
-```text
-POST /api/campaign/first-link
-```
-
-请求示例：
-
-```json
-{
-  "sites": ["inter"],
-  "placement": "banner",
-  "popupWaitMs": 5000
-}
 ```
 
 Banner 使用 `.swiper-container-home`，优先读取 `data-swiper-slide-index="0"`。Popup 优先读取 `.J_DialogGo.pc-show`，其次读取移动端链接；没有正在展示的 Popup 时返回 `found: false`。

@@ -7,6 +7,7 @@
   const monitor = byId("monitor");
   const workspace = byId("workspace");
   const menu = byId("menuToggle");
+  const scrim = byId("workspaceScrim");
   const breadcrumb = byId("pageBreadcrumb");
   const pageTitle = byId("pageTitle");
   const backToTools = byId("backToTools");
@@ -38,7 +39,8 @@
     if (toolsNav) toolsNav.hidden = isMonitoringMode;
     if (monitorNav) monitorNav.hidden = !isMonitoringMode;
 
-    monitor?.setAttribute("aria-pressed", String(isMonitoringMode));
+    if (isMonitoringMode) monitor?.setAttribute("aria-current", "page");
+    else monitor?.removeAttribute("aria-current");
     workspace?.setAttribute("aria-pressed", String(!isMonitoringMode));
 
     if (isMonitoringMode) {
@@ -87,7 +89,6 @@
     }
   });
 
-  if (monitor) monitor.onclick = () => show(true);
   if (workspace) workspace.onclick = () => show(false);
   if (backToTools) backToTools.onclick = () => show(false);
 
@@ -100,6 +101,10 @@
   });
 
   if (menu) menu.onclick = () => toggleMenu(!sidebar?.classList.contains("open"));
+  if (scrim) scrim.onclick = () => {
+    toggleMenu(false);
+    menu?.focus();
+  };
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && sidebar?.classList.contains("open")) {
       toggleMenu(false);
@@ -165,6 +170,13 @@
       show(true, item.dataset.monitorTarget);
     };
   });
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("view") === "live-settings") {
+    show(true, "tab-monitor");
+  } else if (params.get("tool") === "tdk") {
+    toolsNav?.querySelector('[data-target="tab-tdk-config"]')?.click();
+  }
 
   if (search) {
     search.oninput = () => {

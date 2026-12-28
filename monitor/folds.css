@@ -1,0 +1,172 @@
+/* Keep the navigation and primary controls reachable at laptop heights. */
+:root {
+  --gap: clamp(10px, 1.8vh, 22px);
+}
+#content { gap: var(--gap); }
+#content [hidden], #fold-all[hidden] { display: none; }
+.topbar.console-page-header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.monitor-page-heading {
+  display: grid;
+  gap: 4px;
+}
+.monitor-layout .monitor-sidebar-footer {
+  margin-top: auto;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+.monitor-layout .monitor-sidebar-footer .nav-item {
+  width: 100%;
+  background: transparent;
+  text-align: left;
+}
+.monitor-layout .monitor-sidebar-footer .nav-item:hover {
+  background: #f3f7f6;
+}
+.monitor-layout .sidebar-count-badge {
+  margin-left: auto;
+}
+#fold-all { flex-shrink: 0; color: var(--mint); }
+#title { flex-shrink: 0; }
+@media (max-width: 560px) {
+  #fold-all { padding: 0 9px; }
+}
+.fold-panel, .alert-group, #content details {
+  scroll-margin-top: 12px;
+}
+.fold-panel { min-width:0; }
+.fold-head {display:flex; align-items:center;flex-wrap:wrap;gap:8px 12px;}
+.fold-head h2 {min-width:0; flex:1; flex-wrap:wrap;gap:8px;}
+.fold-button {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  min-height:32px;
+  color:var(--mint);
+  font-size:13px;
+  font-weight:600;
+  padding:4px 8px;
+  border-radius:7px;
+  margin-left:auto;
+}
+.fold-button:hover { background:#e5f3f0; }
+.fold-button .icon { transform:rotate(90deg); }
+.fold-button[aria-expanded=true] .icon { transform:rotate(-90deg); }
+.fold-count {
+  font: 500 12px/1.5 Manrope,"Microsoft YaHei UI",sans-serif;
+  color:var(--muted);
+  background:var(--bg);
+  border-radius:6px;
+  padding:2px 7px;
+  white-space:nowrap;
+}
+.fold-panel.is-folded {
+  padding: 10px 20px;
+  background: var(--panel);
+  border:1px solid var(--border);
+  border-radius:12px;
+  align-self:start;
+  width:100%;
+}
+.is-folded > .fold-head { margin:0; }
+.is-folded > .fold-head > :not(h2,.fold-button) { display:none; }
+#content .fold-panel.is-folded h2 { font-size:16px; }
+.fold-body > :last-child { margin-bottom:0; }
+.fold-body > .scroll:first-child { margin-top:0; }
+.fold-body .site-list, .fold-body .logs {max-height:none;}
+.fold-panel[data-view=preview] .site-list { display:none; }
+.fold-panel[data-view=preview] .task-note,
+.fold-panel[data-view=preview] .task-link { display:none; }
+.fold-panel[data-view=preview] .fold-body > .card:has(.task-row) {
+  display:grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  padding: 5px;
+  gap:2px;
+}
+.fold-panel[data-view=preview] .task-row {
+  border:0;
+  border-radius:10px;
+  display:flex;
+  gap:8px;
+  padding:10px 12px;
+}
+.fold-panel[data-view=preview] .task-row strong { width:auto; font-size:14px; white-space:normal; }
+.fold-panel[data-view=preview] .task-row .tile {width:30px;height:30px;}
+.fold-panel[data-view=preview] .task-row .pill { margin-left:auto; }
+.block {padding:clamp(14px,2.2vh,24px);}
+.block-head {margin-bottom:14px;}
+.block .empty {min-height:60px;padding:12px;}
+.block .explain {line-height:1.65;margin-bottom:12px;}
+.fold-body .alert-group:not([open]) > summary {margin-bottom:0;}
+.alert-group .alert-group-chevron::before { content:"展开";font-size:13px; }
+.alert-group[open] .alert-group-chevron::before { content:"收起"; }
+.alert-group .alert-group-chevron {align-items:center;gap:4px;margin-left:auto;}
+details.alert-group[open] > summary.alert-group-head .alert-group-chevron {transform:none;}
+.alert-group[open] .alert-group-chevron svg {transform:rotate(90deg);}
+.alert-group-ops {margin-left:auto;}
+.alert-group-ops + .alert-group-chevron {margin-left:0;}
+#content[data-page=alerts] .fold-button {display:none;}
+#content[data-page=alerts] .is-folded .fold-button {display:flex;}
+#content[data-page=alerts] .is-folded > .fold-head h2 {flex:1;}
+#content[data-page=alerts] .alert-groups {gap:8px;}
+summary.alert-group-head {padding:9px 14px;}
+@media (min-width:811px) {
+  .overview-top:has(> .is-folded), .pair:has(> .is-folded) {grid-template-columns:minmax(0,1fr);}
+  .overview-top > .hero:only-child {grid-column:1/-1;}
+  .ops-sections ~ .block .pill {white-space:nowrap;}
+}
+@media (max-height:850px) {
+  .hero {min-height:210px;padding-block:18px;}
+  .metrics {margin:14px 0 16px;}
+  .recent {padding:12px 18px 8px;}
+  .recent .alert-row {min-height:40px;}
+  .section-heading {margin-bottom:10px;}
+  .quota-card {padding:14px 18px;}
+  .provider {margin-bottom:12px;}
+  .quota-line + .quota-line {margin-top:10px;}
+  .ops-sections a {padding-block:12px;}
+  #content .fold-body td, #content .fold-body th {padding-block:10px;}
+}
+@media (max-width:1150px) {
+  .fold-panel[data-view=preview] .fold-body > .card:has(.task-row) {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:810px) {
+  .fold-panel.is-folded {padding:8px 13px;}
+  .fold-head {gap:6px 8px;}
+  .fold-head h2 {flex-basis:55%;}
+  .fold-head > .actions, .fold-head > .link {order:3;}
+  .fold-head > .hint {display:none;}
+  .fold-head > .actions {margin-left:0;}
+  .fold-panel[data-view=preview] .quota-grid {gap:8px;}
+  .fold-panel[data-view=preview] .quota-card {
+    padding:12px; gap:8px; display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  }
+  .fold-panel[data-view=preview] .quota-line {margin:0;}
+  .fold-panel[data-view=preview] .provider {margin:0;}
+  .fold-panel[data-view=preview] .quota-line small,
+  .fold-panel[data-view=preview] .source-line {display:none;}
+  .fold-panel[data-view=preview] .task-row {padding:8px;flex-wrap:wrap;}
+  .fold-panel[data-view=preview] .task-row .tile {display:none;}
+  .alert-group:not([open]) .alert-group-ops {display:none;}
+  .alert-group .alert-group-chevron {margin-left:auto;}
+  .alert-group:not([open]) > summary {padding:8px 10px;}
+  .alert-group-head .tile {display:none;}
+  .alert-type-filters {margin-block:8px;}
+  .hero .actions {gap:7px;}
+  .hero .btn {padding-inline:9px;font-size:13px;}
+  .fold-panel .fields {min-width:0;}
+  #content .fields input {max-width:100%;min-width:0 !important;}
+  #content .fold-body td {padding-block:5px;}
+}
+.fit-tight .hero { min-height:0; padding:12px 14px; }
+.fit-tight .metrics { margin:10px 0;gap:12px; }
+.fit-tight .metrics strong {font-size:25px;}
+.fit-tight .fold-panel.is-folded {padding:5px 12px;}
+#content.fit-tight {gap:7px;}
+.fit-tight .overview-top, .fit-tight .pair {gap:7px;}

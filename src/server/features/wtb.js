@@ -1,7 +1,6 @@
 const XLSX = require("xlsx");
 const { isShopProductIndexUrl } = require("./product-management");
 const { goodsIdFromEditorUrl } = require("./product-backend-record");
-const { buildNewShopRevisionPayload } = require("./product-revision-sync");
 
 const LEGACY_SHOP_PRODUCT_INDEX_URL = "https://shop.ezvizlife.com/goods/index";
 const NEW_SHOP_API = "https://sgpshop-api.ezvizlife.com";
@@ -30,8 +29,8 @@ function normalizeWtbPlatform(value) {
 function resolveWtbPlatformKey(platformKeys, platform) {
   const normalized = normalizeWtbPlatform(platform);
   if (!normalized) return { key: "", matches: [] };
-  const exact = platformKeys.find((candidate) => normalizeWtbPlatform(candidate) === normalized);
-  if (exact) return { key: exact, matches: [exact] };
+  const exact = platformKeys.filter((candidate) => normalizeWtbPlatform(candidate) === normalized);
+  if (exact.length) return { key: exact.length === 1 ? exact[0] : "", matches: exact };
   if (normalized.length < 3) return { key: "", matches: [] };
   const matches = platformKeys.filter((candidate) => {
     const candidateKey = normalizeWtbPlatform(candidate);
@@ -603,38 +602,10 @@ async function buildWtbDirectPayload(page, links) {
   const editorState = await readWtbEditorState(page);
   const mapped = applyWtbLinksToMap(editorState.whereToBuy, links);
   if (isNewShopEditorUrl(page.url())) {
-    const detailResponse = await page.request.post(`${NEW_SHOP_API}/goods/get-detail`, {
-      data: { goodsId: Number(editorState.goodsId) }, timeout: 60000
-    });
-    const detail = await detailResponse.json().catch(() => null);
-    if (!detailResponse.ok() || detail?.code !== 200
-      || String(detail.data?.goodsId) !== String(editorState.goodsId)) {
-      throw new Error(`WTB 新版后台商品数据读取失败（HTTP ${detailResponse.status()}）。`);
-    }
-    const normalizeField = (value) => String(value || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
-    const specificationField = (detail.data.pcDetail?.ext || []).find((item) =>
-      ["specification", "specifications"].includes(normalizeField(item?.nameKey))
-    );
-    const whereToBuy = Object.entries(mapped.whereToBuy).map(([title, item]) => ({
-      title,
-      hrefUrl: String(item?.href_url || ""),
-      sort: item?.sort ?? 0
-    }));
-    const payload = buildNewShopRevisionPayload(detail.data, {
-      overview: detail.data.pcDetail?.summary || "",
-      specifications: specificationField?.nameValue || "",
-      productDescription: detail.data.brief || "",
-      productTitle: detail.data.goodsName,
-      currentProductTitle: detail.data.goodsName,
-      specificationFieldName: specificationField?.nameKey || "",
-      requireSpecificationField: false,
-      fillAdsProductTitle: true
-    }, whereToBuy);
-    payload.__wtbApplied = mapped.applied;
     return {
       ...mapped,
       goodsId: editorState.goodsId,
-      payload
+      payload: { goodsId: Number(editorState.goodsId), __wtbApplied: mapped.applied }
     };
   }
   const payload = await page.evaluate((whereToBuy) => {
@@ -654,25 +625,40 @@ async function postWtbDirectUpdate(page, payload) {
       throw new Error("WTB 新版后台保存载荷与当前产品不一致。");
     }
     await page.getByRole("tab", { name: /^Additional Information$/i }).click();
-    const retailerInputs = page.locator('input[id^="additional_whereToBuy_"][id$="_retailerName"]');
-    const retailers = await retailerInputs.evaluateAll((elements) => elements.map((element) => ({
-      id: element.id,
-      platform: element.value || ""
-    })));
-    for (const link of payload.__wtbApplied) {
-      const retailer = retailers.find((item) => normalizeWtbPlatform(item.platform) === normalizeWtbPlatform(link.platform));
-      if (!retailer) throw new Error(`WTB 新版后台没有找到渠道输入框：${link.platform}`);
-      const hrefInputId = retailer.id.replace(/_retailerName$/, "_hrefUrl");
-      const hrefInput = page.locator(`[id="${hrefInputId}"]`);
-      if (!(await hrefInput.count())) throw new Error(`WTB 新版后台没有找到渠道链接输入框：${link.platform}`);
-      await hrefInput.fill(link.url);
-    }
-    const responsePromise = page.waitForResponse((response) =>
-      response.url() === `${NEW_SHOP_API}/goods/modify` && response.request().method() === "POST", {
-      timeout: 60000
+    const linkInputs = page.locator('input[id^="additional_whereToBuy_"][id$="_hrefUrl"]:visible');
+    await linkInputs.first().waitFor({ state: "visible", timeout: 10000 });
+    const retailers = await linkInputs.evaluateAll((elements) => elements.map((input) => {
+      const nameInput = input.ownerDocument.getElementById(input.id.replace(/_hrefUrl$/, "_retailerName"));
+      const row = input.closest(".ant-form-item")?.parentElement;
+      const label = row?.querySelector("span[title]");
+      return {
+        id: input.id,
+        platform: nameInput?.value?.trim() || label?.getAttribute("title")?.trim() || "",
+        editable: !input.disabled && !input.readOnly
+      };
+    }));
+
+    const edits = payload.__wtbApplied.map((link) => {
+      const platform = normalizeWtbPlatform(link.platform);
+      const matches = retailers.filter((retailer) => retailer.platform && normalizeWtbPlatform(retailer.platform) === platform);
+      if (matches.length !== 1) {
+        throw new Error("WTB 新版后台无法唯一定位购买渠道：" + link.platform);
+      }
+      const [retailer] = matches;
+      if (!retailer.editable || !/^additional_whereToBuy_\d+_rows_\d+_hrefUrl$/.test(retailer.id)) {
+        throw new Error("WTB 新版后台渠道链接不可编辑：" + link.platform);
+      }
+      return { id: retailer.id, url: link.url };
     });
-    await page.getByRole("button", { name: /^Submit$/i }).click();
-    const response = await responsePromise;
+    for (const edit of edits) {
+      await page.locator(`[id="${edit.id}"]`).fill(edit.url);
+    }
+    const [response] = await Promise.all([
+      page.waitForResponse((candidate) =>
+        candidate.url() === `${NEW_SHOP_API}/goods/modify` && candidate.request().method() === "POST",
+      { timeout: 60000 }),
+      page.getByRole("button", { name: /^Submit$/i }).click()
+    ]);
     const result = await response.json().catch(() => null);
     if (!response.ok() || result?.code !== 200) {
       throw new Error(result?.msg || result?.message || `WTB 保存失败（HTTP ${response.status()}）。`);
@@ -715,7 +701,8 @@ async function verifyWtbBackendState(page, editUrl, expectedLinks) {
   const missing = [];
   for (const link of expectedLinks) {
     const normalized = normalizeWtbPlatform(link.platform);
-    const match = actualEntries.find(([platform]) => normalizeWtbPlatform(platform) === normalized);
+    const matches = actualEntries.filter(([platform]) => normalizeWtbPlatform(platform) === normalized);
+    const match = matches.length === 1 ? matches[0] : null;
     if (!match || String(match[1]?.href_url || "").trim() !== String(link.url || "").trim()) {
       missing.push({ platform: link.platform, expectedUrl: link.url, actualUrl: match?.[1]?.href_url || "" });
     }

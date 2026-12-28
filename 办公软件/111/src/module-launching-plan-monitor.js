@@ -309,13 +309,7 @@
 
   function openMonitorCenter(tabId = "tab-monitor") {
     closeHoverPopover();
-    if (window.ezvizConsole?.openMonitorTab) {
-      window.ezvizConsole.openMonitorTab(tabId);
-      return;
-    }
-    if (monitorBtn && monitorBtn.getAttribute("aria-pressed") !== "true") {
-      monitorBtn.click();
-    }
+    window.location.href = tabId === "tab-monitor-alerts" ? "/monitor/#alerts" : "/monitor/";
   }
 
   function openHoverPopover() {
@@ -872,5 +866,6 @@
     if (!document.hidden) loadStatus({ silent: true });
   });
 
+  window.addEventListener("console-monitor-sync", () => loadStatus({ silent: true }));
   loadStatus();
 })();

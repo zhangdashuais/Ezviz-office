@@ -117,9 +117,9 @@ window.contentSyncReport = (() => {
     }
     return result.results.map((item) => ({
       ...item,
-      title: `${item.site?.name || item.site?.siteCode || ""}`
+      title: item.title || (`${item.site?.name || item.site?.siteCode || ""}`
         + (item.site?.siteCode ? ` (${item.site.siteCode})` : "")
-        + (item.productName && item.productName !== result.productName ? ` · ${item.productName}` : "")
+        + (item.productName && item.productName !== result.productName ? ` · ${item.productName}` : ""))
     }));
   }
 

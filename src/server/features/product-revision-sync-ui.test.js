@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { load } = require("cheerio");
 
 const html = fs.readFileSync(
   path.resolve(__dirname, "../../../办公软件/111/inline-packager.html"),
@@ -26,20 +27,32 @@ test("Details sync target sites include South Asia, Hungary and Greece", () => {
     .map((site) => site.siteCode));
   ["sas", "hu", "gr"].forEach((siteCode) => assert.ok(enabledCodes.has(siteCode)));
   assert.match(script, /fetch\(serviceBase \+ "\/api\/campaign\/sites"\)/);
-  assert.match(script, /!isContentSync\(\) \|\| site\.siteCode !== "hq"/);
+  assert.match(script, /!includesDetails\(\) \|\| site\.siteCode !== "hq"/);
 });
 
 test("hidden product options stay hidden even when their component class sets display", () => {
   assert.match(style, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
 });
 
-test("language-only selection stays in product revision and uses its own Datasheet input", () => {
-  assert.match(html, /value="specification-only">只改 Specification/);
-  assert.match(html, /value="language-only">只改语言包/);
+test("publishing and revisions use their own navigation, options and forms", () => {
+  const $ = load(html);
+  const optionValues = (selector) => $(selector).find("option").map((_, option) => $(option).val()).get();
+  assert.deepEqual(optionValues("#tab-product-revision-sync #revisionSyncOperation"), [
+    "publish-batch", "publish-single", "delist"
+  ]);
+  assert.deepEqual(optionValues("#tab-global-revision #globalRevisionOperation"), [
+    "revision", "common"
+  ]);
+  assert.deepEqual($("#globalRevisionScopes input[type=checkbox]").map((_, input) => $(input).val()).get(), [
+    "content-sync", "specification-only", "language-only"
+  ]);
+  assert.equal($("#tab-global-revision #revisionCommonPartPanel").length, 1);
+  assert.equal($('[aria-controls="revisionSpec"], #revisionSpec, script[src*="module-specification-translation"]').length, 0);
+  assert.equal($('[aria-controls="revisionDetail"], #revisionDetail, script[src*="module-detail-address-replacement"]').length, 0);
   assert.match(html, /id="revisionSyncLanguageDatasheet"/);
   assert.match(script, /operationSelect\.addEventListener\("change", updateModeUi\)/);
   assert.doesNotMatch(script, /nav-item\[data-target="tab-language-package"\]/);
-  assert.match(script, /if \(isLanguageOnly\(\)\) form\.append\("updateScope", "language-only"\)/);
+  assert.match(script, /form\.append\("revisionOperations", JSON\.stringify\(scopes\)\)/);
 });
 
 test("language-only results show both English sources and their cell addresses", () => {

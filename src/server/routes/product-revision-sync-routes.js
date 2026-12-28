@@ -1,6 +1,7 @@
 const fs = require("fs");
 const XLSX = require("xlsx");
 const { hasCombinedPublishingSheets } = require("../../../办公软件/111/src/product-publishing-input-rules");
+const { createSelectedRevision } = require("../features/product-selected-revision");
 
 function isCombinedWorkbookFile(file) {
   if (!file?.path || !fs.existsSync(file.path)) return false;
@@ -22,6 +23,7 @@ function registerProductRevisionSyncRoutes(app, deps) {
     runWithShopLock
   } = deps;
   const withLock = runWithShopLock || ((_label, fn) => fn());
+  const selectedRevision = createSelectedRevision(feature, logLine);
 
   const excelArgs = (req) => {
     const updateScope = String(req.body?.updateScope || "").trim().toLowerCase();
@@ -44,6 +46,7 @@ function registerProductRevisionSyncRoutes(app, deps) {
   const batchArgs = (req) => [req.body || {}, req.files || []];
   const delistingArgs = (req) => [req.body || {}];
   const contentSyncArgs = (req) => [req.body || {}, req.file || null];
+  const selectedRevisionArgs = (req) => [req.body || {}, req.files || {}];
 
   async function handle(req, res, operation, label, buildArgs, allowServerError) {
     const logs = [];
@@ -72,7 +75,14 @@ function registerProductRevisionSyncRoutes(app, deps) {
     { name: "languageDatasheet", maxCount: 1 },
     { name: "combinedExcel", maxCount: 1 }
   ]);
+  const selectedRevisionUpload = upload.fields([
+    { name: "specExcel", maxCount: 1 },
+    { name: "languageDatasheet", maxCount: 1 },
+    { name: "productAlbumImage", maxCount: 1 }
+  ]);
   [
+    ["/api/product-revision/selected-preview", selectedRevisionUpload, selectedRevision.preview, "修订已上架产品预览", selectedRevisionArgs, true],
+    ["/api/product-revision/selected-submit", selectedRevisionUpload, selectedRevision.submit, "修订已上架产品提交", selectedRevisionArgs, true],
     ["/api/product-revision-sync/preview", excelUpload, feature.preview, "product revision preview", excelArgs, true],
     ["/api/product-revision-sync/submit", excelUpload, feature.submit, "product revision submit", excelArgs, true],
     ["/api/product-revision/preview", upload.none(), feature.previewDirectRevision, "direct revision preview", delistingArgs, true],

@@ -6,7 +6,7 @@ const path = require("node:path");
 const XLSX = require("xlsx");
 const { registerProductRevisionSyncRoutes } = require("./product-revision-sync-routes");
 
-function setup() {
+function setup(overrides = {}) {
   const routes = new Map();
   const calls = [];
   const app = {
@@ -35,7 +35,8 @@ function setup() {
     submitCommonRevision: async () => ({ mode: "product-common-revision-submit" }),
     previewContentSync: async () => ({ mode: "product-content-sync-preview" }),
     submitContentSync: async () => ({ mode: "product-content-sync-submit" }),
-    searchProductAvailability: async () => ({ mode: "product-availability-search" })
+    searchProductAvailability: async () => ({ mode: "product-availability-search" }),
+    ...overrides
   };
   registerProductRevisionSyncRoutes(app, {
     upload,
@@ -136,6 +137,74 @@ test("language-only revision still requires a Datasheet workbook", async () => {
   });
   assert.equal(response.statusCode, 400);
   assert.match(response.body.error, /语言包 Datasheet/);
+});
+
+test("selected revision previews each selected scope with only its own file", async () => {
+  const calls = [];
+  const { routes } = setup({
+    preview: async (body, spec, datasheet) => {
+      calls.push([body.updateScope, spec?.path, datasheet?.path]);
+      return { readyCount: 1 };
+    },
+    previewContentSync: async (body, album) => {
+      calls.push([body.updateScope, album?.path]);
+      return { readyCount: 1 };
+    }
+  });
+  const operations = ["content-sync", "specification-only", "language-only"];
+  const expected = [
+    ["content-sync", "album.png"],
+    ["specification-only", "spec.xlsx", undefined],
+    ["language-only", undefined, "datasheet.xlsx"]
+  ];
+  for (let mask = 1; mask < 1 << operations.length; mask += 1) {
+    const selected = operations.filter((_, index) => mask & (1 << index));
+    calls.length = 0;
+    const response = await invoke(routes.get("/api/product-revision/selected-preview"), {
+      body: { productName: "CP8", revisionOperations: JSON.stringify(selected), targetsJson: '["de"]' },
+      files: {
+        ...(selected.includes("content-sync") ? { productAlbumImage: [{ path: "album.png" }] } : {}),
+        ...(selected.includes("specification-only") ? { specExcel: [{ path: "spec.xlsx" }] } : {}),
+        ...(selected.includes("language-only") ? { languageDatasheet: [{ path: "datasheet.xlsx" }] } : {})
+      }
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.result.readyCount, selected.length);
+    assert.deepEqual(calls, expected.filter(([scope]) => selected.includes(scope)));
+  }
+});
+
+test("selected revision submits only the sites approved for each scope and reports partial failure", async () => {
+  const calls = [];
+  const { routes } = setup({
+    submitContentSync: async (body) => {
+      calls.push([body.updateScope, body.targets.map(({ siteCode }) => siteCode), body.expectedTargetFingerprints]);
+      throw new Error("Overview changed after preview");
+    },
+    submit: async (body) => {
+      calls.push([body.updateScope, body.targets.map(({ siteCode }) => siteCode), body.expectedWorkbookFingerprint]);
+      return { completedCount: 1 };
+    }
+  });
+  const response = await invoke(routes.get("/api/product-revision/selected-submit"), {
+    body: {
+      productName: "CP8",
+      revisionOperations: ["language-only", "specification-only", "content-sync"],
+      targets: ["de", "fr"],
+      expectedOperations: {
+        "content-sync": { readySites: ["de", "uk"], expectedTargetFingerprints: { de: "overview-preview" } },
+        "specification-only": { readySites: ["fr"], expectedWorkbookFingerprint: "spec-preview" },
+        "language-only": { readySites: [] }
+      }
+    }
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.result.failedCount, 1);
+  assert.equal(response.body.result.skippedCount, 1);
+  assert.deepEqual(calls, [
+    ["content-sync", ["de"], { de: "overview-preview" }],
+    ["specification-only", ["fr"], "spec-preview"]
+  ]);
 });
 
 test("routes return 499 on TASK_CANCELLED and 409 on SHOP_BROWSER_BUSY", async () => {

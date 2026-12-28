@@ -1,0 +1,39 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { load } = require("cheerio");
+
+const root = path.resolve(__dirname, "../../..");
+const html = fs.readFileSync(path.join(root, "办公软件/111/inline-packager.html"), "utf8");
+const $ = load(html);
+
+test("the two consoles link to each other from the header and use shared shell styling", () => {
+  const monitor = load(fs.readFileSync(path.join(root, "monitor/index.html"), "utf8"));
+  const officeStyle = fs.readFileSync(path.join(root, "办公软件/111/assets/style.css"), "utf8");
+  assert.equal($('.top-navbar .top-nav-tabs a[href="/monitor/"]').length, 1);
+  assert.equal(monitor('.top-navbar .top-nav-tabs a[href="/inline-packager.html"]').length, 1);
+  assert.equal(monitor('.top-navbar .top-nav-tabs a[href="/monitor/"][aria-current="page"]').length, 1);
+  assert.equal($('.top-navbar > #consoleToolbar').length, 1);
+  assert.equal(monitor('.top-navbar > #consoleToolbar').length, 1);
+  assert.equal(monitor('main #consoleToolbar').length, 0);
+  assert.equal(monitor('link[href^="/assets/console-shell.css"]').length, 1);
+  assert.match(officeStyle, /@import url\("\.\/console-shell\.css/);
+});
+
+test("the workbench and monitoring navigation exclude the retired marketing and audit pages", () => {
+  for (const tab of ["tab-campaign-tools", "tab-ezviz-site-audit", "tab-ga4"]) {
+    assert.equal($(`#${tab}, [data-target="${tab}"], [data-monitor-target="${tab}"]`).length, 0);
+  }
+  assert.doesNotMatch($("#tools").text(), /营销与巡查/);
+  assert.equal($('script[src*="module-campaign-tools"], script[src*="module-ezviz-site-audit"]').length, 0);
+});
+
+test("WTB and the independent reporting and monitoring pages remain accessible", () => {
+  assert.equal($('#tools [data-target="tab-wtb-tools"]').length, 1);
+  assert.equal($("#tab-wtb-tools #wtbSiteSelect, #tab-wtb-tools #wtbBuildPlanBtn, #tab-wtb-tools #wtbSubmitBtn").length, 3);
+  assert.equal($('script[src="src/module-wtb.js"]').length, 1);
+  assert.equal($('#monitorNav [data-monitor-target="tab-monitor"]').length, 1);
+  assert.equal($('#monitorNav [data-monitor-target="tab-monitor-alerts"]').length, 1);
+  assert.equal($('#monitorNav a[href="google-data.html"]').length, 1);
+});

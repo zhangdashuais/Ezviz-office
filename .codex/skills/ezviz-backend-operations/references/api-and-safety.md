@@ -12,51 +12,6 @@
 
 账号留空时从项目 `credentials/`、用户桌面或 `EZVIZ_CREDENTIAL_DIR` 指向的账号 Excel 读取。不得把账号值或密码写入 Skill、日志或 Git。
 
-## Banner、Popup 与巡查
-
-| 方法 | 路径 | 状态 |
-| --- | --- | --- |
-| POST | `/api/campaign/banner-plan` | 只生成清单 |
-| POST | `/api/campaign/banner-submit` | 写后台，可能发布 |
-| POST | `/api/campaign/banner-fix-utm` | 写后台 |
-| POST | `/api/campaign/popup-plan` | 只生成清单 |
-| POST | `/api/campaign/popup-submit` | 写后台，可能启用 |
-| POST | `/api/campaign/dtc-assets` | 只读检查 DTC 本地素材目录，不上传、不写后台 |
-| POST | `/api/campaign/dtc-plan` | 只生成 DTC 德法西意荷选定投放类型的清单 |
-| POST | `/api/campaign/dtc-submit` | 写后台，固定处理 DTC 德法西意荷；可用 `includeBanner` / `includePopup` 单独执行，并用 `bannerColor` 选择 Banner 字体颜色 |
-| POST | `/api/campaign/popup-delete-existing` | 单站点恰好存在一条 Popup 时删除并回读确认 |
-| POST | `/api/campaign/first-link` | 读取首个 Banner/Popup 链接 |
-| POST | `/api/campaign/audit` | 同步巡查 |
-| POST | `/api/campaign/audit-job` | 创建异步巡查 |
-| GET | `/api/campaign/audit-job/:jobId` | 读取巡查进度 |
-
-`audit-job` 的 `sites` 可传一个或多个指定国家，`placement` 可设为 `all`（界面默认）。完成后的 `job.result.issues.links` 返回全部所选国家当前可见的 Banner/Popup 链接及 HTTP 状态、最终地址和 UTM 校验；`brokenLinks` 与 `invalidUtmLinks` 仍分别提供问题清单。该流程只读。`first-link` 与 Banner UTM 修复仍只允许单站点。
-
-Popup 为单资源位。提交前先读取列表：无记录时直接新增；唯一记录的 `Period` 已过期时删除并回读确认后新增；未过期、日期无法解析或出现多条记录时停止并汇报。
-Popup 新建固定使用 Playwright 操作真实后台页面：填写表单、通过文件控件上传图片、点击 Submit，并在列表页点击 Enable；不调用创建、启用或图片上传接口模拟提交。
-
-内部 EZVIZ Banner UTM：
-
-```text
-utm_source={siteCode}_banner
-utm_medium=banner{position}
-utm_campaign=web_{siteCode}_banner
-```
-
-内部 EZVIZ Popup UTM：
-
-```text
-utm_source={siteCode}_popup
-utm_medium=popup
-utm_campaign=web_{siteCode}_popup
-```
-
-外部链接不自动添加 UTM。坏链只报告，不自动替换。
-普通 Banner 在所有站点（包括波兰站）默认插入第 1 位，UTM 使用 `banner1`。PC/Mobile 素材通过项目共用的带签名上传实现发送到文件服务；不要使用缺少签名参数的旧 `op_image` 直传格式。
-`/api/campaign/banner-fix-utm` 先以 `dryRun=1` 预览，按官网当前可见轮播顺序修正链接；后台定时隐藏的轮播不计入当前位置。保存发布后重新巡查，巡查页面请求使用一次性查询参数绕开旧缓存。
-
-DTC 专用入口固定站点为 `de/fr/es/it/nl`，不读取页面勾选站点和普通 Banner/Popup 表单。请求只需 `assetRootPath`、`onlineAtUtc`、`offlineAtUtc`；三项均为必填。`includeBanner=false` 或 `includePopup=false` 可只执行另一类资源，默认两类都执行；`bannerColor` 支持 `White`（默认）或 `Black`。Banner 使用后台当前 WebUploader 上传，标题固定为 `&nbsp;`，链接固定为 `https://www.ezviz.com/{siteCode}/store/topic/hot-sale` 后再添加 Banner UTM，`model` 映射为：`de=Angebote`、`fr=Promotion`、`es=Venta Especial`、`it=Offerte top`、`nl=Mega deal`；固定隐藏 More、新窗口打开并直接发布。Popup Name 使用对应 Model，Brief 为空，Web/Mobile 链接使用同一 Hot Sale 地址并添加 Popup UTM，展示范围为全站、频率为每日一次，创建后直接启用。素材根目录按国家代码、英文名、本地名或中文名分类，素材名或子目录名需包含 `banner-pc`、`banner-mobile`、`popup`。Mobile 缺失时回退 PC 图。单文件默认上限 10 MB，缺失、重复匹配或超限会跳过对应国家并返回原因，其他国家继续。先运行 `/api/campaign/dtc-assets` 或 `/api/campaign/dtc-plan`，确认清单后再运行 `/api/campaign/dtc-submit`。
-
 ## TDK
 
 | 方法 | 路径 | 状态 |
@@ -76,7 +31,7 @@ DTC 专用入口固定站点为 `de/fr/es/it/nl`，不读取页面勾选站点�
 | POST | `/api/campaign/wtb-restore` | 将指定渠道恢复为空或指定 URL，并回读 |
 | GET | `/api/campaign/wtb-reports/:filename` | 下载执行报告 |
 
-字段：`Product`、`Product Page URL`、`Channel`、`Purchasing Link`。像 TDK 一样，WTB 必须通过下拉框选择且一次只允许一个站点；`Product Page URL` 属于其他站点时停止执行。渠道先精确匹配，再做唯一模糊匹配。
+字段：`Product`、`Product Page URL`、`Channel`、`Purchasing Link`。像 TDK 一样，WTB 必须通过下拉框选择且一次只允许一个站点；`Product Page URL` 属于其他站点时停止执行。渠道先精确匹配，再做唯一模糊匹配。新版 Additional Information 的渠道名称可能显示为文本，提交按真实渠道名唯一定位链接框，只填写目标 URL，并在保存后通过 get-where-to-buy 回读。
 
 WTB 完整成功标准：后台保存回读通过，前台对应产品出现 `Buy` 按钮，点击后出现零售商弹窗，并且每个已配置平台都能点击且目标地址与期望地址匹配。前台验证优先使用 Excel 的 `Product Page URL`，后台产品列表和编辑模型中的链接仅作为备用候选。四项全部通过时状态为 `completed`；后台已写入但前台验证未通过时为 `configured_unverified`，不得报告为完整成功。
 
@@ -103,8 +58,9 @@ Blog HTML 图片标识：`POST /api/blog-ai-badge?text=AI%20GENERATED`，请求�
 | POST | `/api/detail-address-replacement/preview` | 读取多个产品 PC Details，返回旧地址命中路径和次数 |
 | POST | `/api/detail-address-replacement/submit` | 精确替换命中地址，保存后逐产品回读 |
 | GET | `/api/detail-address-replacement/template` | 下载“临时功能”七列表格模板 |
-| POST | `/api/specification/preview` | 预览，不提交 |
-| POST | `/api/specification/submit` | 写产品后台 |
+| POST | `/api/product-revision/selected-preview` | 只读预览已选的产品修订项目 |
+| POST | `/api/product-revision/selected-submit` | 按项目和站点执行已通过预览的产品修订 |
+| POST | `/api/product-revision/datasheet-upload` | 使用表单 `file` 字段暂存 PDF、XLS 或 XLSX，返回本地上传标识 |
 | POST | `/api/product-publishing/preview` | 在目标站读取国际产品复制源并预览上架，不提交 |
 | POST | `/api/product-publishing/submit` | 单站先按预览指纹核对语言包；默认按 Key 仅填空译文，`forceTranslationOverwrite=1` 时覆盖已有目标译文；预检通过后复制/更新产品并回读 |
 | POST | `/api/product-publishing/batch-preview` | 多产品、逐目标站预览上架；目标站已有同名产品时跳过复制，改为只预览资料/语言包更新，不提交 |
@@ -147,17 +103,6 @@ Detail 内容操作递归处理 `vm.pcView` 的字符串值，适用于 Overview
   "targetText": "<script>需要完整精确匹配的代码块</script>"
 }
 ```
-
-## 官网巡查
-
-| 方法 | 路径 |
-| --- | --- |
-| POST | `/api/ezviz-site-audit/product-taglines` |
-| POST | `/api/ezviz-site-audit/product-detail` |
-| POST | `/api/ezviz-site-audit/jobs` |
-| GET | `/api/ezviz-site-audit/jobs/:jobId` |
-| GET | `/api/ezviz-site-audit/schedule` |
-| POST | `/api/ezviz-site-audit/schedule/run` |
 
 ## 写操作检查表
 

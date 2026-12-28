@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>监测总览 · EZVIZ 监测中心</title>
+  <link rel="icon" href="./brand.svg">
+  <link rel="stylesheet" href="/assets/console-shell.css?v=3">
+  <link rel="stylesheet" href="/assets/console-toolbar.css?v=1">
+  <link rel="stylesheet" href="./base.css?v=console-toolbar-1">
+  <link rel="stylesheet" href="./dashboard.css?v=console-toolbar-1">
+  <link rel="stylesheet" href="./folds.css?v=console-toolbar-1">
+  <script type="module" src="./app.js?v=console-toolbar-1"></script>
+</head>
+<body class="console-layout monitor-layout has-console-toolbar">
+  <header class="top-navbar" role="banner">
+    <div class="navbar-left">
+      <button id="monitorMenuToggle" data-action="menu" class="console-menu-toggle" type="button" aria-controls="monitorSidebar" aria-expanded="false" aria-label="展开导航菜单">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="brand-lockup" aria-label="EZVIZ 工作台">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v6c0 5 3.4 7.7 8 9 4.6-1.3 8-4 8-9V7l-8-4Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+        </span>
+        <div class="brand-text">
+          <span class="brand-name">EZVIZ 工作台</span>
+          <span class="brand-sub">Global Ops &amp; Monitoring Console</span>
+        </div>
+      </div>
+      <span class="navbar-divider" aria-hidden="true"></span>
+      <nav class="top-nav-tabs" aria-label="主功能区">
+        <a href="/inline-packager.html" class="top-nav-tab">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>运营工具箱</span>
+        </a>
+        <div class="monitor-nav-wrap" id="monitorNavWrap">
+          <a href="/monitor/" class="top-nav-tab" aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+            <span>监测中心</span>
+            <span id="headerAlertCount" class="monitor-alert-badge" hidden>0</span>
+          </a>
+        </div>
+      </nav>
+    </div>
+    <div id="consoleToolbar" class="navbar-utilities"></div>
+    <div class="navbar-right">
+      <div id="connection" class="navbar-status-pill" role="status">
+        <span class="status-pulse-dot" aria-hidden="true"></span><span>正在连接</span>
+      </div>
+      <a class="navbar-ext-link" href="/google-data.html" aria-label="GA4 / GSC 看板"><span class="navbar-ext-text">GA4 / GSC 看板</span><span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <div class="app-shell">
+    <button class="console-scrim" type="button" data-action="menu" aria-label="关闭导航"></button>
+    <aside class="sidebar" id="monitorSidebar">
+      <nav class="sidebar-panel" aria-label="监测中心导航">
+        <div class="sidebar-section-head">
+          <span class="sidebar-section-badge">监测中心</span>
+        </div>
+        <div id="nav"></div>
+        <div class="monitor-sidebar-footer">
+          <button class="nav-item" type="button" data-action="settings"><svg class="icon"><use href="./icons.svg#Settings2"/></svg>面板设置</button>
+        </div>
+      </nav>
+    </aside>
+    <main class="content-area monitor-content">
+      <header class="console-page-header topbar">
+        <div class="monitor-page-heading">
+          <div class="console-breadcrumb">EZVIZ 工作台 / 监测中心</div>
+          <h1 id="title" class="page-title">监测总览</h1>
+        </div>
+        <button class="btn compact" id="fold-all" data-action="fold-all" hidden>展开全部</button>
+      </header>
+      <div id="errors" role="alert"></div>
+      <div id="content"><div class="empty">正在连接监测服务…</div></div>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>

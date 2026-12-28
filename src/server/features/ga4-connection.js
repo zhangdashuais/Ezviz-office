@@ -562,9 +562,22 @@ function createGa4Connection(options = {}) {
     };
   }
 
+  async function runCustomReport(id, body) {
+    return google(DATA_API + "/properties/" + propertyId(id) + ":runReport", body);
+  }
+
+  async function inspectUrlIndex(siteUrl, inspectionUrl) {
+    return google("https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", {
+      siteUrl: String(siteUrl || "").trim(),
+      inspectionUrl: String(inspectionUrl || "").trim()
+    });
+  }
+
   return {
     start,
     complete,
+    runCustomReport,
+    inspectUrlIndex,
     saveOAuthClient,
     saveServiceAccount,
     test,

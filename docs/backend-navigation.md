@@ -67,14 +67,9 @@ const wtbUrl = resolveShopNavigationUrl("where-to-buy");
 const popupUrl = resolveShopNavigationUrl("popup", { preferAutomationUrl: true });
 ```
 
-TDK 当前会从 `shop.ezvizlife.com/tdk/index` 跳转到 `new-eu-shop.ezvizlife.com/tdk/index`。Popup 自动化目前使用 `new-shop.ezvizlife.com/popup/index`，与旧侧栏路由 `/config/popup` 并存。Banner 从 `https://shop.ezvizlife.com/pages/index` 进入 Homepage 管理；若跳到新版 `new[-区域]-shop`，选唯一启用的首页模板（2026-11-16 国际站为 `web.index.index6`），通过 `/pages/editor?themeNo=...` 的 `swipeBanner (index)` 组件编辑，不进入 Custom Page。
+TDK 当前会从 `shop.ezvizlife.com/tdk/index` 跳转到 `new-eu-shop.ezvizlife.com/tdk/index`。
 
-普通 Banner 对所有站点（含波兰）插入轮播第 1 位；PC/Mobile 图片使用项目共用的带签名文件服务上传方式，避免旧版 `op_image` 参数被拒绝。
-Banner UTM 修复按前台当前可见顺序匹配后台轮播链接，兼容新版后台存储的 `/category/...` 相对链接并保留其相对格式，跳过定时隐藏的轮播；`banner-fix-utm` 可带 `dryRun=1` 只读预览。官网巡查请求带一次性查询参数，避免误读发布前的缓存页面。
-本地“指定国家 Banner / Popup 链接检查”使用独立的国家多选列表，支持任意勾选多个国家，也可全选或清空；默认同时检查 Banner 与 Popup，按站点汇总全部当前可见链接的 HTTP 状态、最终地址和 UTM 校验结果。该检查只读前台，不保存商城后台；读取首个跳转链接和修复 Banner UTM 仍要求只选择一个国家。
-新版 Banner 只调用 `website-theme/get-detail`、`modify`、`publish` 处理 `swipeBanner` 组件；保存前确认组件未被并发修改，保存后回读字段。旧版仍沿用 widget 接口。检查期间不要点击后台 Save/Publish。
 
-DTC 德法西意荷批量入口只要求本地素材绝对路径和统一上线/下线时间，并可在界面选择“Banner + Popup”“仅 Banner”或“仅 Popup”；选择 Banner 时还可指定 White / Black 字体颜色。它不读取普通 Banner/Popup 表单：标题固定为空白占位，Model 使用五国固定文案，链接固定为 `https://www.ezviz.com/{siteCode}/store/topic/hot-sale` 并分别添加 Banner/Popup UTM；Banner 通过后台当前 WebUploader 上传，默认隐藏 More、新窗口打开、直接发布，Popup 通过 Playwright 填写真实后台表单、文件控件上传图片、点击 Submit 并在列表页点击 Enable。接口可用 `includeBanner=false` 或 `includePopup=false` 只执行另一类资源，并用 `bannerColor=White|Black` 选择颜色。根目录下按 `de/fr/es/it/nl`（亦支持国家英文名、本地名和中文名）分类；文件名或子目录名用 `banner-pc`、`banner-mobile`、`popup` 标识用途。`POST /api/campaign/dtc-assets` 只读预检目录；单文件超过 10 MB、必需素材缺失或同一用途匹配多个文件时，该国家会被跳过并返回原因，不影响其他国家继续执行。
 
 ## 添加产品特殊入口
 
@@ -89,7 +84,9 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 
 “网站翻译表精简”用于处理同一 Excel 中并存的 Datasheet 与 Specification/Spec 工作表。页面自动读取首行语言表头，Datasheet 以单列为一个语言块，Specification 以相邻两列为一个语言块；用户可分别选择目标语言并下载两份文件。输出只保留英文和所选语言，Datasheet 额外保留字段键列，原有模板样式与字体颜色不改写。
 
-后台运营中的“全球站点修订”整合了 Specification 翻译和 Detail 批量替换。两种模式分别选择站点、预览和确认，切换时保留各自输入。
+后台运营中的“全球站点修订”提供“修订已上架产品”和“多产品相同内容修订”。修订已上架产品支持勾选同步 Details、只改 Specification 和只改语言包。一次预览后确认提交，按勾选项目依次处理并汇总各站点结果。
+
+独立 Datasheet 暂存接口为 `POST /api/product-revision/datasheet-upload`。使用 `multipart/form-data` 的 `file` 字段上传一份 PDF、XLS 或 XLSX，单文件最多 25 MiB。HTTP 201 返回 `result.uploadId`、`result.fileName` 和 `result.size`（字节）。文件位于本地 `runtime_uploads/<uploadId>`，进入工作台现有的七天清理流程。此接口仅暂存原文件，供后续接入。
 
 预览及上传结果发现英文原文不一致时，页面逐条显示全部差异的 Key、Datasheet 英文原文单元格及内容、站点语言包英文原文单元格及内容；默认只提示差异并保留站点英文原文。旧的只改语言包同步结果也显示同样的完整清单，不截断为前 50 条。
 单产品 Datasheet 语言包流程另提供默认关闭的“覆盖站点原有英文”复选框。预览和结果逐条列出英文差异的 Key、Datasheet 英文单元格与全文、站点语言包英文单元格与全文及处理方式；Datasheet 译文为空的行也列出英文差异，但该行不上传。默认以站点语言包英文为准，差异不阻止其他语种按 Key 上传非空译文。国际站选 `English (Source)` 且原文不一致时，默认同时保留站点英文原文与英文译文，避免把错误 Datasheet 英文写入译文列；读取语言包时源列必须选不可修改的 `en-US` 列，不把 `en-US(need translation)` 误作英文原文。勾选后重新预览，只把可写工作表中匹配 Key 的英文差异纳入待更新数；提交指纹包含覆盖选择，改变选项必须重预览。生成后和上传后均回读英文源列及译文列；`Sheet1` 仍受保护，缺少 Datasheet 英文原文时停止，不会静默清空站点英文。
@@ -106,7 +103,7 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 重复生成会读取输出目录中的既有 Datasheet 和备份，为 HTML 已引用但当前输出缺少的产品字段恢复源文案。
 页面开放 HTML、单产品 Excel、总语言包、样式模板、输出目录和最终保存文件六个可编辑路径。“同步所有默认路径”会一次保存全部字段到忽略 Git 的 `runtime/local-i18n-paths.json`，清空某个字段后同步即可恢复该项自动匹配。最终保存文件必须是绝对 `.xlsx` 路径并优先于输出目录；生成请求中的路径优先于已保存默认值，已保存默认值优先于内置自动匹配。自动匹配不到单产品 Excel 时仍执行 i18n 语言转换，只是不加载单产品历史字段作为参考；输出的语言列沿用样式模板。
 
-Detail 批量替换默认选择“全选”，可在一次预览中同时处理地址替换、代码块删除和 Product Album 高清图覆盖，也可切换为单项操作。替换前后值按精确文本处理，可填写完整 URL、相对路径或地址片段，不要求以 `http://` 或 `https://` 开头。七列 Excel 的 `Product_Album_Image` 可填写本机 `jpg/jpeg/png/webp` 绝对路径或 HTTPS 图片地址；预览只检查字段，提交时才上传并逐站回读。
+/api/detail-address-replacement 的预览、提交和模板接口继续兼容现有调用，并为一键同步 Details 提供 Product Album 高清图替换能力。接口接受七列 Excel，Product_Album_Image 可填写本机 jpg/jpeg/png/webp 绝对路径或 HTTPS 图片地址。预览检查字段，提交后逐站回读。
 
 “一键同步 Details”仅同步 Overview 时可直接执行，按站点展示变更片段和回读结果。附带高清图时须先预览。该功能固定以国际站同名产品为 Overview 源，并可选上传一张 Product Album 高清图。预览阶段只读取目标产品并检查高清图字段，不上传；提交阶段上传高清图并在每个目标站替换、回读。Specifications、语言包和 Product Description 保持不变。
 
@@ -159,7 +156,7 @@ HTML 文本节点中的换行、缩进和连续空格会压缩为单个空格后
 
 规格 HTML 的主图地址支持标准 `src` 以及常见懒加载属性 `data-src`、`data-original`、`data-lazy-src` 和 `srcset`。
 若源规格明确包含无地址的空图片占位标签，则视为源产品无规格图，目标规格会省略图片块；不会猜测或生成图片地址。
-后台产品资料操作页面用同一个操作类型下拉承载文件夹批量上架、源站同步修订、只改 Specification、只改语言包、多产品相同内容修订和产品下架；页面按模式显示必要字段。“只改语言包”留在当前页面，使用本页 Datasheet 输入和目标站点映射，仅更新语言包，不读取产品 Detail/Spec。只改 Specification 可上传欧洲云盘双工作表 Excel 并自动选择 Spec / Specification；只改语言包自动读取 Datasheet，普通单工作表文件也兼容。多产品相同部分修订可同时选择多个国家站点，对最多 50 个产品的 Detail 或 Specification 执行同一条精确删除/替换，也可只把 Specification 的 Custom Page Name 输入框修成站点固定文案，并按国家 × 产品逐项预览、保存和回读。直接修订接口可只更新 Basic Information 的 Product Description，或只更新 Specification 自定义字段名；Overview 与 Specification 内容会原样保留。
+“产品资料操作”提供文件夹批量上架、单产品上架和产品下架。“全球站点修订 → 产品修订”的“只改语言包”使用本页 Datasheet 和目标站点映射，仅更新语言包。“只改 Specification”可上传欧洲云盘双工作表 Excel 并自动选择 Spec / Specification。“多产品相同内容修订”可同时选择多个国家站点，对最多 50 个产品的 Detail 或 Specification 执行同一条精确删除或替换，也可只修订 Specification 的 Custom Page Name。直接修订接口可只更新 Basic Information 的 Product Description，或只更新 Specification 自定义字段名。
 
 文件夹批量上架遇到 Datasheet + Spec 双工作表 Excel 时，同时核对文件名和 Datasheet 首列首个有效产品 Key；Key 的末尾数字是字段序号，不属于产品型号。文件名尾部多余下载标识或词序不一致时可用 Key 收敛；实质型号不一致时保留文件名，不自动模糊选中 Kit/非 Kit 等相近产品。
 独立的 Spec 与 Datasheet 文件名中的下划线按单词空格处理；配对后以 Datasheet 文件名决定产品名，例如 `CB90x_Dual_4G_Kit_datasheet.xlsx` 识别为 `CB90x Dual 4G Kit`，不让缺少 `Dual` 的语言字段 Key 改写产品型号。
@@ -167,7 +164,7 @@ HTML 文本节点中的换行、缩进和连续空格会压缩为单个空格后
 已上架产品只需更新资料文案和语言包时，`/api/product-revision-sync/preview` 与 `/api/product-revision-sync/submit` 可传 `updateScope=specification-language`。该范围不读取或复制国际站源产品，明确保留目标站当前 Overview 和规格图；Product Description 若在 Datasheet 中存在或能由当前后台文案反查到唯一字段行，则按目标语种更新，缺失时才保留现值；Specification 自定义字段名按官网 tab 固定映射，HTML 顶部标题按规格内容标题映射，正文按目标语言列生成，并按稳定 Key 更新总语言包。新增语言键只追加到与本次既有键匹配最多的语言工作表，避免跨工作表重复。
 产品预览、修订、上架与回读查找产品时从 `https://shop.ezvizlife.com/goods/index` 发起。后台可能重定向到 `new-shop` 或区域新版的 `/goods/index`；最终地址、HTTP 状态及商品列表控件都验证通过才继续。旧版表格行和新版商品卡片均支持查找；真正的 404 或空后台壳仍停止。
 
-新版商品编辑页是 `/goods/edit/<goods_id>`，不再提供旧 Angular 的 `#replenish` 模型。商品预览通过经登录会话读取旧商品 JSON 接口 `/goods/edit-goods?goods_id=...`，并核对商品 ID 与名称；Overview 对应 `summary_intro`，Detail 自定义字段对应 `extra[].name_key/name_value`，Product Description 对应 `brief`。产品列表的精确搜索优先使用 `Product Name` 输入框，不使用分页数量输入框；缓存的编辑地址须重新核验，否则回到列表查找。空链接创建、产品下架、Detail 替换和产品修订预览均沿用这套读取与核验流程。Specification 批量翻译在新版列表通过 `get-goods-list` 分页读取商品，按 ID 回读详情。WTB 在新版编辑页通过 `get-where-to-buy` 读取购买渠道，提交时填写对应渠道的页面输入框并检查 `goods/modify` 结果。预览只读，提交路径仍需以具体商品的保存后回读为准。
+新版商品编辑页是 `/goods/edit/<goods_id>`，不再提供旧 Angular 的 `#replenish` 模型。商品预览通过经登录会话读取旧商品 JSON 接口 `/goods/edit-goods?goods_id=...`，并核对商品 ID 与名称；Overview 对应 `summary_intro`，Detail 自定义字段对应 `extra[].name_key/name_value`，Product Description 对应 `brief`。产品列表的精确搜索优先使用 `Product Name` 输入框，不使用分页数量输入框；缓存的编辑地址须重新核验，否则回到列表查找。空链接创建、产品下架、Detail 替换和产品修订预览均沿用这套读取与核验流程。WTB 在新版编辑页通过 `get-where-to-buy` 读取购买渠道，提交时按 Additional Information 中的渠道名称匹配可编辑的链接框，兼容名称显示为文本或输入框的页面。填写本次目标渠道后检查 `goods/modify` 结果。预览只读，提交路径仍需以具体商品的保存后回读为准。
 
 # 欧洲分类页与 Support 只读巡查
 

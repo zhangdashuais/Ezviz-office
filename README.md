@@ -1,8 +1,14 @@
 # Ezviz Office
 
-本项目是一个本地办公自动化工具，用于网站资料处理、商城后台配置、Banner / Popup 巡查、Spec 解析等内部工作流。
+本项目是一个本地办公自动化工具，用于网站资料处理、商城后台配置、上线计划监测、Spec 解析等内部工作流。
 
 新电脑获取源码请参阅 [Git 获取与更新说明](docs/git-source-install.md)；安装、配置、验证、回退与排障请参阅 [项目部署说明](项目部署说明.md)。本地服务仅监听 127.0.0.1，使用本机浏览器打开工作台。
+
+## 监测中心
+
+从工作台顶部进入「监测中心」，也可以直接打开同一端口下的 /monitor/。总览汇总上线计划、AI 额度、站点与 SEO、GA4 / GSC 预警和心跳状态。告警中心支持分组处理和恢复；上线状态写回仍需核对预览并确认。面板设置中可调整浏览器刷新频率、网页提醒和 Windows 桌面通知。
+
+GA4 / GSC 与上线计划使用同一套本地 Google 连接。AI 额度可使用本机 Codex 或 Antigravity CLI，Windows 下也可使用本机可信的 QuotaMonitor.exe。运营工具箱「后台运营 → TDK 配置」使用已登录的 Antigravity CLI 生成文案。审核工作簿的「TDK配置」工作表可在同一入口切换到「商城 TDK 提交」进行预检和提交。
 
 ## TDK 配置通道
 
@@ -35,9 +41,9 @@ http://localhost:3217/inline-packager.html
 
 ## 项目内配置
 
-Banner / Popup 的站点清单与 UTM 规则位于 `config/banner-check.json`，巡查脚本位于 `scripts/check-homepage-campaign-rendered.mjs`。项目运行不再依赖外部 `Website-backend` 文件夹。
+商品操作、WTB 和 TDK 共用的站点清单位于 `config/banner-check.json`，独立的活动链接检查脚本位于 `scripts/check-homepage-campaign-rendered.mjs`。项目运行不再依赖外部 `Website-backend` 文件夹。
 
-如需临时使用另一份站点配置，可以设置 `EZVIZ_CAMPAIGN_CONFIG` 环境变量覆盖默认文件。
+如需临时使用另一份站点配置，可以设置 `EZVIZ_CAMPAIGN_CONFIG` 环境变量覆盖默认站点配置。
 
 ## 账号密码表
 
