@@ -8,6 +8,10 @@ const {
   ensureMarker,
   restoreAmpersands,
   compactCssForUpload,
+  classifyBottomScript,
+  isTrustedDirectScriptHost,
+  isNoConflictInlineScript,
+  buildScriptBlock,
   wrap
 } = require("../../../办公软件/111/src/inline-output.js");
 
@@ -35,6 +39,45 @@ test("compacts only the CSS upload copy to avoid text/plain content sniffing", (
     compactCssForUpload(css),
     ".hero { color: red; } @media (max-width: 767px) { .hero { display: none; } }"
   );
+});
+
+test("classifies bottom scripts and trusted script hosts accurately", () => {
+  assert.equal(classifyBottomScript(""), "inline");
+  assert.equal(classifyBottomScript("https://d3e54v103j8qbb.cloudfront.net/js/jquery-3.5.1.min.js"), "jquery");
+  assert.equal(classifyBottomScript("js/jquery-custom.js"), "jquery");
+  assert.equal(classifyBottomScript("js/webflow.js"), "webflowjs");
+  assert.equal(classifyBottomScript("./assets/webflow.js?v=1"), "webflowjs");
+  assert.equal(classifyBottomScript("js/gsap.min.js"), "thirdparty");
+
+  assert.equal(isTrustedDirectScriptHost("https://mfs.ezvizlife.com/a.js"), true);
+  assert.equal(isTrustedDirectScriptHost("https://www.ezviz.com/a.js"), true);
+  assert.equal(isTrustedDirectScriptHost("https://mfs.beansview.com/a.js"), true);
+  assert.equal(isTrustedDirectScriptHost("https://cdn.example.com/a.js"), false);
+
+  assert.equal(isNoConflictInlineScript("var jq_1 = $.noConflict(true);window.$ = window.jQuery = jq_1;"), true);
+  assert.equal(isNoConflictInlineScript("window.$ = window.jQuery = jq_1;"), true);
+  assert.equal(isNoConflictInlineScript("console.log('custom init');"), false);
+});
+
+test("builds BV script block without EZVIZ jQuery noConflict wrapper", () => {
+  const bvBlock = buildScriptBlock({
+    platform: "bv",
+    webflowJsUrl: "https://mfs.beansview.com/webflow.js",
+    thirdPartyScriptUrls: ["https://mfs.beansview.com/custom.js"]
+  });
+  assert.equal(
+    bvBlock,
+    '<script src="https://mfs.beansview.com/webflow.js" type="text/javascript"></script>\n<script src="https://mfs.beansview.com/custom.js" type="text/javascript"></script></div>'
+  );
+  assert.equal(buildScriptBlock({ platform: "bv" }), "</div>");
+
+  const ezvizBlock = buildScriptBlock({
+    platform: "ezviz",
+    webflowJsUrl: "https://mfs.ezvizlife.com/webflow.js"
+  });
+  assert.match(ezvizBlock, /var jq_1 = \$\.noConflict\(true\)/);
+  assert.match(ezvizBlock, /ovsmall-statics\.ezvizlife\.com/);
+  assert.match(ezvizBlock, /<script src="https:\/\/mfs\.ezvizlife\.com\/webflow\.js" type="text\/javascript"><\/script>/);
 });
 
 test("wraps inline output with optional head and body tags", () => {

@@ -6,13 +6,16 @@ const {
   WEBFLOW_UPLOAD_API,
   createServiceUploadToken,
   createWebflowUploadToken,
+  getPublicWebflowUploadConfig,
   getWebflowUploadSecret,
   normalizeWebflowAssetUrl,
+  normalizeWebflowPlatform,
   uploadWebflowAssetBuffer,
   validateWebflowUploadTarget
 } = require("../features/webflow-asset-upload");
 
 const MAX_REMOTE_IMAGE_BYTES = 25 * 1024 * 1024;
+const MAX_REMOTE_SCRIPT_BYTES = 10 * 1024 * 1024;
 const IMAGE_MIME_TO_EXT = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -22,12 +25,12 @@ const FS_UPLOAD_URL = "https://fs.ezvizlife.com/upload.php";
 const SHOP_FS_TOKEN_URL = "https://sgpshop-api.ezvizlife.com/system/get-fs-token";
 let cachedShopApiHeaders = null;
 
-async function uploadBufferToFs(target, buffer, file) {
-  return uploadWebflowAssetBuffer(buffer, file, target);
+async function uploadBufferToFs(target, buffer, file, options = {}) {
+  return uploadWebflowAssetBuffer(buffer, file, target, options);
 }
 
-async function uploadToFs(target, file) {
-  return uploadBufferToFs(target, fs.readFileSync(file.path), file);
+async function uploadToFs(target, file, options = {}) {
+  return uploadBufferToFs(target, fs.readFileSync(file.path), file, options);
 }
 
 function normalizeShopUploadCredentials(payload) {
@@ -219,6 +222,24 @@ function validateRemoteImageUrl(rawUrl) {
   return parsed;
 }
 
+function validateRemoteScriptUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  const normalized = trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
+  const parsed = new URL(normalized);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new Error("远程脚本地址必须是无账号信息的 HTTPS 地址。");
+  }
+  if (parsed.port && parsed.port !== "443") {
+    throw new Error("远程脚本地址只允许使用 HTTPS 默认端口。");
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")
+    || (net.isIP(hostname) && isPrivateAddress(hostname))) {
+    throw new Error("远程脚本地址不能指向本机或内网地址。");
+  }
+  return parsed;
+}
+
 async function assertPublicHost(parsed) {
   const addresses = await dns.lookup(parsed.hostname, { all: true });
   if (!addresses.length || addresses.some(({ address }) => isPrivateAddress(address))) {
@@ -270,9 +291,57 @@ async function downloadRemoteImage(rawUrl) {
   throw new Error("下载 Product Album 图片失败。");
 }
 
+async function downloadRemoteScript(rawUrl) {
+  let current = validateRemoteScriptUrl(rawUrl);
+  for (let redirectCount = 0; redirectCount <= 5; redirectCount += 1) {
+    await assertPublicHost(current);
+    const response = await fetch(current, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(30000)
+    });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location || redirectCount === 5) throw new Error("远程脚本地址重定向次数过多。");
+      current = validateRemoteScriptUrl(new URL(location, current).href);
+      continue;
+    }
+    if (!response.ok) throw new Error(`下载远程脚本失败：HTTP ${response.status}`);
+
+    const contentLength = Number(response.headers.get("content-length") || 0);
+    if (contentLength > MAX_REMOTE_SCRIPT_BYTES) throw new Error("远程脚本不能超过 10 MB。");
+
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_REMOTE_SCRIPT_BYTES) {
+        await reader.cancel();
+        throw new Error("远程脚本不能超过 10 MB。");
+      }
+      chunks.push(Buffer.from(value));
+    }
+    let fileName = path.basename(current.pathname).replace(/[^a-zA-Z0-9._-]/g, "_") || "script.js";
+    if (!/\.js$/i.test(fileName)) fileName += ".js";
+    return {
+      buffer: Buffer.concat(chunks),
+      file: { originalname: fileName, mimetype: "text/javascript" }
+    };
+  }
+  throw new Error("下载远程脚本失败。");
+}
+
 async function uploadUrlToFs(target, rawUrl) {
   const downloaded = await downloadRemoteImage(rawUrl);
   return uploadBufferToFs(target, downloaded.buffer, downloaded.file);
+}
+
+async function uploadRemoteScriptToFs(target, rawUrl, options = {}) {
+  const downloaded = await downloadRemoteScript(rawUrl);
+  const result = await uploadBufferToFs(target, downloaded.buffer, downloaded.file, options);
+  return { ...result, fileName: downloaded.file.originalname };
 }
 
 function registerAssetUploadRoutes(app, {
@@ -284,14 +353,37 @@ function registerAssetUploadRoutes(app, {
   readCampaignConfig,
   getCampaignSites
 }) {
+  app.get("/api/assets/webflow-config", async (_req, res) => {
+    try {
+      const config = await getPublicWebflowUploadConfig();
+      res.json({ ok: true, ...config });
+    } catch (error) {
+      res.status(502).json({ ok: false, error: error?.message || String(error) });
+    }
+  });
+
   app.post("/api/assets/upload-image", upload.single("file"), async (req, res) => {
     try {
       if (!req.file?.path || !fs.existsSync(req.file.path)) {
         throw new Error("No file received for upload.");
       }
+      const platform = normalizeWebflowPlatform(req.body?.platform);
       const target = validateWebflowUploadTarget(req.body?.uploadApi || WEBFLOW_UPLOAD_API);
-      const result = await uploadToFs(target, req.file);
-      res.json({ ok: true, url: result.url, payload: result.payload });
+      const result = await uploadToFs(target, req.file, { platform });
+      res.json({ ok: true, url: result.url, payload: result.payload, platform: result.platform });
+    } catch (error) {
+      res.status(400).json({ ok: false, error: error?.message || String(error) });
+    }
+  });
+
+  app.post("/api/assets/upload-remote-script", async (req, res) => {
+    try {
+      const rawUrl = req.body?.url;
+      if (!rawUrl) throw new Error("请提供远程脚本地址。");
+      const platform = normalizeWebflowPlatform(req.body?.platform || "bv");
+      const target = validateWebflowUploadTarget(req.body?.uploadApi || WEBFLOW_UPLOAD_API);
+      const result = await uploadRemoteScriptToFs(target, rawUrl, { platform });
+      res.json({ ok: true, url: result.url, fileName: result.fileName, platform: result.platform });
     } catch (error) {
       res.status(400).json({ ok: false, error: error?.message || String(error) });
     }
@@ -328,6 +420,7 @@ module.exports = {
   registerAssetUploadRoutes,
   uploadToFs,
   uploadUrlToFs,
+  uploadRemoteScriptToFs,
   uploadDocumentToFs,
   isPdfDocument,
   buildDocumentListHtml,
@@ -338,5 +431,6 @@ module.exports = {
   shopApiHeadersFromRequest,
   uploadImageWithShopToken,
   validateRemoteImageUrl,
+  validateRemoteScriptUrl,
   isPrivateAddress
 };

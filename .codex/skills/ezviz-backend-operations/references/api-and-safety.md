@@ -67,6 +67,7 @@ Blog HTML 图片标识：`POST /api/blog-ai-badge?text=AI%20GENERATED`，请求�
 | POST | `/api/product-publishing/batch-submit` | 逐站合并语言包并回读；默认仅填空译文，`forceTranslationOverwrite=1` 时覆盖已有目标译文；仅对语言包通过且该产品预览通过的站点继续复制/更新 |
 
 产品上架的“强制覆盖已有译文”默认关闭；批量上架页面先预览现有译文与候选译文的对比，再在结果区显示此选项。切换选项自动重新预览，预览、提交必须使用相同的 `forceTranslationOverwrite` 值。无论是否开启，英文源列和语言包 `Sheet1` 都必须保持不变：预览时若待写单元格或新字段会落入 `Sheet1`，直接停止；生成后还要逐格比对 `Sheet1`，不一致不得上传。
+英文站点（如 `hq/us/uk/eu/ca/au/in/my/af/sas`）在产品上架模式下可直接使用 Datasheet 第 2 列英文原文。页面将该列显示为虚拟译文列 `English (Source)`；服务端只把它作为目标站英文译文候选和 Product Description 来源，不覆盖后台英文原文列，并继续禁止修改 `Sheet1`。若 Datasheet 已提供明确的 English / en-US 译文列，则优先使用该实际列，不重复添加虚拟列。
 
 批量产品上架的 Product Support 绑定默认开启，预览与提交必须使用相同的 `bindProductSupport` 值。只允许在 `/support/inter-goods-list` 中取得唯一的精确名称候选，并在 `/support/goods-list` 中取得唯一的目标商城产品；缺失或重名时不得模糊猜测。写入 `/support/edit-config` 后必须重新读取目标分页核对绑定。绑定失败只作为独立告警，不得把已成功的复制、内容保存或语言包上传回滚或误报为失败。
 | POST | `/api/product-empty-link/preview` | 国际站产品空链接只读预览：读取参考产品配置并检查新产品重名 |

@@ -1,21 +1,25 @@
 (function () {
-  const ids = {
-    wtbSiteSelect: "wtbSiteSelect",
-    wtbShopUsername: "wtbShopUsernameInput",
-    wtbShopPassword: "wtbShopPasswordInput",
-    wtbProductName: "wtbProductNameInput",
-    wtbPlatform: "wtbPlatformInput",
-    wtbUrl: "wtbUrlInput",
-    wtbExcel: "wtbExcelInput",
-    wtbBuildPlan: "wtbBuildPlanBtn",
-    wtbSubmit: "wtbSubmitBtn",
-    wtbStatus: "wtbStatus",
-    wtbOutput: "wtbOutput"
+  const serviceBase = location.origin && location.origin !== "null" ? location.origin : "http://localhost:3217";
+  const el = {
+    wtbSiteSelect: document.getElementById("wtbSiteSelect"),
+    wtbStatus: document.getElementById("wtbStatus"),
+    wtbOutput: document.getElementById("wtbOutput"),
+    wtbShopUsername: document.getElementById("wtbShopUsernameInput"),
+    wtbShopPassword: document.getElementById("wtbShopPasswordInput"),
+    wtbProductName: document.getElementById("wtbProductNameInput"),
+    wtbPlatform: document.getElementById("wtbPlatformInput"),
+    wtbUrl: document.getElementById("wtbUrlInput"),
+    wtbExcel: document.getElementById("wtbExcelInput"),
+    wtbBuildPlan: document.getElementById("wtbBuildPlanBtn"),
+    wtbSubmit: document.getElementById("wtbSubmitBtn")
   };
-  const el = Object.fromEntries(Object.entries(ids).map(([key, id]) => [key, document.getElementById(id)]));
-  if (!Object.values(el).every(Boolean)) return;
+
+  if (!el.wtbSiteSelect || !el.wtbOutput || !el.wtbBuildPlan || !el.wtbSubmit) return;
+
+  let sites = [];
 
   function setWtbStatus(message, type) {
+    if (!el.wtbStatus) return;
     el.wtbStatus.textContent = message;
     el.wtbStatus.className = "status" + (type ? " " + type : "");
   }
@@ -26,51 +30,75 @@
   }
 
   function revealWtbOutput() {
-    el.wtbStatus.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (el.wtbStatus) el.wtbStatus.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function selectedWtbSiteCode() {
+    return el.wtbSiteSelect ? el.wtbSiteSelect.value : "";
+  }
+
+  function renderWtbSites() {
+    if (!sites.length) {
+      el.wtbSiteSelect.innerHTML = '<option value="">没有读取到站点</option>';
+      return;
+    }
+    const enabledSites = sites.filter((site) => site.enabled !== false);
+    el.wtbSiteSelect.innerHTML = "";
+    enabledSites.forEach((site) => {
+      const option = document.createElement("option");
+      option.value = site.siteCode;
+      option.textContent = site.name + " (" + site.siteCode + ")";
+      el.wtbSiteSelect.appendChild(option);
+    });
+    if (enabledSites.some((site) => site.siteCode === "hq")) el.wtbSiteSelect.value = "hq";
   }
 
   async function loadSites() {
-    el.wtbSiteSelect.disabled = true;
     setWtbStatus("正在加载站点配置...");
     try {
-      const response = await fetch("/api/campaign/sites");
+      const response = await fetch(serviceBase + "/api/campaign/sites");
       const payload = await response.json();
       if (!response.ok || !payload.ok) throw new Error(payload.error || "站点加载失败");
-      const sites = (payload.sites || []).filter((site) => site.enabled !== false);
-      el.wtbSiteSelect.replaceChildren();
-      for (const site of sites) {
-        el.wtbSiteSelect.add(new Option(site.name + " (" + site.siteCode + ")", site.siteCode));
-      }
-      if (!sites.length) el.wtbSiteSelect.add(new Option("没有读取到站点", ""));
-      if (sites.some((site) => site.siteCode === "hq")) el.wtbSiteSelect.value = "hq";
+      sites = payload.sites || [];
+      renderWtbSites();
       setWtbStatus("站点已加载：" + sites.length + " 个。", "ok");
     } catch (error) {
-      setWtbStatus("站点加载失败：" + error.message, "warn");
-    } finally {
-      el.wtbSiteSelect.disabled = false;
+      setWtbStatus("站点加载失败：" + (error.message || error), "warn");
     }
   }
 
+  function appendFile(formData, key, input) {
+    const file = input && input.files && input.files[0];
+    if (file) formData.append(key, file, file.name);
+  }
+
   function wtbFormData() {
-    const siteCode = el.wtbSiteSelect.value;
+    const siteCode = selectedWtbSiteCode();
     if (!siteCode) throw new Error("请选择一个国家站点。");
     const formData = new FormData();
     formData.append("sites", JSON.stringify([siteCode]));
-    formData.append("shopUsername", el.wtbShopUsername.value.trim());
-    formData.append("shopPassword", el.wtbShopPassword.value);
-    formData.append("productName", el.wtbProductName.value.trim());
-    formData.append("platform", el.wtbPlatform.value.trim());
-    formData.append("url", el.wtbUrl.value.trim());
-    const excel = el.wtbExcel.files[0];
-    if (excel) formData.append("excel", excel, excel.name);
+    formData.append("shopUsername", el.wtbShopUsername ? el.wtbShopUsername.value.trim() : "");
+    formData.append("shopPassword", el.wtbShopPassword ? el.wtbShopPassword.value : "");
+    formData.append("productName", el.wtbProductName ? el.wtbProductName.value.trim() : "");
+    formData.append("platform", el.wtbPlatform ? el.wtbPlatform.value.trim() : "");
+    formData.append("url", el.wtbUrl ? el.wtbUrl.value.trim() : "");
+    appendFile(formData, "excel", el.wtbExcel);
     return formData;
   }
 
   async function postForm(url, formData) {
-    const response = await fetch(url, { method: "POST", body: formData });
+    let response;
+    try {
+      response = await fetch(serviceBase + url, {
+        method: "POST",
+        body: formData
+      });
+    } catch (error) {
+      throw new Error("无法连接本地服务 " + serviceBase + "，请确认项目已启动并用 http://localhost:3217/inline-packager.html 打开页面。原始错误：" + (error.message || error));
+    }
     const payload = await response.json().catch(() => null);
     if (!payload) throw new Error("接口没有返回 JSON，HTTP " + response.status);
-    if (!response.ok || payload.ok === false) throw new Error(payload.error || "接口执行失败。");
+    if (!response.ok || payload.ok === false) throw new Error(payload.error || "接口执行失败");
     return payload;
   }
 
@@ -159,6 +187,7 @@
       el.wtbBuildPlan.disabled = false;
     }
   }
+
   async function submitWtb() {
     el.wtbSubmit.disabled = true;
     setWtbStatus("正在执行 WTB 后台配置。保存后会返回所选站点验证 Buy 按钮、零售商弹窗和平台跳转...");

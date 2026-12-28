@@ -215,12 +215,12 @@
     }
 
     if (kpiInterval) {
-      kpiInterval.textContent = `每 ${currentMonitor?.intervalDays || 7} 天`;
+      kpiInterval.textContent = `每 ${currentMonitor?.intervalDays || 2} 天`;
     }
     if (kpiNextRun) {
       kpiNextRun.textContent = currentMonitor?.nextRunAt
         ? `下次：${formatShortTime(currentMonitor.nextRunAt)}`
-        : "每周自动执行";
+        : "每 2 天自动执行";
     }
   }
 
@@ -354,7 +354,7 @@
     if (popoverMeta) {
       popoverMeta.textContent = currentMonitor?.lastFinishedAt
         ? `上次监测：${formatShortTime(currentMonitor.lastFinishedAt)}`
-        : "每周自动监测";
+        : "每 2 天自动监测";
     }
 
     if (!currentMonitor) {
@@ -665,12 +665,12 @@
     updateRestoreButtons();
 
     const sourceLabel = monitor.lastSource === "schedule"
-      ? "每周定时自动"
+      ? "定时自动"
       : monitor.lastSource === "manual"
         ? "手动触发"
         : "";
     const chips = [
-      `<span class="diff-chip is-muted">周期：每 ${escapeHtml(monitor.intervalDays || 7)} 天自动监测</span>`,
+      `<span class="diff-chip is-muted">周期：每 ${escapeHtml(monitor.intervalDays || 2)} 天自动监测</span>`,
       `<span class="diff-chip is-muted">上次更新：${escapeHtml(formatTime(monitor.lastFinishedAt))}${sourceLabel ? `（${sourceLabel}）` : ""}</span>`,
       `<span class="diff-chip is-muted">下次自动监测：${escapeHtml(formatTime(monitor.nextRunAt))}</span>`
     ];
@@ -697,7 +697,7 @@
         setStatus(`监测完成：已扫描 ${result.totalSheets} 个区域共 ${result.totalRowsChecked} 行，未发现异常。`, "ok");
       }
     } else {
-      setStatus("定时监测已启用（每周一次），可点击上方监测按钮马上检查当前表格状态。");
+      setStatus("定时监测已启用（每 2 天一次），可点击上方监测按钮马上检查当前表格状态。");
     }
 
     renderFilterOptions(result);

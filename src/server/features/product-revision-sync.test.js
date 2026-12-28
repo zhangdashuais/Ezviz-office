@@ -16,6 +16,9 @@ const {
   isSpecificationOnly,
   isLanguagePackageOnly,
   isForceTranslationOverwrite,
+  isRedOnlyLanguage,
+  isRedOnlySpec,
+  isSkipReadbackVerification,
   usesPublishingLanguageRules,
   effectiveProductDescriptionForScope,
   normalizeInternationalImageUrl,
@@ -55,6 +58,53 @@ test("new selectable sites have language and Specification mappings", () => {
   assert.equal(SITE_SPECIFICATION_TITLES.sas, "Specifications");
   assert.equal(SITE_SPECIFICATION_TITLES.hu, "Műszaki adatok");
   assert.equal(SITE_SPECIFICATION_TITLES.gr, "Προδιαγραφές");
+});
+
+test("my, id, and in sites use English and Specification field title while still recognizing legacy Spesifikasi fields", () => {
+  ["my", "id", "in"].forEach((siteCode) => {
+    assert.deepEqual(SITE_LANGUAGE_NEEDLES[siteCode], ["english"]);
+    assert.equal(SITE_SPECIFICATION_TITLES[siteCode], "Specifications");
+    assert.equal(specificationTitleForSite(siteCode), "Specifications");
+    assert.equal(specificationFieldTitleForSite(siteCode), "Specification");
+  });
+  ["hq", "us", "ca", "au", "uk", "eu", "af", "sas"].forEach((siteCode) => {
+    assert.equal(specificationFieldTitleForSite(siteCode), "Specification");
+  });
+  const parsedWorkbook = {
+    languages: [
+      { header: "1_English (English-英文)", index: 0, title: "Specifications", rows: [] },
+      { header: "36_indonesia(Indonesian-印尼语)", index: 1, title: "Spesifikasi", rows: [] }
+    ]
+  };
+  ["my", "id", "in"].forEach((siteCode) => {
+    assert.equal(resolveWorkbookLanguage(parsedWorkbook, { siteCode }).header, "1_English (English-英文)");
+  });
+  assert.equal(findSpecificationDetailField([{ name: "Spesifikasi", value: "<table></table>" }])?.name, "Spesifikasi");
+});
+
+test("revision option helpers parse red-only and skip-readback flags safely", () => {
+  assert.equal(isRedOnlyLanguage({}), false);
+  assert.equal(isRedOnlyLanguage({ redOnlyLanguage: "1" }), true);
+  assert.equal(isRedOnlySpec({ redOnlySpec: "true" }), true);
+  assert.equal(isRedOnlySpec({ redOnlySpec: "0" }), false);
+  assert.equal(isSkipReadbackVerification({ skipReadbackVerification: "on" }), true);
+  assert.equal(isSkipReadbackVerification({}), false);
+});
+
+test("parseSpecificationWorkbook records Excel formula errors like #VALUE! for warning", () => {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["1_English (English-英文)", ""],
+    ["Specifications", ""],
+    ["Color", "#VALUE!"],
+    ["Panel Size", "360 x 67 x 27 mm"]
+  ]);
+  XLSX.utils.book_append_sheet(wb, ws, "Spec");
+  const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+  const parsed = parseSpecificationWorkbook(buf);
+  assert.equal(parsed.languages[0].formulaErrors.length, 1);
+  assert.equal(parsed.languages[0].formulaErrors[0].value, "#VALUE!");
+  assert.equal(parsed.languages[0].formulaErrors[0].rowNumber, 3);
 });
 
 test("new editor revision payload changes only requested product fields", () => {

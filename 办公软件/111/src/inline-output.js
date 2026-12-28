@@ -120,6 +120,67 @@
     return String(content || "").replace(/\s*\n\s*/g, " ").trim();
   }
 
+  function classifyBottomScript(src) {
+    const raw = String(src || "").trim();
+    if (!raw) return "inline";
+    const lower = raw.toLowerCase();
+    if (lower.includes("d3e54v103j8qbb.cloudfront.net") || lower.includes("jquery")) {
+      return "jquery";
+    }
+    const clean = raw.split(/[?#]/, 1)[0].toLowerCase();
+    if (clean === "js/webflow.js" || clean.endsWith("/webflow.js") || clean === "webflow.js") {
+      return "webflowjs";
+    }
+    return "thirdparty";
+  }
+
+  function isTrustedDirectScriptHost(url) {
+    const match = String(url || "").trim().match(/^(?:https?:)?\/\/([^/?#]+)/i);
+    if (!match) return false;
+    const host = match[1].toLowerCase().replace(/:\d+$/, "");
+    return ["ezvizlife.com", "ezviz.com", "beansview.com"].some(
+      (domain) => host === domain || host.endsWith(`.${domain}`)
+    );
+  }
+
+  function isNoConflictInlineScript(code) {
+    const trimmed = String(code || "").trim();
+    if (!trimmed) return false;
+    return /\$\.noConflict\s*\(\s*true\s*\)/.test(trimmed)
+      || /^(?:var\s+jq_[13]\s*=|window\.\$\s*=\s*window\.jQuery\s*=\s*jq_[13]\s*;?)$/.test(trimmed);
+  }
+
+  function buildScriptBlock({
+    platform = "ezviz",
+    webflowJsUrl = "",
+    webflowScriptType = "text/javascript",
+    thirdPartyScriptUrls = [],
+    jqueryUrl = "https://ovsmall-statics.ezvizlife.com/ovs_mall/web/js/widget/jquery/3.5.1/jquery.js"
+  } = {}) {
+    const typeAttr = webflowScriptType || "text/javascript";
+    const extraTags = (thirdPartyScriptUrls || [])
+      .filter(Boolean)
+      .map((url) => `<script src="${url}" type="text/javascript"></script>`);
+
+    if (String(platform || "ezviz").trim().toLowerCase() === "bv") {
+      const tags = [];
+      if (webflowJsUrl) {
+        tags.push(`<script src="${webflowJsUrl}" type="${typeAttr}"></script>`);
+      }
+      tags.push(...extraTags);
+      return tags.length ? `${tags.join("\n")}</div>` : "</div>";
+    }
+
+    return [
+      "<script>var jq_1 = $.noConflict(true);window.$ = window.jQuery = jq_1;</script>",
+      `<script src="${jqueryUrl}"></script>`,
+      "<script>var jq_3 = $.noConflict(true);window.$ = window.jQuery = jq_3;</script>",
+      `<script src="${webflowJsUrl}" type="${typeAttr}"></script>`,
+      ...extraTags,
+      "<script>window.$ = window.jQuery = jq_1;</script></div>"
+    ].join("\n");
+  }
+
   function wrap(content, headContent, options = {}) {
     const body = options.includeBody ? `<body>\n${content}\n</body>` : content;
     const head = options.includeHead ? `<head>\n${headContent}\n</head>` : "";
@@ -133,6 +194,10 @@
     ensureMarker,
     restoreAmpersands,
     compactCssForUpload,
+    classifyBottomScript,
+    isTrustedDirectScriptHost,
+    isNoConflictInlineScript,
+    buildScriptBlock,
     wrap
   };
 });

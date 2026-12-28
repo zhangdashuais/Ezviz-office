@@ -24,6 +24,14 @@ const {
   mergeMobileBreakpointsInStyleTags
 } = require("../../../办公软件/111/src/css-scope");
 const { productSupportBindingEnabled } = require("./product-support-binding");
+const { isLaunchingPlanSyncEnabled } = require("./launching-plan-publish-sync");
+const {
+  extractRedMarksFromWorkbook,
+  filterDatasheetRedRows,
+  applyRedSpecRowsToCurrentHtml
+} = require("./excel-red-marks");
+
+const SPEC_FORMULA_ERROR_PATTERN = /^#(?:VALUE!|REF!|NAME\?|DIV\/0!|N\/A|NUM!|NULL!)$/i;
 
 const SITE_LANGUAGE_NEEDLES = {
   hq: ["english"],
@@ -53,7 +61,7 @@ const SITE_LANGUAGE_NEEDLES = {
   vn: ["vietnamese", "tiếng việt"],
   jp: ["japanese", "日本語"],
   kr: ["korean", "한국어"],
-  id: ["indonesian", "indonesia"],
+  id: ["english"],
   br: ["brazilian portuguese", "português - brazil"],
   la: ["spanish(latin)", "latinoamérica"],
   arg: ["spanish(latin)", "latinoamérica"],
@@ -69,7 +77,7 @@ const SITE_SPECIFICATION_TITLES = {
   la: "Especificaciones", arg: "Especificaciones", es: "Especificaciones",
   br: "Especificações",
   th: "ข้อมูลจำเพาะ",
-  id: "Spesifikasi",
+  id: "Specifications",
   vn: "Thông số kỹ thuật",
   jp: "仕様",
   kr: "사양",
@@ -90,6 +98,9 @@ const SITE_SPECIFICATION_TITLES = {
 
 const SITE_SPECIFICATION_FIELD_TITLES = {
   ...SITE_SPECIFICATION_TITLES,
+  hq: "Specification", us: "Specification", ca: "Specification", in: "Specification",
+  au: "Specification", my: "Specification", id: "Specification", uk: "Specification",
+  eu: "Specification", af: "Specification", sas: "Specification",
   de: "Technische Daten",
   th: "รายละเอียด",
   cz: "Technické údaje"
@@ -106,10 +117,10 @@ function specificationTitleForSite(siteCode, fallback = "Specifications") {
     || "Specifications";
 }
 
-function specificationFieldTitleForSite(siteCode, fallback = "Specifications") {
+function specificationFieldTitleForSite(siteCode, fallback = "Specification") {
   return SITE_SPECIFICATION_FIELD_TITLES[normalize(siteCode).toLowerCase()]
     || normalize(fallback)
-    || "Specifications";
+    || "Specification";
 }
 
 const SPECIFICATION_DETAIL_FIELD_NAMES = [
@@ -133,6 +144,7 @@ const SPECIFICATION_DETAIL_FIELD_NAMES = [
   "specyfikacje",
   "specificații",
   "specificatii",
+  "spesifikasi",
   "presupuesto",
   "รายละเอียด",
   "สเปค",
@@ -313,15 +325,22 @@ function parseSpecificationWorkbook(input) {
     );
     if (!header) continue;
     const rows = [];
+    const formulaErrors = [];
     for (let row = range.s.r + 1; row <= range.e.r; row += 1) {
       const items = [];
       for (let column = startColumn; column <= Math.min(startColumn + 1, range.e.c); column += 1) {
         const address = XLSX.utils.encode_cell({ r: row, c: column });
         const cell = sheet[address];
         if (!cell || mergedCells.has(`${row}:${column}`)) continue;
+        const cellText = cell.w != null ? cell.w : cell.v;
+        if (SPEC_FORMULA_ERROR_PATTERN.test(normalize(cellText))) {
+          formulaErrors.push({ rowNumber: row + 1, column, address, value: normalize(cellText) });
+        }
         items.push({
           name: `${column === startColumn ? "A" : "B"}${row + 1}`,
-          value: cell.w != null ? cell.w : cell.v,
+          rowNumber: row + 1,
+          column,
+          value: cellText,
           unitMerge: mergeMap.get(`${row}:${column}`) || { cols: 1, rows: 1 }
         });
       }
@@ -332,7 +351,9 @@ function parseSpecificationWorkbook(input) {
     languages.push({
       header,
       index: languages.length,
+      startColumn,
       title: normalize(firstValue?.value) || "Specifications",
+      formulaErrors,
       rows
     });
   }
@@ -341,6 +362,7 @@ function parseSpecificationWorkbook(input) {
   }
   return {
     sheetName,
+    headerRow: range.s.r,
     fingerprint: hashValue(buffer),
     languages
   };
@@ -715,6 +737,18 @@ function isForceTranslationOverwrite(body) {
   return ["1", "true", "on"].includes(normalize(body?.forceTranslationOverwrite).toLowerCase());
 }
 
+function isRedOnlyLanguage(body) {
+  return ["1", "true", "on"].includes(normalize(body?.redOnlyLanguage).toLowerCase());
+}
+
+function isRedOnlySpec(body) {
+  return ["1", "true", "on"].includes(normalize(body?.redOnlySpec).toLowerCase());
+}
+
+function isSkipReadbackVerification(body) {
+  return ["1", "true", "on"].includes(normalize(body?.skipReadbackVerification).toLowerCase());
+}
+
 function usesPublishingLanguageRules(body, publishing = false) {
   return publishing || isSpecificationLanguageOnly(body);
 }
@@ -1046,7 +1080,9 @@ function buildNewShopRevisionPayload(record, {
     unit: data.unit || "", setUptime: data.setUptime,
     upTime: Number(data.setUptime) === 2 ? data.upTime || "" : "",
     frozenStoreType: data.frozenStoreType,
-    pointRate: data.pointRate == null ? "" : String(data.pointRate),
+    pointRate: data.pointRate == null || data.pointRate === ""
+      ? ""
+      : (Number.isFinite(Number(data.pointRate)) ? String(Number(data.pointRate)) : String(data.pointRate)),
     isSearch: Number(data.isSearch) === 1 || data.isSearch === true,
     sort: data.sort,
     products: (data.products || []).map((item) => ({
@@ -1064,6 +1100,18 @@ function buildNewShopRevisionPayload(record, {
       store: item.store,
       weight: String(item.weight ?? ""), volume: String(item.volumn ?? item.volume ?? ""),
       frozenStore: item.frozenStore, desc: item.desc || "",
+      productIntroduction: item.productIntroduction || "",
+      productName: item.productName || data.goodsName || "",
+      sku: (Array.isArray(item.sku) ? item.sku : []).map((s) => ({
+        skuNo: s.skuNo,
+        num: s.num,
+        salePrice: Number(s.salePrice || 0).toFixed(2),
+        marketPrice: Number(s.marketPrice || 0).toFixed(2),
+        weight: String(s.weight ?? 0),
+        volume: String(s.volume ?? s.volumn ?? 0),
+        delisted: s.delisted ?? 0
+      })),
+      isSplitPrice: Number(item.isSplitPrice ?? 0),
       isDefault: Boolean(item.isDefault)
     })),
     pcDetail: {
@@ -1109,6 +1157,7 @@ function createProductRevisionSyncFeature(deps) {
     copyInternationalProduct,
     languagePackageFeature,
     productSupportBindingFeature,
+    launchingPlanPublishSync,
     detailAddressReplacementFeature
   } = deps;
   if (!languagePackageFeature?.downloadCurrentLanguagePackageForPage
@@ -1239,7 +1288,10 @@ function createProductRevisionSyncFeature(deps) {
   async function readProductSnapshot(page, productName, logs, goodsId = "", options = {}) {
     let editInfo;
     if (goodsId) {
-      const editUrl = `https://shop.ezvizlife.com/goods/add?id=${encodeURIComponent(goodsId)}`;
+      const origin = /^https:\/\/new(?:-[a-z]{2,3})?-shop\.ezvizlife\.com\//i.test(page.url())
+        ? new URL(page.url()).origin
+        : "https://new-shop.ezvizlife.com";
+      const editUrl = `${origin}/goods/edit/${encodeURIComponent(goodsId)}`;
       await page.goto(editUrl, { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
       await page.waitForTimeout(2500);
       editInfo = { editUrl: page.url() };
@@ -1401,7 +1453,13 @@ function createProductRevisionSyncFeature(deps) {
         throw new Error("新版商品保存载荷与当前编辑页 goodsId 不一致。");
       }
       const requestUrl = "https://sgpshop-api.ezvizlife.com/goods/modify";
-      const response = await page.request.post(requestUrl, { data: payload, timeout: 60000 });
+      const headers = { "operator-from": "shop" };
+      if (typeof page.context === "function") {
+        const cookies = await page.context().cookies(new URL(page.url()).origin).catch(() => []);
+        const displayName = cookies.find((c) => c.name === "ASG_DisplayName")?.value || "";
+        if (displayName) headers["operator-name"] = displayName;
+      }
+      const response = await page.request.post(requestUrl, { data: payload, headers, timeout: 60000 });
       const result = await response.json().catch(() => null);
       if (!response.ok() || result?.code !== 200) {
         throw new Error(result?.msg || result?.message || `新版商品保存失败（HTTP ${response.status()}）。`);
@@ -1460,7 +1518,38 @@ function createProductRevisionSyncFeature(deps) {
     const language = resolveWorkbookLanguage(parsedWorkbook, target);
     const specificationTitle = specificationTitleForSite(target.siteCode, language.title);
     const specificationFieldTitle = specificationFieldTitleForSite(target.siteCode, specificationTitle);
-    const specifications = buildPcSpecificationHtml(language, source.image, specificationTitle);
+    const specFormulaWarnings = (language.formulaErrors || []).map((err) => ({
+      type: "spec-formula-error",
+      address: err.address,
+      rowNumber: err.rowNumber,
+      message: `${language.header} 单元格 ${err.address} 包含 Excel 错误值 ${err.value}，请确认是否误带入表格残余。`
+    }));
+    let specifications;
+    let specRedOnly = null;
+    if (options.redOnlySpec && options.specRedMarks) {
+      const partial = applyRedSpecRowsToCurrentHtml(
+        source.snapshot.detail.specifications,
+        parsedWorkbook,
+        language,
+        options.specRedMarks,
+        { syncTitleOnFirstRow: false }
+      );
+      specifications = partial.html;
+      specRedOnly = {
+        enabled: true,
+        changed: partial.changed,
+        updatedCount: partial.updatedCount || 0,
+        matchedRows: partial.matchedRows || [],
+        unmatchedExcelRows: partial.unmatchedExcelRows || [],
+        skippedUnmarkedCount: partial.skippedUnmarkedCount || 0,
+        message: partial.message || ""
+      };
+    } else {
+      specifications = buildPcSpecificationHtml(language, source.image, specificationTitle);
+      if (source.image?.src && !extractSpecificationImage(specifications).src) {
+        throw new Error(`${target.siteCode} 生成后的 Specification 丢失了原有尺寸图，已停止提交。`);
+      }
+    }
     const fallbackOptions = Object.prototype.hasOwnProperty.call(options, "fallbackDescription")
       ? { fallbackDescription: options.fallbackDescription }
       : options.allowSourceDescriptionFallback
@@ -1479,7 +1568,17 @@ function createProductRevisionSyncFeature(deps) {
           inherited: true
         }
       : resolveProductDescription(parsedDatasheet, target, fallbackOptions);
-    return { language: { ...language, title: specificationFieldTitle, htmlTitle: specificationTitle }, specifications, productDescription };
+    const isEnglishTargetSite = (SITE_LANGUAGE_NEEDLES[target.siteCode] || []).includes("english");
+    if (productDescription.inherited && !options.skipProductDescription && !isEnglishTargetSite && !productDescription.warning) {
+      productDescription.warning = `${target.siteCode} 的 Product Description 沿用了复制源/原值，请确认是否需要替换为目标站点语种标语。`;
+    }
+    return {
+      language: { ...language, title: specificationFieldTitle, htmlTitle: specificationTitle },
+      specifications,
+      productDescription,
+      specRedOnly,
+      specFormulaWarnings
+    };
   }
 
   function summarizeLanguagePackagePlan(plan) {
@@ -1507,6 +1606,7 @@ function createProductRevisionSyncFeature(deps) {
       newFields: plan.newFields.slice(0, 50),
       appendedFieldCount: plan.newFields.length,
       sourceMismatches: plan.sourceMismatches,
+      redOnly: plan.redOnly || null,
       warnings: (plan.inputWarnings || []).slice(0, 50)
     };
   }
@@ -1570,6 +1670,7 @@ function createProductRevisionSyncFeature(deps) {
     goodsId = "",
     requireSpecificationField = true,
     fillAdsProductTitle = true,
+    skipReadbackVerification = false,
     verifyOverview = (actualOverview) => actualOverview === overview
   }) {
     const payload = await buildSavePayload(
@@ -1585,6 +1686,20 @@ function createProductRevisionSyncFeature(deps) {
       fillAdsProductTitle
     );
     const save = await postProductUpdate(page, payload);
+    if (skipReadbackVerification) {
+      logLine(logs, `${targetProductName} 保存接口返回成功，已按选项跳过保存后回读核验。`);
+      return {
+        save,
+        readback: {
+          skipped: true,
+          verification: { passed: true, detail: true, specification: true, specificationName: true, description: true }
+        },
+        after: {
+          goodsId: goodsId || String(payload?.goodsId || ""),
+          editUrl: ""
+        }
+      };
+    }
     let readback;
     try {
       readback = await verifySavedProduct(
@@ -2018,14 +2133,69 @@ function createProductRevisionSyncFeature(deps) {
       target,
       SITE_LANGUAGE_NEEDLES
     );
+    let activeDatasheet = parsedDatasheet;
+    let redOnly = null;
+    if (options.redOnlyLanguage && options.datasheetRedMarks) {
+      const filtered = filterDatasheetRedRows(
+        parsedDatasheet,
+        options.datasheetRedMarks,
+        translationHeader
+      );
+      activeDatasheet = filtered.filteredDatasheet;
+      redOnly = {
+        enabled: true,
+        matchedRows: filtered.matchedRows,
+        skippedUnmarkedCount: filtered.skippedUnmarkedCount,
+        totalRedCellsInSheet: filtered.totalRedCellsInSheet
+      };
+      if (!activeDatasheet.rows.length) {
+        logLine(
+          logs,
+          `${target.site.name} 仅修订标红模式：Datasheet 中“${translationHeader}”与字段列均未标红，跳过语言包修改。`
+        );
+        return {
+          downloaded: { langCode: "" },
+          packageInfo: { contentFingerprint: "red-only-empty" },
+          plan: {
+            translationHeader,
+            safe: true,
+            requestedCount: 0,
+            matchedFieldCount: 0,
+            changedCellCount: 0,
+            unchangedCellCount: 0,
+            skippedBlankCount: 0,
+            preservedExistingCount: 0,
+            preservedExisting: [],
+            missing: [],
+            newFields: [],
+            sourceMismatches: [],
+            sourceChangedCellCount: 0,
+            sourceUpdates: [],
+            inputWarnings: [],
+            skippedBlank: [],
+            updates: [],
+            redOnly
+          },
+          translationHeader,
+          dependencyChecks,
+          activeDatasheet,
+          redOnly
+        };
+      }
+      logLine(
+        logs,
+        `${target.site.name} 仅修订标红模式：命中 ${filtered.matchedRows.length} 个标红字段，跳过 ${filtered.skippedUnmarkedCount} 个未标红字段。`
+      );
+    }
     const cacheKey = `${target.site.siteCode}\n${translationHeader}`;
     const cached = options.sharedLanguagePackages?.get(cacheKey);
     if (cached) {
       const plan = options.publishing
-        ? planPublishingLanguagePackageUpdates(cached.packageInfo, parsedDatasheet, translationHeader, {
+        ? planPublishingLanguagePackageUpdates(cached.packageInfo, activeDatasheet, translationHeader, {
             forceOverwriteExisting: options.forceOverwriteExisting
           })
-        : planLanguagePackageUpdates(cached.packageInfo, parsedDatasheet, translationHeader);
+        : planLanguagePackageUpdates(cached.packageInfo, activeDatasheet, translationHeader);
+      if (redOnly) plan.redOnly = redOnly;
       if (options.publishing) assertPlanPreservesSheet(cached.packageInfo, plan, "Sheet1");
       logLine(logs, `${target.site.name} 复用本批次已下载的语言包，合并当前产品译文。`);
       return {
@@ -2033,7 +2203,9 @@ function createProductRevisionSyncFeature(deps) {
         packageInfo: cached.packageInfo,
         plan,
         translationHeader,
-        dependencyChecks
+        dependencyChecks,
+        activeDatasheet,
+        redOnly
       };
     }
     const downloaded = await languagePackageFeature.downloadCurrentLanguagePackageForPage(
@@ -2045,10 +2217,11 @@ function createProductRevisionSyncFeature(deps) {
     try {
       const packageInfo = readLanguagePackage(downloaded.filePath, downloaded.langCode);
       const plan = options.publishing
-        ? planPublishingLanguagePackageUpdates(packageInfo, parsedDatasheet, translationHeader, {
+        ? planPublishingLanguagePackageUpdates(packageInfo, activeDatasheet, translationHeader, {
             forceOverwriteExisting: options.forceOverwriteExisting
           })
-        : planLanguagePackageUpdates(packageInfo, parsedDatasheet, translationHeader);
+        : planLanguagePackageUpdates(packageInfo, activeDatasheet, translationHeader);
+      if (redOnly) plan.redOnly = redOnly;
       if (options.publishing) assertPlanPreservesSheet(packageInfo, plan, "Sheet1");
       options.sharedLanguagePackages?.set(cacheKey, {
         packageInfo,
@@ -2061,7 +2234,7 @@ function createProductRevisionSyncFeature(deps) {
         + `${plan.matchedFieldCount} 个，第 5 列待写入 ${plan.changedCellCount + plan.newFields.length} 个，`
         + `已有译文保留 ${plan.preservedExistingCount} 个。`
       );
-      return { downloaded, packageInfo, plan, translationHeader, dependencyChecks };
+      return { downloaded, packageInfo, plan, translationHeader, dependencyChecks, activeDatasheet, redOnly };
     } catch (error) {
       removeTemporaryFile(downloaded.filePath);
       throw error;
@@ -2124,6 +2297,9 @@ function createProductRevisionSyncFeature(deps) {
     const publishing = options.publishing === true;
     const bindProductSupport = publishing && productSupportBindingEnabled(body);
     const forceOverwriteExisting = publishing && isForceTranslationOverwrite(body);
+    const redOnlyLanguage = !publishing && isRedOnlyLanguage(body);
+    const redOnlySpec = !publishing && isRedOnlySpec(body);
+    const skipReadbackVerification = isSkipReadbackVerification(body);
     const publishingLanguageRules = usesPublishingLanguageRules(body, publishing);
     const specificationLanguageOnly = !publishing && isSpecificationLanguageOnly(body);
     const specificationOnly = !publishing && isSpecificationOnly(body);
@@ -2135,7 +2311,13 @@ function createProductRevisionSyncFeature(deps) {
     });
     const parsedWorkbook = excelFile ? parseSpecificationWorkbook(excelFile.path) : null;
     const parsedDatasheet = languageDatasheetFile
-      ? parseLanguageDatasheet(languageDatasheetFile.path)
+      ? parseLanguageDatasheet(languageDatasheetFile.path, { includeSourceAsEnglish: publishing })
+      : null;
+    const specRedMarks = redOnlySpec && excelFile && !languagePackageOnly
+      ? extractRedMarksFromWorkbook(excelFile.path)
+      : null;
+    const datasheetRedMarks = redOnlyLanguage && languageDatasheetFile && !specificationOnly
+      ? extractRedMarksFromWorkbook(languageDatasheetFile.path)
       : null;
     const source = publishing || targetOnly
       ? null
@@ -2242,9 +2424,14 @@ function createProductRevisionSyncFeature(deps) {
                     : current.productDescription,
                 currentDescription: current?.productDescription,
                 tolerant: publishing || specificationOnly,
-                skipProductDescription: specificationOnly
+                skipProductDescription: specificationOnly,
+                redOnlySpec,
+                specRedMarks
               }
             );
+        if (desired.specFormulaWarnings?.length) {
+          warnings.push(...desired.specFormulaWarnings);
+        }
         if (desired.productDescription.warning) {
           warnings.push({
             type: "product-description",
@@ -2289,7 +2476,8 @@ function createProductRevisionSyncFeature(deps) {
             parsedDatasheet,
             logs,
             { publishing: publishingLanguageRules, sharedLanguagePackages: options.sharedLanguagePackages,
-              sharedDependencyChecks: options.sharedDependencyChecks, forceOverwriteExisting }
+              sharedDependencyChecks: options.sharedDependencyChecks, forceOverwriteExisting,
+              redOnlyLanguage, datasheetRedMarks }
           );
         }
         const languagePackageSummary = languagePackage
@@ -2345,6 +2533,7 @@ function createProductRevisionSyncFeature(deps) {
           specificationFieldNameChanged,
           currentSpecificationFieldName,
           desiredSpecificationFieldName,
+          specRedOnly: desired.specRedOnly || null,
           descriptionChanged,
           currentProductDescription: current?.productDescription || "",
           desiredProductDescription: desired.productDescription.description,
@@ -2382,6 +2571,9 @@ function createProductRevisionSyncFeature(deps) {
     return {
       mode: publishing ? "product-publishing-preview" : "product-revision-sync-preview",
       forceTranslationOverwrite: forceOverwriteExisting,
+      redOnlyLanguage,
+      redOnlySpec,
+      skipReadbackVerification,
       bindProductSupport,
       productName: request.productName,
       updateScope: normalize(body?.updateScope),
@@ -2426,7 +2618,7 @@ function createProductRevisionSyncFeature(deps) {
     );
     const parsedDatasheets = datasheetFiles.map((entry) => ({
       productName: entry.productName,
-      parsed: parseLanguageDatasheet(entry.file.path)
+      parsed: parseLanguageDatasheet(entry.file.path, { includeSourceAsEnglish: true })
     }));
     const expectedBatchPreviews = JSON.parse(String(body?.expectedBatchPreviews || "{}"));
     const results = [];
@@ -2571,6 +2763,9 @@ function createProductRevisionSyncFeature(deps) {
   async function submit(body, excelFile, languageDatasheetFile, logs, options = {}) {
     const publishing = options.publishing === true;
     const forceOverwriteExisting = publishing && isForceTranslationOverwrite(body);
+    const redOnlyLanguage = !publishing && isRedOnlyLanguage(body);
+    const redOnlySpec = !publishing && isRedOnlySpec(body);
+    const skipReadbackVerification = isSkipReadbackVerification(body);
     const publishingLanguageRules = usesPublishingLanguageRules(body, publishing);
     const skipLanguagePackage = options.skipLanguagePackage === true;
     const specificationLanguageOnly = !publishing && isSpecificationLanguageOnly(body);
@@ -2583,7 +2778,13 @@ function createProductRevisionSyncFeature(deps) {
     });
     const parsedWorkbook = excelFile ? parseSpecificationWorkbook(excelFile.path) : null;
     const parsedDatasheet = languageDatasheetFile
-      ? parseLanguageDatasheet(languageDatasheetFile.path)
+      ? parseLanguageDatasheet(languageDatasheetFile.path, { includeSourceAsEnglish: publishing })
+      : null;
+    const specRedMarks = redOnlySpec && excelFile && !languagePackageOnly
+      ? extractRedMarksFromWorkbook(excelFile.path)
+      : null;
+    const datasheetRedMarks = redOnlyLanguage && languageDatasheetFile && !specificationOnly
+      ? extractRedMarksFromWorkbook(languageDatasheetFile.path)
       : null;
     const expectedWorkbookFingerprint = normalize(body?.expectedWorkbookFingerprint);
     if (parsedWorkbook && (!expectedWorkbookFingerprint
@@ -2759,9 +2960,14 @@ function createProductRevisionSyncFeature(deps) {
                 fallbackDescription: before.productDescription,
                 currentDescription: before.productDescription,
                 tolerant: publishing || specificationOnly,
-                skipProductDescription: specificationOnly
+                skipProductDescription: specificationOnly,
+                redOnlySpec,
+                specRedMarks
               }
             );
+        if (desired.specFormulaWarnings?.length) {
+          warnings.push(...desired.specFormulaWarnings);
+        }
         if (desired.productDescription.warning) {
           warnings.push({
             type: "product-description",
@@ -2791,7 +2997,7 @@ function createProductRevisionSyncFeature(deps) {
         const productNameChanged = publishing && activeProductName !== targetProductName;
         if (!publishing && !skipLanguagePackage && !specificationOnly) {
           languagePackage = await prepareLanguagePackage(
-            session, target, parsedDatasheet, logs, { publishing: publishingLanguageRules }
+            session, target, parsedDatasheet, logs, { publishing: publishingLanguageRules, redOnlyLanguage, datasheetRedMarks }
           );
           const expectedPackageFingerprint = normalize(
             expectedLanguagePackageFingerprints[target.site.siteCode]
@@ -2875,23 +3081,26 @@ function createProductRevisionSyncFeature(deps) {
             productDescription: expectedProductDescription,
             currentSpecificationFieldName: before.detail.specificationsFieldName,
             nextSpecificationFieldName: desiredSpecificationFieldName,
-            fillAdsProductTitle: !specificationOnly
+            fillAdsProductTitle: !specificationOnly,
+            goodsId: before.goodsId,
+            skipReadbackVerification
           });
           save = saved.save;
           after = saved.after;
           const readback = saved.readback;
+          const passedLabel = readback.skipped ? "passed-unverified" : "passed";
           const detailVerified = readback.verification.detail;
           const specificationVerified = readback.verification.specification
             && readback.verification.specificationName;
           const descriptionVerified = readback.verification.description;
           components.detail = detailChanged
-            ? (detailVerified ? "passed" : "failed")
+            ? (detailVerified ? passedLabel : "failed")
             : "no-change";
           components.specification = specificationChanged
-            ? (specificationVerified ? "passed" : "failed")
+            ? (specificationVerified ? passedLabel : "failed")
             : "no-change";
           components.description = descriptionChanged
-            ? (descriptionVerified ? "passed" : "failed")
+            ? (descriptionVerified ? passedLabel : "failed")
             : "no-change";
           components.productName = productNameChanged ? "passed" : "no-change";
         } else {
@@ -2911,47 +3120,53 @@ function createProductRevisionSyncFeature(deps) {
             },
             logs
           );
-          const expectedSnapshot = publishingLanguageRules
-            ? languagePackageKeySnapshot(
-                readLanguagePackage(generatedPackage.filePath, languagePackage.downloaded.langCode),
-                parsedDatasheet.rows.filter((row) => row.key
-                  && normalize(row.translations[languagePackage.translationHeader]))
-                  .map((row) => row.key)
-              )
-            : null;
-          const readback = await verifyLanguagePackageUpload(
-            session.page,
-            target.site,
-            [{
-              productName: request.productName,
-              parsed: parsedDatasheet,
-              translationHeader: languagePackage.translationHeader
-            }],
-            logs,
-            expectedSnapshot
-          );
-          if (publishingLanguageRules && !readback.verification.passed) {
-            throw new Error(`${target.site.name} 语言包上传后回读不一致：`
-              + readback.verification.mismatchedKeys.slice(0, 10).join("、"));
-          }
-          if (!publishingLanguageRules) {
-            const verificationPlan = readback.verification.plans[0].plan;
-            if (verificationPlan.changedCellCount) {
-              const readbackWarnings = languagePackageReadbackWarnings(
-                verificationPlan,
-                request.productName
-              );
-              warnings.push(...readbackWarnings);
-              logLine(logs, `${target.site.name} 语言包回读警告：${readbackWarnings.map((item) => item.message).join("；")}`);
+          if (skipReadbackVerification) {
+            components.languagePackage = warnings.length ? "warning" : "passed-unverified";
+            logLine(logs, `${target.site.name} 语言包已上传（HTTP ${languagePackageUpload?.status || 200}），已按选项跳过回读核验。`);
+          } else {
+            const verifyDatasheet = languagePackage.activeDatasheet || parsedDatasheet;
+            const expectedSnapshot = publishingLanguageRules
+              ? languagePackageKeySnapshot(
+                  readLanguagePackage(generatedPackage.filePath, languagePackage.downloaded.langCode),
+                  verifyDatasheet.rows.filter((row) => row.key
+                    && normalize(row.translations[languagePackage.translationHeader]))
+                    .map((row) => row.key)
+                )
+              : null;
+            const readback = await verifyLanguagePackageUpload(
+              session.page,
+              target.site,
+              [{
+                productName: request.productName,
+                parsed: verifyDatasheet,
+                translationHeader: languagePackage.translationHeader
+              }],
+              logs,
+              expectedSnapshot
+            );
+            if (publishingLanguageRules && !readback.verification.passed) {
+              throw new Error(`${target.site.name} 语言包上传后回读不一致：`
+                + readback.verification.mismatchedKeys.slice(0, 10).join("、"));
             }
+            if (!publishingLanguageRules) {
+              const verificationPlan = readback.verification.plans[0].plan;
+              if (verificationPlan.changedCellCount) {
+                const readbackWarnings = languagePackageReadbackWarnings(
+                  verificationPlan,
+                  request.productName
+                );
+                warnings.push(...readbackWarnings);
+                logLine(logs, `${target.site.name} 语言包回读警告：${readbackWarnings.map((item) => item.message).join("；")}`);
+              }
+            }
+            components.languagePackage = warnings.length ? "warning" : "passed";
+            logLine(
+              logs,
+              warnings.length
+                ? `${target.site.name} 语言包已上传，回读警告不阻断后续执行。`
+                : `${target.site.name} 语言包重新上传并再次下载核验通过。`
+            );
           }
-          components.languagePackage = warnings.length ? "warning" : "passed";
-          logLine(
-            logs,
-            warnings.length
-              ? `${target.site.name} 语言包已上传，回读警告不阻断后续执行。`
-              : `${target.site.name} 语言包重新上传并再次下载核验通过。`
-          );
         } else {
           components.languagePackage = skipLanguagePackage
             ? "batch-passed"
@@ -3035,8 +3250,22 @@ function createProductRevisionSyncFeature(deps) {
       + `无需更新 ${results.filter((result) => result.status === "no-change").length}，`
       + `失败 ${results.filter((result) => result.status === "failed").length}。`
     );
+    let launchingPlanSync = null;
+    if (publishing && !skipLanguagePackage && isLaunchingPlanSyncEnabled(body) && launchingPlanPublishSync?.sync) {
+      const syncItems = results
+        .filter((item) => ["completed", "no-change"].includes(item.status))
+        .map((item) => ({
+          siteCode: item.site.siteCode,
+          productName: item.targetProductName || request.productName
+        }));
+      launchingPlanSync = await launchingPlanPublishSync.sync(syncItems, logs);
+    }
     return {
       mode: publishing ? "product-publishing-submit" : "product-revision-sync-submit",
+      redOnlyLanguage,
+      redOnlySpec,
+      skipReadbackVerification,
+      syncLaunchingPlan: publishing ? isLaunchingPlanSyncEnabled(body) : false,
       bindProductSupport: publishing && productSupportBindingEnabled(body),
       updateScope: normalize(body?.updateScope),
       productName: request.productName,
@@ -3045,6 +3274,7 @@ function createProductRevisionSyncFeature(deps) {
       completedCount: results.filter((result) => result.status === "completed").length,
       noChangeCount: results.filter((result) => result.status === "no-change").length,
       failedCount: results.filter((result) => result.status === "failed").length,
+      launchingPlanSync,
       results
     };
   }
@@ -3121,6 +3351,9 @@ module.exports = {
   isSpecificationOnly,
   isLanguagePackageOnly,
   isForceTranslationOverwrite,
+  isRedOnlyLanguage,
+  isRedOnlySpec,
+  isSkipReadbackVerification,
   usesPublishingLanguageRules,
   effectiveProductDescriptionForScope,
   normalizeInternationalImageUrl,

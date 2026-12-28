@@ -45,7 +45,15 @@ function createSelectedRevision(feature, logLine) {
     const expected = submitting && parseJson(body.expectedOperations, "请重新预览选中的修订项目。");
     const plans = tasks.map((task) => {
       if (task.workbook && !files[task.workbook]?.[0]) throw new Error(`请上传「${task.label}」所需文件。`);
-      const input = { productName, updateScope: task.id, sourceSiteCode: "hq", targets };
+      const input = {
+        productName,
+        updateScope: task.id,
+        sourceSiteCode: "hq",
+        targets,
+        ...(task.id === "specification-only" ? { redOnlySpec: body.redOnlySpec } : {}),
+        ...(task.id === "language-only" ? { redOnlyLanguage: body.redOnlyLanguage } : {}),
+        ...(task.workbook ? { skipReadbackVerification: body.skipReadbackVerification } : {})
+      };
       if (!submitting) return { task, input };
       const preview = expected?.[task.id];
       if (!preview || !Array.isArray(preview.readySites)) throw new Error("请重新预览选中的修订项目。");

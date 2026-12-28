@@ -210,6 +210,19 @@ test("a readable Datasheet without translation columns remains parseable", () =>
   assert.equal(parsed.rows.length, 1);
 });
 
+test("product publishing can expose the Datasheet source column as English translation", () => {
+  const parsed = parseLanguageDatasheet(workbookBuffer([
+    ["Field", "Source", "German"],
+    ["product_title", "Smart camera", "Smarte Kamera"]
+  ]), { includeSourceAsEnglish: true });
+  assert.deepEqual(parsed.headers, ["English (Source)", "German"]);
+  assert.equal(parsed.rows[0].translations["English (Source)"], "Smart camera");
+  assert.equal(
+    resolveDatasheetLanguage(parsed, { siteCode: "uk" }, { uk: ["english"] }),
+    "English (Source)"
+  );
+});
+
 test("plans exact field and source matches, including identical duplicates", () => {
   const datasheet = parseLanguageDatasheet(datasheetBuffer());
   const languagePackage = readLanguagePackage(packageBuffer(), "es-ES");

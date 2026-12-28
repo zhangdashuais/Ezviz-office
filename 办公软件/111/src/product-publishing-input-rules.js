@@ -3,6 +3,21 @@
   if (typeof module === "object" && module.exports) module.exports = rules;
   if (root) root.productPublishingInputRules = rules;
 })(typeof window !== "undefined" ? window : globalThis, function() {
+  const ENGLISH_SOURCE_HEADER = "English (Source)";
+
+  function isEnglishPublishingHeader(header) {
+    return /(^|[_\s(])(?:english|en-us)([\s)_-]|$)|英文/i
+      .test(String(header || "").trim());
+  }
+
+  function publishingDatasheetHeaders(headers, includeSourceAsEnglish = false) {
+    const values = Array.from(headers || [], (header) => String(header || "").trim())
+      .filter(Boolean);
+    return includeSourceAsEnglish && !values.some(isEnglishPublishingHeader)
+      ? [ENGLISH_SOURCE_HEADER, ...values]
+      : values;
+  }
+
   function hasCombinedPublishingSheets(sheetNames) {
     const names = (sheetNames || []).map((name) => String(name || "").trim().toLowerCase());
     return names.some((name) => /^data\s*sheet$/.test(name))
@@ -102,6 +117,9 @@
   }
 
   return {
+    ENGLISH_SOURCE_HEADER,
+    isEnglishPublishingHeader,
+    publishingDatasheetHeaders,
     hasCombinedPublishingSheets,
     publishingSheetName,
     readyPublishingHeaders,

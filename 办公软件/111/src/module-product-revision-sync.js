@@ -40,6 +40,14 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
   const forceTranslationOverwriteLabel = byId("revisionForceTranslationOverwriteLabel");
   const bindProductSupportInput = byId("revisionBindProductSupport");
   const bindProductSupportLabel = byId("revisionBindProductSupportLabel");
+  const syncLaunchingPlanInput = byId("revisionSyncLaunchingPlan");
+  const syncLaunchingPlanLabel = byId("revisionSyncLaunchingPlanLabel");
+  const redOnlyLanguageInput = byId("revisionRedOnlyLanguage");
+  const redOnlyLanguageLabel = byId("revisionRedOnlyLanguageLabel");
+  const redOnlySpecInput = byId("revisionRedOnlySpec");
+  const redOnlySpecLabel = byId("revisionRedOnlySpecLabel");
+  const skipReadbackInput = byId("revisionSkipReadback");
+  const skipReadbackLabel = byId("revisionSkipReadbackLabel");
   const folderLabel = byId("revisionSyncFolderLabel");
   const folderGroup = byId("revisionSyncFolderGroup");
   const productNameLabel = byId("revisionSyncProductNameLabel");
@@ -77,7 +85,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     hu: ["hungarian", "magyar"], gr: ["greek", "ελληνικά"],
     th: ["thai", "ภาษาไทย"], vn: ["vietnamese", "tiếng việt"],
     jp: ["japanese", "日本語"], kr: ["korean", "한국어"],
-    id: ["indonesian", "indonesia"],
+    id: ["english"],
     br: ["brazilian portuguese", "português - brazil"],
     la: ["spanish(latin)", "latinoamérica"],
     arg: ["spanish(latin)", "latinoamérica"],
@@ -400,8 +408,10 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     const sheet = workbook.Sheets[sheetName];
     if (!sheet?.["!ref"]) throw new Error(`${file.webkitRelativePath || file.name} 的工作表为空。`);
     const range = XLSX.utils.decode_range(sheet["!ref"]);
-    if (kind === "datasheet" && range.e.c < range.s.c + 2) {
-      throw new Error("语言包 Datasheet 至少需要字段名、原文和一种译文三列。");
+    if (kind === "datasheet" && range.e.c < range.s.c + (isPublishing() ? 1 : 2)) {
+      throw new Error(isPublishing()
+        ? "英文站点上架的 Datasheet 至少需要字段名和英文原文两列。"
+        : "语言包 Datasheet 至少需要字段名、原文和一种译文三列。");
     }
     const headers = [];
     const statuses = [];
@@ -420,9 +430,15 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
         statuses.push(String(status?.w ?? status?.v ?? "").trim());
       }
     }
+    const availableHeaders = kind === "datasheet"
+      ? window.productPublishingInputRules.publishingDatasheetHeaders(
+          headers,
+          isPublishing()
+        )
+      : headers;
     return onlyReady
       ? window.productPublishingInputRules.readyPublishingHeaders(headers, statuses)
-      : headers;
+      : availableHeaders;
   }
 
   function batchFileKind(file) {
@@ -615,6 +631,10 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       combinedWorkbookDetection: true,
       forceTranslationOverwrite: forceTranslationOverwriteInput.checked,
       bindProductSupport: bindProductSupportInput.checked,
+      syncLaunchingPlan: syncLaunchingPlanInput ? syncLaunchingPlanInput.checked : true,
+      redOnlyLanguage: Boolean(redOnlyLanguageInput?.checked),
+      redOnlySpec: Boolean(redOnlySpecInput?.checked),
+      skipReadbackVerification: Boolean(skipReadbackInput?.checked),
       folder: batchProducts.map((product) => [
         product.productName,
         product.files.specification.name,
@@ -643,6 +663,12 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     const form = new FormData();
     form.append("targetsJson", JSON.stringify(targets));
     if (isRevision()) form.append("revisionOperations", JSON.stringify(scopes));
+    if (isPublishing() && syncLaunchingPlanInput) form.append("syncLaunchingPlan", syncLaunchingPlanInput.checked ? "1" : "0");
+    if (isRevision() && needsLanguagePackage() && redOnlyLanguageInput?.checked) form.append("redOnlyLanguage", "1");
+    if (isRevision() && needsSpecification() && redOnlySpecInput?.checked) form.append("redOnlySpec", "1");
+    if ((isPublishing() || needsSpecification() || needsLanguagePackage()) && skipReadbackInput?.checked) {
+      form.append("skipReadbackVerification", "1");
+    }
     if (isBatchPublishing()) {
       if (!batchProducts.length) throw new Error("请选择并解析待上架产品文件夹。");
       form.append("forceTranslationOverwrite", forceTranslationOverwriteInput.checked ? "1" : "0");
@@ -839,9 +865,12 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       window.contentSyncReport.appendChanges(lines, item.overviewChanges, "Overview");
       window.contentSyncReport.appendChanges(lines, item.specificationChanges, "Specification");
       if (!packageOnly) lines.push(
-        `  · Specification：${item.specificationChanged ? "将替换" : "相同"} `
+        `  · Specification：${item.specificationChanged ? (item.specRedOnly?.enabled ? "将局部修订标红行" : "将替换") : "相同"} `
         + `(${item.currentSpecificationLength} → ${item.desiredSpecificationLength} 字符)`
       );
+      if (item.specRedOnly?.enabled) {
+        lines.push(`    Spec 标红局部修订：命中 ${item.specRedOnly.matchedRows?.length || 0} 行，修改 ${item.specRedOnly.updatedCount || 0} 行，跳过未标红 ${item.specRedOnly.skippedUnmarkedCount || 0} 行`);
+      }
       if (!specificationOnly && !packageOnly) lines.push(
         `  · Product Description：${item.descriptionChanged ? "将更新" : "相同"} `
         + `| ${item.productDescriptionHeader || ""} | ${item.desiredProductDescription || ""}`
@@ -854,6 +883,9 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
           + `匹配字段 ${item.languagePackage.matchedFieldCount}，`
           + `空译文跳过 ${item.languagePackage.skippedBlankCount}`
         );
+        if (item.languagePackage.redOnly?.enabled) {
+          lines.push(`    语言包标红修订：命中 ${item.languagePackage.redOnly.matchedRows?.length || 0} 个字段，跳过未标红 ${item.languagePackage.redOnly.skippedUnmarkedCount || 0} 个`);
+        }
         if (publishing) lines.push(`    已有译文保留 ${item.languagePackage.preservedExistingCount || 0} 个：`
           + (item.languagePackage.preservedExisting || []).slice(0, 20).map((entry) => entry.key).join("、"));
         if (item.languagePackage.missing?.length) {
@@ -904,7 +936,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     result.results.forEach((item) => {
       if (item.status === "completed") {
         lines.push(
-          `- 成功并回读通过 | ${item.site.name} (${item.site.siteCode}) `
+          `- ${result.skipReadbackVerification ? "成功（已跳过回读核验）" : "成功并回读通过"} | ${item.site.name} (${item.site.siteCode}) `
           + `| ${item.localeHeader} | Goods ID ${item.goodsId}`
         );
         if (publishing && item.targetProductName && item.targetProductName !== result.productName) {
@@ -934,6 +966,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       );
       if (packageOnly) appendSourceMismatches(lines, item.languagePackage?.sourceMismatches, "  · ");
     });
+    appendLaunchingPlanSync(lines, result.launchingPlanSync);
     return lines;
   }
 
@@ -1026,7 +1059,29 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
         appendProductSupport(lines, siteResult.productSupport, "    ");
       });
     });
+    appendLaunchingPlanSync(lines, result.launchingPlanSync);
     showLines(lines, data);
+  }
+
+  function appendLaunchingPlanSync(lines, sync) {
+    if (!sync) return;
+    lines.push("", `上线计划表同步：${sync.status}（更新 ${sync.updatedCount || 0} 格，未找到 ${sync.missing?.length || 0} 条，重名 ${sync.ambiguous?.length || 0} 条）`);
+    (sync.missing || []).forEach((item) => lines.push(`  · 未找到：${item.siteCode} | ${item.productName} | ${item.reason}`));
+    (sync.ambiguous || []).forEach((item) => lines.push(`  · 重名冲突：${item.siteCode} | ${item.productName} | ${item.reason}`));
+    (sync.notes || []).forEach((note) => lines.push(`  · 说明：${note}`));
+  }
+
+  function alertLaunchingPlanIssues(result) {
+    const sync = result?.launchingPlanSync;
+    if (!sync) return;
+    const missing = sync.missing || [];
+    const ambiguous = sync.ambiguous || [];
+    if (!missing.length && !ambiguous.length) return;
+    const details = [
+      ...missing.map((item) => `- 未找到 [${item.siteCode.toUpperCase()}] ${item.productName}：${item.reason}`),
+      ...ambiguous.map((item) => `- 重名冲突 [${item.siteCode.toUpperCase()}] ${item.productName}：${item.reason}`)
+    ].slice(0, 20);
+    window.alert(`上线计划表 [NEW] Website Product Launching Plan 中有未确认的产品行，请人工核对：\n\n${details.join("\n")}`);
   }
 
   function renderDelisting(data) {
@@ -1075,8 +1130,8 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     if (form.hidden) return;
 
     syncDescription.textContent = ({
-      "publish-batch": "从本地文件夹识别多个产品，只显示 Specification 状态为 OK 的站点，再逐站执行国际站复制、Product Description 翻译、Overview/Specification 和语言包更新。",
-      "publish-single": "可分别上传 Spec 和 Datasheet，也可上传含两个工作表的欧洲 Website 合并文档。先预览目标站点，再确认上架。",
+      "publish-batch": "从本地文件夹识别多个产品，只显示 Specification 状态为 OK 的站点，再逐站执行国际站复制、Product Description 翻译、Overview/Specification 和语言包更新；英文站点直接使用 Datasheet 英文原文列。",
+      "publish-single": "支持分别上传 Spec 和 Datasheet，也支持直接上传 1 份含 Spec 和 Datasheet 双工作表的欧洲 Website 合并文档（传到任意一个文件框即可自动拆分识别并回填产品名）；只显示 Specification 状态为 OK 的语言列，英文站点直接使用 Datasheet 英文原文列，再逐站预览并上架。",
       revision: "选择修订项目和目标站点，一次预览、一次确认。同步 Details 时，使用国际站同名产品的 PC Details Overview。",
       delist: "关闭 Searchable，并将 Type of listing 设为 No Set Uptime。"
     })[currentMode()];
@@ -1107,12 +1162,16 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     languageHelp.hidden = !specification && !languagePackage;
     forceTranslationOverwriteLabel.hidden = !isPublishing();
     bindProductSupportLabel.hidden = !isPublishing();
+    if (syncLaunchingPlanLabel) syncLaunchingPlanLabel.hidden = !isPublishing();
+    if (redOnlyLanguageLabel) redOnlyLanguageLabel.hidden = !(revision && languagePackage);
+    if (redOnlySpecLabel) redOnlySpecLabel.hidden = !(revision && specification);
+    if (skipReadbackLabel) skipReadbackLabel.hidden = !(specification || languagePackage);
     languageHelp.textContent = revision
       ? [
           specification ? "Specification 项会更新规格内容和 Custom Page Name。" : "",
           languagePackage ? "语言包项会应用 Datasheet 对应站点的译文，并回读确认。" : ""
         ].filter(Boolean).join(" ")
-      : "上架时下载目标站当前总语言包，默认填充空译文并保留已有译文；上传后回读验证。";
+      : "上架时下载目标站当前总语言包，英文站点使用 Datasheet 第 2 列英文原文，默认填充空译文并保留已有译文；上传后回读验证。";
     targetsHeading.textContent = delist ? "下架目标站点"
       : isContentSync() ? "Details 同步目标站点"
         : specification && languagePackage ? "目标站点与两份 Excel 的语言列"
@@ -1154,6 +1213,9 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     setStatus(bindProductSupportInput.checked
       ? "已启用 Product Support 自动绑定；预览会显示精确匹配结果。"
       : "已关闭 Product Support 自动绑定。请重新预览后再执行上架。");
+  });
+  [syncLaunchingPlanInput, redOnlyLanguageInput, redOnlySpecInput, skipReadbackInput].filter(Boolean).forEach((input) => {
+    input.addEventListener("change", () => invalidatePreview(true));
   });
   delistProductsInput.addEventListener("input", invalidatePreview);
   folderInput.addEventListener("change", async () => {
@@ -1233,6 +1295,9 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     forceTranslationOverwriteInput.disabled = true;
     bindProductSupportInput.disabled = true;
     if (revisionScopes) revisionScopes.disabled = true;
+    if (redOnlyLanguageInput) redOnlyLanguageInput.disabled = true;
+    if (redOnlySpecInput) redOnlySpecInput.disabled = true;
+    if (skipReadbackInput) skipReadbackInput.disabled = true;
     try {
       const request = buildForm();
       setStatus("正在执行只读预览，不会复制或保存产品...");
@@ -1255,6 +1320,9 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       forceTranslationOverwriteInput.disabled = false;
       bindProductSupportInput.disabled = false;
       if (revisionScopes) revisionScopes.disabled = false;
+      if (redOnlyLanguageInput) redOnlyLanguageInput.disabled = false;
+      if (redOnlySpecInput) redOnlySpecInput.disabled = false;
+      if (skipReadbackInput) skipReadbackInput.disabled = false;
     }
   });
 
@@ -1360,6 +1428,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     try {
       const data = await postForm(productEndpoint(action), request.form);
       renderProductResult(data, true);
+      alertLaunchingPlanIssues(data.result);
       const warningCount = data.result.stages ? data.result.warningCount
         : isContentSync()
         ? (data.result.warningCount || 0) + (data.result.unverifiedCount || 0)

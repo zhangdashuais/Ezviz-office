@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EZVIZ 工作台</title>
-  <link rel="stylesheet" href="assets/style.css?v=revision-scopes-1">
+  <link rel="stylesheet" href="assets/style.css?v=workbench-merged-1">
   <link rel="stylesheet" href="assets/tdk-generator.css">
 </head>
 <body class="console-layout has-console-toolbar">
@@ -44,7 +44,7 @@
             </div>
             <div id="monitorPopoverList" class="monitor-popover-list"></div>
             <div class="monitor-popover-foot">
-              <span id="monitorPopoverMeta" class="monitor-popover-meta">每周自动监测</span>
+              <span id="monitorPopoverMeta" class="monitor-popover-meta">每 2 天自动监测</span>
               <button id="monitorPopoverOpenBtn" type="button" class="monitor-link-btn">进入监测中心 →</button>
             </div>
           </div>
@@ -164,7 +164,7 @@
             </div>
             <div class="monitor-kpi-card is-ok">
               <div class="monitor-kpi-label">定时调度周期</div>
-              <div class="monitor-kpi-value" id="monitorKpiInterval">每 7 天</div>
+              <div class="monitor-kpi-value" id="monitorKpiInterval">每 2 天</div>
               <div class="monitor-kpi-sub" id="monitorKpiNextRun">下次自动监测：--</div>
             </div>
           </div>
@@ -295,10 +295,44 @@
           </section>
         </div>
         <div id="inlineBvPanel" hidden>
-          <div class="card">
-            <h3>BV 内联</h3>
-            <p class="desc" style="margin-bottom: 0;">BV 内联功能暂未开放，敬请期待。</p>
-          </div>
+          <fieldset class="card" id="bvPackSettings">
+            <h3>BV 内联打包</h3>
+            <div class="inline-platform-badge">h5-v2 BV 接口 · app=beansview · flag=files · mfs.beansview.com</div>
+            <p class="desc">自动读取 h5-v2 的 BV 上传协议，将图片、CSS（<code>webflow.css</code>）及 JS（<code>webflow.js</code> 与第三方脚本）上传至 <code>mfs.beansview.com</code>，并执行 CSS 逻辑属性替换与 <code>.page.page-webflow</code> 作用域隔离；不注入 EZVIZ jQuery <code>noConflict</code> 包装。</p>
+            <label class="folder-picker">
+              <svg width="30" height="30" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round"><path d="M2 19V5q0-2 2-2h5l3 3h8q2 0 2 2v11q0 2-2 2H4q-2 0-2-2Z M12 17V10m-4 4 4-4 4 4"/></svg>
+              <span id="bvFolderName">选择项目文件夹</span>
+              <input id="bvFolderInput" type="file" webkitdirectory directory multiple>
+            </label>
+            <div class="pack-fields">
+              <label>入口文件<select id="bvHtmlSelect" disabled><option>请先选择文件夹</option></select></label>
+              <label>资源处理<select id="bvImageModeSelect"><option value="upload">自动上传素材（BV）</option><option value="prefix">仅替换图片地址</option></select></label>
+            </div>
+            <label id="bvPrefixField" hidden>图片地址前缀<input id="bvImageBaseInput" type="text" value="https://mfs.beansview.com/"></label>
+            <div class="check-row" style="margin-bottom: 0;">
+              <label><input id="bvInlineIncludeHeadCheckbox" type="checkbox"> 输出 <code>&lt;head&gt;</code> 标签</label>
+              <label><input id="bvInlineIncludeBodyCheckbox" type="checkbox"> 输出 <code>&lt;body&gt;</code> 标签</label>
+            </div>
+            <div class="pack-actions">
+              <div id="bvStatus" role="status" class="status">等待选择文件夹</div>
+              <button id="bvRunBtn" type="button" disabled>开始 BV 打包</button>
+            </div>
+          </fieldset>
+          <section class="card results" aria-label="BV 打包结果">
+            <div class="result-tabs" role="tablist" aria-label="BV 打包结果">
+              <button role="tab" aria-controls="bvHtmlResult" aria-selected="true">HTML</button>
+              <button role="tab" aria-controls="bvCssResult">CSS</button>
+              <button role="tab" aria-controls="bvReviewResult">安全检查 <span id="bvRiskCount">0</span></button>
+              <button role="tab" aria-controls="bvLogResult">处理日志</button>
+            </div>
+            <div id="bvHtmlResult" role="tabpanel"><textarea id="bvOutput" aria-label="BV HTML 结果" placeholder="打包后的 BV HTML 将显示在这里" spellcheck="false"></textarea></div>
+            <div id="bvCssResult" role="tabpanel" hidden>
+              <button id="bvCssDownloadBtn" type="button" disabled>下载 webflow.scoped.css</button>
+              <textarea id="bvCssOutput" aria-label="BV CSS 结果" readonly placeholder="打包后的 BV 作用域 CSS 将显示在这里"></textarea>
+            </div>
+            <div id="bvReviewResult" role="tabpanel" hidden><p id="bvReviewSummary"></p><ol id="bvRiskList"></ol></div>
+            <pre id="bvLogResult" role="tabpanel" hidden></pre>
+          </section>
         </div>
       </div>
 
@@ -805,6 +839,10 @@
           <p id="revisionSyncLanguageHelp" class="desc">产品上架语言包操作：先按目标站点选择 Datasheet 语种列 → 下载该站当前总语言包 → 以站点包的字段键和原文列为准，仅把 Datasheet 对应译文覆盖到目标列 → 上传新语言包 → 再次下载回读验证。</p>
           <label id="revisionForceTranslationOverwriteLabel" class="check-row" hidden><input id="revisionForceTranslationOverwrite" type="checkbox"> 覆盖当前冲突语言包译文（默认关闭；仅覆盖目标译文，不修改英文原文或 Sheet1）</label>
           <label id="revisionBindProductSupportLabel" class="check-row" hidden><input id="revisionBindProductSupport" type="checkbox" checked> 上架后绑定 Product Support（默认开启；仅按产品名称精确匹配，缺失或重名时告警并跳过）</label>
+          <label id="revisionSyncLaunchingPlanLabel" class="check-row" hidden><input id="revisionSyncLaunchingPlan" type="checkbox" checked> 上架成功后自动回填上线计划表 [NEW] Website Product Launching Plan（找不到产品时弹窗提醒确认）</label>
+          <label id="revisionRedOnlyLanguageLabel" class="check-row" hidden><input id="revisionRedOnlyLanguage" type="checkbox"> 仅修订语言包标红部分（支持字段 Key 列、英文原文列或当前目标语种列标红；未标红行跳过）</label>
+          <label id="revisionRedOnlySpecLabel" class="check-row" hidden><input id="revisionRedOnlySpec" type="checkbox"> 仅修订 Spec 标红行（保留未标红行、排版和原有尺寸图）</label>
+          <label id="revisionSkipReadbackLabel" class="check-row" hidden><input id="revisionSkipReadback" type="checkbox"> 跳过规格或语言包保存后的回读核验</label>
           <div class="row">
             <button id="revisionSyncSelectMatched" type="button">一键选择全部可执行站点</button>
             <button id="revisionSyncClearTargets" type="button">清空目标站点</button>
@@ -923,10 +961,10 @@
   <script src="src/ui.js?v=console-shell-2"></script>
   <script type="module" src="src/module-console-toolbar.js"></script>
   <script src="src/css-scope.js?v=20261214-1"></script>
-  <script src="src/inline-output.js?v=20261112-2"></script>
+  <script src="src/inline-output.js?v=20261221-1"></script>
   <script src="src/module-task-progress.js?v=revision-scopes-1"></script>
-  <script type="module" src="src/main-default.js?v=20261214-1"></script>
-  <script src="src/asset-upload-client.js"></script>
+  <script type="module" src="src/main-default.js?v=20261221-1"></script>
+  <script src="src/asset-upload-client.js?v=20261221-1"></script>
   <script src="src/module-asset-upload.js?v=20261213-2"></script>
   <script src="src/module-ai-badge.js?v=20261116-3"></script>
   <script src="src/module-html-ai-badge.js?v=20261116-1"></script>
@@ -945,12 +983,12 @@
   <script src="src/module-product-empty-link.js?v=20261008-1"></script>
   <script src="src/module-product-availability.js?v=20261015-1"></script>
   <script src="src/content-sync-report.js?v=revision-scopes-1"></script>
-  <script src="src/module-product-revision-sync.js?v=revision-scopes-1"></script>
+  <script src="src/module-product-revision-sync.js?v=workbench-merged-1"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
   <script src="src/module-tdk-config.js?v=20261213-6"></script>
   <script type="module" src="src/module-tdk-generator.js"></script>
   <script src="src/module-wtb.js"></script>
-  <script src="src/module-launching-plan-monitor.js?v=console-toolbar-1"></script>
+  <script src="src/module-launching-plan-monitor.js?v=workbench-merged-1"></script>
   <script src="src/module-category-live-sync.js?v=live-plan-1"></script>
 </body>
 </html>

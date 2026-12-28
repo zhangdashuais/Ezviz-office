@@ -7,6 +7,8 @@ const path = require("path");
 const { AsyncLocalStorage } = require("async_hooks");
 const { chromium } = require("playwright");
 const { createWtbFeature } = require("./src/server/features/wtb");
+const { createTdkManagement } = require("./src/server/features/tdk-management");
+const { registerTdkRoutes } = require("./src/server/routes/tdk-routes");
 const { registerWtbRoutes } = require("./src/server/routes/wtb-routes");
 const { createLanguagePackageFeature } = require("./src/server/features/language-package");
 const { registerLanguagePackageRoutes } = require("./src/server/routes/language-package-routes");
@@ -17,13 +19,11 @@ const { createProductManagement } = require("./src/server/features/product-manag
 const { createBrowserAuth, isShopBackendUrl } = require("./src/server/features/browser-auth");
 const { registerCampaignRoutes } = require("./src/server/routes/campaign-routes");
 const { registerAssetUploadRoutes, uploadToFs, uploadUrlToFs } = require("./src/server/routes/asset-upload-routes");
-const { createTdkManagement } = require("./src/server/features/tdk-management");
-const { registerTdkRoutes } = require("./src/server/routes/tdk-routes");
 const { createDetailAddressReplacementFeature } = require("./src/server/features/detail-address-replacement");
-const { registerDetailAddressReplacementRoutes } = require("./src/server/routes/detail-address-replacement-routes");
 const { createProductRevisionSyncFeature } = require("./src/server/features/product-revision-sync");
 const { createProductPublishingBatchFeature } = require("./src/server/features/product-publishing-batch");
 const { createProductSupportBindingFeature } = require("./src/server/features/product-support-binding");
+const { createLaunchingPlanPublishSync } = require("./src/server/features/launching-plan-publish-sync");
 const { createProductDelistingFeature } = require("./src/server/features/product-delisting");
 const { createProductEmptyLinkFeature } = require("./src/server/features/product-empty-link");
 const { registerProductRevisionSyncRoutes } = require("./src/server/routes/product-revision-sync-routes");
@@ -35,9 +35,9 @@ const { registerGa4Routes } = require("./src/server/routes/ga4-routes");
 const {
   createLaunchingPlanMonitor,
   DEFAULT_SPREADSHEET_ID: LAUNCHING_PLAN_SPREADSHEET_ID,
-  DEFAULT_SHEET_GID: LAUNCHING_PLAN_SHEET_GID,
-  ONE_WEEK_MS
+  DEFAULT_SHEET_GID: LAUNCHING_PLAN_SHEET_GID
 } = require("./src/server/features/launching-plan-monitor");
+const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 const { registerLaunchingPlanMonitorRoutes } = require("./src/server/routes/launching-plan-monitor-routes");
 const {
   createCategoryLiveSync,
@@ -201,7 +201,7 @@ const browserAuth = createBrowserAuth({
   SHOP_LOGOUT_URL, shopCredentials, logLine, normalizeBool
 });
 function requireSingleCampaignSite(config, body) {
-  const sites = selectedCampaignSites(config, parseSelectedSites(body.sites));
+  const sites = selectedCampaignSites(config, parseSelectedSites(body?.sites));
   if (sites.length !== 1) {
     throw new Error("实际提交后台一次只能选择一个站点，请在页面选择当前登录账号对应的单个站点。");
   }
@@ -293,7 +293,7 @@ const launchingPlanMonitor = createLaunchingPlanMonitor({
   sheetsFeature: require("./src/server/features/shared-launching-sheet"),
   spreadsheetId: process.env.EZVIZ_LAUNCHING_PLAN_SPREADSHEET_ID || LAUNCHING_PLAN_SPREADSHEET_ID,
   defaultGid: Number(process.env.EZVIZ_LAUNCHING_PLAN_GID || LAUNCHING_PLAN_SHEET_GID),
-  intervalMs: Number(process.env.EZVIZ_LAUNCHING_PLAN_MONITOR_INTERVAL_MS) || ONE_WEEK_MS,
+  intervalMs: Number(process.env.EZVIZ_LAUNCHING_PLAN_MONITOR_INTERVAL_MS) || TWO_DAYS_MS,
   outputDir: LAUNCHING_PLAN_MONITOR_OUTPUT_DIR,
   statePath: path.join(ROOT, "runtime", "launching-plan-monitor-state.json")
 });
@@ -354,6 +354,12 @@ const detailAddressReplacementFeature = createDetailAddressReplacementFeature({
 });
 
 const productSupportBindingFeature = createProductSupportBindingFeature({ logLine });
+const launchingPlanPublishSync = createLaunchingPlanPublishSync({
+  ga4Feature,
+  spreadsheetId: process.env.EZVIZ_LAUNCHING_PLAN_SPREADSHEET_ID || LAUNCHING_PLAN_SPREADSHEET_ID,
+  statusSheetGid: Number(process.env.EZVIZ_CATEGORY_LIVE_SYNC_GID ?? CATEGORY_LIVE_SYNC_GID),
+  logLine
+});
 const productRevisionSyncFeature = createProductRevisionSyncFeature({
   logLine,
   readCampaignConfig,
@@ -368,11 +374,13 @@ const productRevisionSyncFeature = createProductRevisionSyncFeature({
   copyInternationalProduct: productManagement.copy,
   languagePackageFeature,
   productSupportBindingFeature,
+  launchingPlanPublishSync,
   detailAddressReplacementFeature
 });
 
 const productPublishingBatchFeature = createProductPublishingBatchFeature({
   revisionFeature: productRevisionSyncFeature,
+  launchingPlanPublishSync,
   logLine
 });
 const productDelistingFeature = createProductDelistingFeature({
@@ -396,14 +404,9 @@ const productEmptyLinkFeature = createProductEmptyLinkFeature({
   openProductEditorByName: productManagement.openByName,
   productExistsInCurrentSite: productManagement.existsInCurrentSite
 });
+registerTdkRoutes(app, { upload, tdkManagement, logLine, runWithShopLock: browserAuth.runWithShopLock });
 registerWtbRoutes(app, { upload, wtbFeature, logLine, runWithShopLock: browserAuth.runWithShopLock });
 registerLanguagePackageRoutes(app, { upload, languagePackageFeature, logLine });
-registerTdkRoutes(app, { upload, tdkManagement, logLine, runWithShopLock: browserAuth.runWithShopLock });
-registerDetailAddressReplacementRoutes(app, {
-  feature: detailAddressReplacementFeature,
-  logLine,
-  runWithShopLock: browserAuth.runWithShopLock
-});
 registerProductRevisionSyncRoutes(app, {
   upload,
   feature: productRevisionSyncFeature,

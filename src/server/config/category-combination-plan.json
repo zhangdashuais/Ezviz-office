@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-25",
+  "docPath": "docs/category-combination-plan.md",
+  "legacyShopOrigin": "https://shop.ezvizlife.com",
+  "category": {
+    "listPage": "/category/index",
+    "subEditPage": "/category/sub-edit?id={catId}&method=edit",
+    "listApi": "/category/list?page=1",
+    "detailApi": "/category/detail?id={catId}",
+    "aliasApi": "/category/query-cat-name-alias",
+    "canShowGoodsApi": "/goods/get-can-show-list?page=1&page_size=50&goods_name={keyword}",
+    "canShowGoodsArrayPath": "data.data",
+    "saveApi": "/category/save",
+    "saveMethod": "POST",
+    "saveContentType": "application/x-www-form-urlencoded",
+    "preserveExtendDataFields": [
+      "cat_desc", "cat_desc_link", "about", "about_mobile",
+      "banner_url", "banner_link", "banner_url_mobile", "banner_link_mobile",
+      "nav_url", "ad_src", "ad_link", "ad_src_mobile", "ad_link_mobile",
+      "goods", "star_goods"
+    ]
+  },
+  "combination": {
+    "listPage": "/combination/index",
+    "addPage": "/combination/edit?method=add&shop_code={shopCode}",
+    "editPage": "/combination/edit?method=edit&id={combinationId}&shop_code={shopCode}",
+    "shopQueryApi": "/to/buy/shop/query/list?shop_code={shopCode}",
+    "listApi": "/combination/list?page=1&shop_code={shopCode}",
+    "detailApi": "/combination/detail?combination_id={combinationId}",
+    "saveApi": "/combination/save",
+    "saveMethod": "POST",
+    "saveContentType": "application/x-www-form-urlencoded",
+    "saveFields": ["combination_id", "combination_name", "isvalid", "combination_data"],
+    "deleteApi": "/combination/delete"
+  },
+  "englishSiteDl05Audit20261225": {
+    "sas": { "shopCode": "SASSTORE", "dl05": "351259", "5085": "532803", "6068": "532815", "categoryIds": [1613] },
+    "af": { "shopCode": "AFSTORE", "dl05": "196921", "5085": "509119", "6068": "509133", "categoryIds": [609, 1229] },
+    "in": { "shopCode": "INSTORE", "dl05": "58379", "5085": null, "6068": "532813", "categoryIds": [200] },
+    "my": { "shopCode": "MYSTORE", "dl05": "68761", "5085": null, "6068": null, "categoryIds": [1009] },
+    "id": { "shopCode": "IDSTORE", "dl05": "64833", "5085": null, "6068": null, "categoryIds": [133] }
+  }
+}

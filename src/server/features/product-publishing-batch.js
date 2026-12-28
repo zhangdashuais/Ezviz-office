@@ -5,6 +5,7 @@ const {
 const fs = require("node:fs");
 const { parseLanguageDatasheet } = require("./language-package-workbook");
 const { productSupportBindingEnabled } = require("./product-support-binding");
+const { isLaunchingPlanSyncEnabled } = require("./launching-plan-publish-sync");
 
 const MAX_BATCH_PRODUCTS = 20;
 
@@ -148,7 +149,7 @@ function orderProductsByLanguageDependencies(products, readDependencies = (fileP
 }
 
 function createProductPublishingBatchFeature(deps) {
-  const { revisionFeature, logLine } = deps;
+  const { revisionFeature, launchingPlanPublishSync, logLine } = deps;
 
   async function preview(body, files, logs) {
     const { products, dependencies } = orderProductsByLanguageDependencies(
@@ -305,10 +306,24 @@ function createProductPublishingBatchFeature(deps) {
         results.push({ status: "failed", productName: product.productName, error: error?.message || String(error) });
       }
     }
+    let launchingPlanSync = null;
+    if (isLaunchingPlanSyncEnabled(body) && launchingPlanPublishSync?.sync) {
+      const syncItems = [];
+      results.forEach((productItem) => {
+        (productItem.result?.results || [])
+          .filter((siteResult) => ["completed", "no-change"].includes(siteResult.status))
+          .forEach((siteResult) => syncItems.push({
+            siteCode: siteResult.site.siteCode,
+            productName: siteResult.targetProductName || productItem.productName
+          }));
+      });
+      launchingPlanSync = await launchingPlanPublishSync.sync(syncItems, logs);
+    }
     return {
       mode: "product-publishing-batch-submit",
       forceTranslationOverwrite: overwriteExisting,
       bindProductSupport,
+      syncLaunchingPlan: isLaunchingPlanSyncEnabled(body),
       productCount: products.length,
       completedCount: results.filter((item) => item.status === "completed").length,
       partialCount: results.filter((item) => item.status === "partial").length,
@@ -316,6 +331,7 @@ function createProductPublishingBatchFeature(deps) {
       warnings: languagePackageBatch.warnings || [],
       dependencies,
       languagePackageResults: languagePackageBatch.results || [],
+      launchingPlanSync,
       results
     };
   }
