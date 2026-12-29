@@ -14,6 +14,7 @@ const { createLanguagePackageFeature } = require("./src/server/features/language
 const { registerLanguagePackageRoutes } = require("./src/server/routes/language-package-routes");
 const { createEcadminVideoFeature } = require("./src/server/features/ecadmin-video");
 const { registerEcadminVideoRoutes } = require("./src/server/routes/ecadmin-video-routes");
+const { createEcadminDownloadCenter } = require("./src/server/features/ecadmin-download-center");
 const { createShopCredentials } = require("./src/server/features/shop-credentials");
 const { createProductManagement } = require("./src/server/features/product-management");
 const { createBrowserAuth, isShopBackendUrl } = require("./src/server/features/browser-auth");
@@ -28,6 +29,13 @@ const { createProductDelistingFeature } = require("./src/server/features/product
 const { createProductEmptyLinkFeature } = require("./src/server/features/product-empty-link");
 const { registerProductRevisionSyncRoutes } = require("./src/server/routes/product-revision-sync-routes");
 const { registerProductRevisionDatasheetRoutes } = require("./src/server/routes/product-revision-datasheet-routes");
+const { createRegionalRevisionSheet } = require("./src/server/features/regional-revision-sheet");
+const { createRegionalRevisionAppsScript } = require("./src/server/features/regional-revision-apps-script");
+const { registerRegionalRevisionSheetRoutes } = require("./src/server/routes/regional-revision-sheet-routes");
+const { createProjectAssistant } = require("./src/server/features/project-assistant");
+const { registerProjectAssistantRoutes } = require("./src/server/routes/project-assistant-routes");
+const { createWeatherReminder } = require("./src/server/features/weather-reminder");
+const { registerWeatherReminderRoutes } = require("./src/server/routes/weather-reminder-routes");
 const { registerProductEmptyLinkRoutes } = require("./src/server/routes/product-empty-link-routes");
 const { createGa4Connection } = require("./src/server/features/ga4-connection");
 const { registerMonitorCenter } = require("./src/server/monitor");
@@ -170,6 +178,13 @@ app.get("/", (req, res) => {
   res.redirect("/inline-packager.html");
 });
 app.use(express.static(WEB_ROOT));
+
+const projectGuidePath = path.join(ROOT, "docs", "project-feature-guide.md");
+registerProjectAssistantRoutes(app, {
+  assistant: createProjectAssistant({ guidePath: projectGuidePath }),
+  guidePath: projectGuidePath
+});
+registerWeatherReminderRoutes(app, { weatherReminder: createWeatherReminder() });
 
 function logLine(logs, message) {
   const job = taskProgressContext.getStore();
@@ -415,7 +430,26 @@ registerProductRevisionSyncRoutes(app, {
   logLine,
   runWithShopLock: browserAuth.runWithShopLock
 });
-registerProductRevisionDatasheetRoutes(app, { uploadRoot: UPLOAD_ROOT });
+registerProductRevisionDatasheetRoutes(app, {
+  uploadRoot: UPLOAD_ROOT,
+  openDownloadCenter: createEcadminDownloadCenter({
+    getContext: browserAuth.getContext,
+    ensureLoggedIn: browserAuth.ensureLoggedIn,
+    profileDir: path.join(ROOT, "runtime", "ecadmin-datasheet-profile")
+  })
+});
+const regionalRevisionAppsScript = createRegionalRevisionAppsScript({
+  configPath: path.join(ROOT, "runtime", "regional-revision-apps-script.json"),
+  sheets: ga4Feature
+});
+registerRegionalRevisionSheetRoutes(app, {
+  feature: createRegionalRevisionSheet({
+    sheets: regionalRevisionAppsScript,
+    searchProductAvailability: productRevisionSyncFeature.searchProductAvailability
+  }),
+  appsScript: regionalRevisionAppsScript,
+  scriptPath: path.join(ROOT, "scripts", "google-apps-script-regional-revision.gs")
+});
 registerProductEmptyLinkRoutes(app, {
   upload,
   feature: productEmptyLinkFeature,
@@ -449,7 +483,7 @@ registerCategoryLiveSyncRoutes(app, {
 
 const monitorCenter = registerMonitorCenter(app, {
   root: ROOT, credentialsDir: CREDENTIAL_ROOT, port: PORT, ga4Feature,
-  plan: launchingPlanMonitor, live: categoryLiveSyncFeature, readCampaignConfig, getCampaignSites
+  plan: launchingPlanMonitor, live: categoryLiveSyncFeature, readCampaignConfig, getCampaignSites, upload
 });
 
 app.use((error, _req, res, next) => {

@@ -1,5 +1,4 @@
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
@@ -7,13 +6,45 @@ const net = require("node:net");
 const cheerio = require("cheerio");
 const XLSX = require("xlsx");
 const { findAgyBinary, AGY_INSTALL_HINT } = require("../monitor/quota-providers");
+const { DEFAULT_MODEL, runAgyPrint } = require("./agy-cli");
 const { inferSiteLanguage } = require("./ezviz-site-audit/product-tagline-language");
+const {
+  normalizeProductAvailabilityName,
+  buildProductAvailabilityQueriesForSite,
+  productAvailabilityMatchNamesForSite,
+  parseProductSearchResults,
+} = require("./product-revision-sync");
 
 const execFileAsync = promisify(execFile);
 
-const MAX_URLS_PER_JOB = 20;
+const MAX_URLS_PER_JOB = 100;
+const PRODUCT_HEADER_ALIASES = new Set([
+  "product",
+  "product name",
+  "product_name",
+  "productname",
+  "model",
+  "sku",
+  "产品",
+  "产品名",
+  "产品名称",
+  "产品型号",
+  "型号",
+  "商品名称",
+  "名称",
+]);
+const PRODUCT_URL_HEADER_ALIASES = new Set([
+  "url",
+  "product url",
+  "product page url",
+  "page url",
+  "link",
+  "产品链接",
+  "产品url",
+  "页面链接",
+  "链接",
+]);
 const MODEL_CACHE_MS = 10 * 60 * 1000;
-const DEFAULT_MODEL = "gemini-4-neon-low";
 const DEFAULT_CONFIG = Object.freeze({
   model: DEFAULT_MODEL,
   language: "auto",
@@ -147,6 +178,105 @@ function normalizeUrlInput(rawInput) {
   }
 
   return { valid, rejected };
+}
+
+function parseProductNameList(rawInput) {
+  const tokens = Array.isArray(rawInput)
+    ? rawInput.flatMap((v) => String(v ?? "").split(/[\r\n,，;；\t]+/))
+    : String(rawInput ?? "").split(/[\r\n,，;；\t]+/);
+  const seen = new Set();
+  const names = [];
+  for (const token of tokens) {
+    const cleaned = cleanText(token);
+    if (!cleaned) continue;
+    const key = /^https?:\/\//i.test(cleaned)
+      ? cleaned.toLowerCase()
+      : normalizeProductAvailabilityName(cleaned);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    names.push(cleaned);
+  }
+  return names;
+}
+
+function normalizeSheetHeader(value) {
+  return cleanText(value).toLowerCase().replace(/\s+/g, " ");
+}
+
+function parseProductListWorkbook(input) {
+  const workbook = Buffer.isBuffer(input)
+    ? XLSX.read(input, { type: "buffer", cellDates: false })
+    : XLSX.readFile(input, { cellDates: false });
+  const preferredSheet = workbook.SheetNames.find((name) => /^(产品清单|products|tdk产品|tdk)$/i.test(cleanText(name)));
+  const sheetName = preferredSheet || workbook.SheetNames[0];
+  if (!sheetName) throw Object.assign(new Error("Excel 中没有可读取的工作表。"), { statusCode: 400 });
+
+  const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], {
+    header: 1,
+    defval: "",
+    raw: false,
+  });
+  const firstRow = (rows[0] || []).map(normalizeSheetHeader);
+  let productCol = firstRow.findIndex((h) => PRODUCT_HEADER_ALIASES.has(h));
+  let urlCol = firstRow.findIndex((h) => PRODUCT_URL_HEADER_ALIASES.has(h));
+  const hasHeader = productCol >= 0 || urlCol >= 0;
+  if (!hasHeader) productCol = 0;
+
+  const productNames = [];
+  const directUrls = [];
+  const seenProducts = new Set();
+  const seenUrls = new Set();
+  const dataRows = hasHeader ? rows.slice(1) : rows;
+
+  for (const cells of dataRows) {
+    if (!Array.isArray(cells)) continue;
+    const urlValue = urlCol >= 0 ? cleanText(cells[urlCol]) : "";
+    const prodValue = productCol >= 0 ? cleanText(cells[productCol]) : "";
+
+    if (urlValue && /^https?:\/\//i.test(urlValue)) {
+      const k = urlValue.toLowerCase();
+      if (!seenUrls.has(k)) {
+        seenUrls.add(k);
+        directUrls.push(urlValue);
+      }
+      continue;
+    }
+    if (prodValue) {
+      if (/^https?:\/\//i.test(prodValue)) {
+        const k = prodValue.toLowerCase();
+        if (!seenUrls.has(k)) {
+          seenUrls.add(k);
+          directUrls.push(prodValue);
+        }
+      } else {
+        const k = normalizeProductAvailabilityName(prodValue);
+        if (k && !seenProducts.has(k)) {
+          seenProducts.add(k);
+          productNames.push(prodValue);
+        }
+      }
+    }
+  }
+
+  return {
+    sheetName,
+    productNames,
+    directUrls,
+    totalRows: productNames.length + directUrls.length,
+  };
+}
+
+function buildProductsTemplateWorkbook() {
+  const workbook = XLSX.utils.book_new();
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ["产品名称"],
+    ["CP8"],
+    ["HB8 Lite"],
+    ["H9c Dual"],
+  ]);
+  sheet["!cols"] = [{ wch: 28 }];
+  XLSX.utils.book_append_sheet(workbook, sheet, "产品清单");
+  return XLSX.write(workbook, { type: "buffer", bookType: "xlsx", compression: true });
 }
 
 function clampInt(value, min, max, fallback) {
@@ -420,33 +550,10 @@ function validateTdkItem(item, config = DEFAULT_CONFIG) {
 }
 
 async function defaultRunAgy({ prompt, model, binary, execFileImpl = execFileAsync, timeoutMs = 110_000 }) {
-  const bin = binary || findAgyBinary();
-  if (!bin) {
-    throw Object.assign(new Error(AGY_INSTALL_HINT), { code: "CLI_NOT_INSTALLED" });
-  }
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "ezviz-tdk-"));
-  const schemaPath = path.join(tempDir, "tdk-schema.json");
-  try {
-    fs.writeFileSync(schemaPath, JSON.stringify(TDK_JSON_SCHEMA), "utf8");
-    const args = [
-      "--model", model || DEFAULT_MODEL,
-      "--disable-slash-commands",
-      "--output-format", "json",
-      "--json-schema", schemaPath,
-      "--print-timeout", "90s",
-      "--print", prompt,
-    ];
-    const { stdout } = await execFileImpl(bin, args, {
-      cwd: tempDir,
-      windowsHide: true,
-      timeout: timeoutMs,
-      maxBuffer: 4 * 1024 * 1024,
-      shell: /\.cmd$|\.bat$/i.test(bin),
-    });
-    return parseAgyTdkOutput(stdout);
-  } finally {
-    fs.rmSync(tempDir, { recursive: true, force: true });
-  }
+  const stdout = await runAgyPrint({
+    prompt, model, binary, execFileImpl, timeoutMs, schema: TDK_JSON_SCHEMA, allowShellLauncher: true
+  });
+  return parseAgyTdkOutput(stdout);
 }
 
 function timestampForFile(value = new Date()) {
@@ -578,10 +685,176 @@ function createTdkGenerator(options = {}) {
   const statePath = options.statePath || path.resolve("runtime", "tdk-generator-state.json");
   const outputDir = options.outputDir || path.resolve("outputs", "tdk-generator");
   const fetchPage = options.fetchPage || defaultFetchPage;
+  const fetchSearch = options.fetchSearch || fetch;
+  const readCampaignConfig = options.readCampaignConfig;
+  const getCampaignSites = options.getCampaignSites;
   const runAgy = options.runAgy || defaultRunAgy;
   const findBinary = options.findAgyBinary || findAgyBinary;
   const listModelsImpl = options.listModels;
   const nowFn = options.now || (() => Date.now());
+
+  function listEnabledSites() {
+    if (typeof readCampaignConfig !== "function" || typeof getCampaignSites !== "function") return [];
+    try {
+      return (getCampaignSites(readCampaignConfig()) || [])
+        .filter((site) => site && site.enabled !== false && site.siteCode && site.url)
+        .map((site) => ({ siteCode: String(site.siteCode), name: String(site.name || site.siteCode), url: String(site.url) }));
+    } catch {
+      return [];
+    }
+  }
+
+  function findSite(siteCode) {
+    const target = cleanText(siteCode).toLowerCase();
+    if (!target) throw Object.assign(new Error("请先选择目标站点。"), { statusCode: 400 });
+    const sites = listEnabledSites();
+    const match = sites.find((site) =>
+      site.siteCode.toLowerCase() === target || site.name.toLowerCase() === target
+    );
+    if (!match) throw Object.assign(new Error(`未找到站点配置：${siteCode}`), { statusCode: 400 });
+    return match;
+  }
+
+  async function resolveSingleProductUrl(site, productName) {
+    if (/^https?:\/\//i.test(productName)) {
+      const { valid, rejected } = normalizeUrlInput([productName]);
+      if (valid.length) {
+        return {
+          productName,
+          status: "matched",
+          url: valid[0].url,
+          urlPath: valid[0].urlPath,
+          matchedName: productName,
+          candidates: [],
+          error: null,
+        };
+      }
+      return {
+        productName,
+        status: "error",
+        url: "",
+        urlPath: "",
+        matchedName: "",
+        candidates: [],
+        error: rejected[0]?.error || "URL 无效",
+      };
+    }
+
+    const searchTerms = buildProductAvailabilityQueriesForSite(productName, site.siteCode);
+    const normalizedTargets = productAvailabilityMatchNamesForSite(productName, site.siteCode);
+    const baseSiteUrl = site.url.replace(/\/+$/, "");
+    try {
+      const candidates = [];
+      const seen = new Set();
+      let matches = [];
+      for (const term of searchTerms) {
+        const searchUrl = new URL(`${baseSiteUrl}/search`);
+        searchUrl.searchParams.set("keywords", term);
+        const response = await fetchSearch(searchUrl.toString(), {
+          headers: { "user-agent": "Mozilla/5.0 EZVIZ TDK product url resolver" },
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (!response.ok) throw new Error(`站点搜索失败（HTTP ${response.status}）`);
+        const html = await response.text();
+        for (const entry of parseProductSearchResults(html)) {
+          let resolvedHref = "";
+          try {
+            resolvedHref = new URL(entry.url, `${baseSiteUrl}/`).toString();
+          } catch {
+            continue;
+          }
+          const key = `${normalizeProductAvailabilityName(entry.name)}\n${resolvedHref}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            candidates.push({ name: entry.name, url: resolvedHref });
+          }
+        }
+        matches = candidates.filter((entry) =>
+          normalizedTargets.has(normalizeProductAvailabilityName(entry.name))
+        );
+        if (matches.length) break;
+      }
+
+      if (matches.length) {
+        const picked = matches[0];
+        let urlPath = "";
+        try {
+          urlPath = new URL(picked.url).pathname || "/";
+        } catch {
+          urlPath = "";
+        }
+        return {
+          productName,
+          status: "matched",
+          url: picked.url,
+          urlPath,
+          matchedName: picked.name,
+          candidates: candidates.slice(0, 5),
+          error: null,
+        };
+      }
+      return {
+        productName,
+        status: "not-found",
+        url: "",
+        urlPath: "",
+        matchedName: "",
+        candidates: candidates.slice(0, 5),
+        error: "未在所选站点精确匹配到该产品",
+      };
+    } catch (err) {
+      return {
+        productName,
+        status: "error",
+        url: "",
+        urlPath: "",
+        matchedName: "",
+        candidates: [],
+        error: err?.message || String(err),
+      };
+    }
+  }
+
+  async function resolveProductUrls({ siteCode, productNames } = {}) {
+    const site = findSite(siteCode);
+    const names = parseProductNameList(productNames);
+    if (!names.length) {
+      throw Object.assign(new Error("请输入至少一个产品名称，或上传产品 Excel。"), { statusCode: 400 });
+    }
+    if (names.length > MAX_URLS_PER_JOB) {
+      throw Object.assign(new Error(`单次最多支持解析 ${MAX_URLS_PER_JOB} 个产品，请分批处理。`), { statusCode: 400 });
+    }
+
+    const items = new Array(names.length);
+    let nextIndex = 0;
+    const workerCount = Math.min(4, names.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (nextIndex < names.length) {
+        const idx = nextIndex;
+        nextIndex += 1;
+        items[idx] = await resolveSingleProductUrl(site, names[idx]);
+      }
+    }));
+
+    const seenUrls = new Set();
+    const resolvedUrls = [];
+    for (const item of items) {
+      if (item.status === "matched" && item.url && !seenUrls.has(item.url)) {
+        seenUrls.add(item.url);
+        resolvedUrls.push(item.url);
+      }
+    }
+
+    return {
+      site,
+      total: items.length,
+      matchedCount: items.filter((item) => item.status === "matched").length,
+      unmatchedCount: items.filter((item) => item.status !== "matched").length,
+      resolvedUrls,
+      items,
+      readbackVerification: false,
+    };
+  }
 
   const saved = readState(statePath);
   const state = {
@@ -627,7 +900,9 @@ function createTdkGenerator(options = {}) {
       agyHint: bin ? null : AGY_INSTALL_HINT,
       models,
       languages: Object.entries(LANGUAGE_LABELS).map(([code, label]) => ({ code, label })),
+      sites: listEnabledSites(),
       maxUrlsPerJob: MAX_URLS_PER_JOB,
+      readbackVerification: false,
       config: state.config,
       running: Boolean(runningPromise),
       latestJob: state.latestJob,
@@ -717,6 +992,7 @@ function createTdkGenerator(options = {}) {
     const job = {
       id: `tdk-${nowFn()}`,
       status: "running",
+      readbackVerification: false,
       startedAt,
       finishedAt: null,
       config,
@@ -816,6 +1092,8 @@ function createTdkGenerator(options = {}) {
     updateItem,
     rebuildReport,
     listGeminiModels,
+    resolveProductUrls,
+    parseProductListWorkbook,
     getLastReportPath: () => state.latestJob?.reportPath || null,
     waitForIdle: () => runningPromise || Promise.resolve(),
   };
@@ -829,6 +1107,9 @@ module.exports = {
   TDK_JSON_SCHEMA,
   isPrivateOrLocalHost,
   normalizeUrlInput,
+  parseProductNameList,
+  parseProductListWorkbook,
+  buildProductsTemplateWorkbook,
   normalizeConfig,
   extractProductContextFromHtml,
   parseAgyModelsOutput,

@@ -33,6 +33,15 @@ function shortWindowLabel(windowLabel) {
   return windowLabel;
 }
 
+export function quotaEmptyMessage(quota) {
+  if (!quota) return "正在读取额度状态…";
+  if (quota.busy) return "正在查询额度…";
+  if (!quota.available) return "未检测到可用的额度工具";
+  if (quota.sources?.some((source) => source.error)) return "额度查询失败，请查看查询详情";
+  if (quota.autoRefresh?.enabled && !quota.at) return "等待首次额度查询…";
+  return "尚未查询额度，可在详情中查询";
+}
+
 export function topbarQuota(quota) {
   const groups = orderedQuotaGroups(quota);
   if (!groups.length) {
@@ -59,7 +68,7 @@ export function topbarQuota(quota) {
 
 export function topbarQuotaTitle(quota) {
   const groups = orderedQuotaGroups(quota);
-  if (!groups.length) return "暂无 AI 额度记录，点击查看详情或查询";
+  if (!groups.length) return quotaEmptyMessage(quota);
   const lines = groups.map((group) => {
     const detail = group.rows.map((row) => `${row.window} ${row.value}`).join(" / ");
     return `${group.name}：${detail}`;
@@ -91,6 +100,6 @@ export function quotaPeek(quota, href) {
           </div>`;
         })
         .join("")
-    : `<p class="muted">暂无额度记录</p>`;
+    : `<p class="muted">${esc(quotaEmptyMessage(quota))}</p>`;
   return `${head}${body}<a class="quota-panel-link" href="${href}">查看详情${icon("ArrowRight", 15)}</a>`;
 }

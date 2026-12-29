@@ -6,8 +6,9 @@ const multer = require("multer");
 
 const maxFileSize = 25 * 1024 * 1024;
 const allowedExtensions = new Set([".pdf", ".xls", ".xlsx"]);
+const uploadIdPattern = /^\d{13}\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.(?:pdf|xls|xlsx)$/;
 
-function registerProductRevisionDatasheetRoutes(app, { uploadRoot }) {
+function registerProductRevisionDatasheetRoutes(app, { uploadRoot, openDownloadCenter }) {
   const receiveFile = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: maxFileSize + 1, fields: 0 }
@@ -45,6 +46,23 @@ function registerProductRevisionDatasheetRoutes(app, { uploadRoot }) {
       return res.status(500).json({ ok: false, error: "Datasheet 暂存失败。" });
     }
     res.status(201).json({ ok: true, result: { uploadId, fileName, size: file.size } });
+  });
+
+  app.post("/api/product-revision/datasheet-login", async (req, res) => {
+    const uploadId = req.body?.uploadId;
+    if (typeof uploadId !== "string" || !uploadIdPattern.test(uploadId)) {
+      return res.status(400).json({ ok: false, error: "请先上传一份 Datasheet。" });
+    }
+    const file = await fs.stat(path.join(uploadRoot, uploadId)).catch(() => null);
+    if (!file?.isFile()) {
+      return res.status(404).json({ ok: false, error: "暂存文件已失效，请重新上传。" });
+    }
+    try {
+      const result = await openDownloadCenter();
+      res.json({ ok: true, result });
+    } catch (error) {
+      res.status(502).json({ ok: false, error: error.message });
+    }
   });
 }
 

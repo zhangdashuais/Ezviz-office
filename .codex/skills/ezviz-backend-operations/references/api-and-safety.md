@@ -8,6 +8,9 @@
 | --- | --- | --- |
 | GET | `/api/health` | 服务健康检查 |
 | GET | `/api/campaign/sites` | 获取启用站点 |
+| POST | `/api/project-assistant/ask` | 通过本机 `agy` 根据功能说明回答菜单路径、所需资料和操作步骤 |
+| GET | `/api/project-assistant/guide` | 下载项目功能说明 Markdown |
+| GET | `/api/weather-reminder` | 读取杭州实况与预报，并返回 Gemini 天气提醒 |
 | POST | `/api/campaign/shop-login-check` | 登录、身份检查和受控诊断 |
 
 账号留空时从项目 `credentials/`、用户桌面或 `EZVIZ_CREDENTIAL_DIR` 指向的账号 Excel 读取。不得把账号值或密码写入 Skill、日志或 Git。
@@ -61,6 +64,10 @@ Blog HTML 图片标识：`POST /api/blog-ai-badge?text=AI%20GENERATED`，请求�
 | POST | `/api/product-revision/selected-preview` | 只读预览已选的产品修订项目 |
 | POST | `/api/product-revision/selected-submit` | 按项目和站点执行已通过预览的产品修订 |
 | POST | `/api/product-revision/datasheet-upload` | 使用表单 `file` 字段暂存 PDF、XLS 或 XLSX，返回本地上传标识 |
+| POST | `/api/product-revision/datasheet-login` | 校验 JSON 中的 `uploadId`，通过本机 HikLink 凭据登录 ECADMIN，打开并核验下载中心列表 |
+| POST | `/api/regional-revision-sheet/preview` | 读区域修订表 Total 并搜索产品已上线官网，返回目标行、K 列预览与失败站点 |
+| POST | `/api/regional-revision-sheet/submit` | 按预览写入 Total 的产品、上线站点与已填写的日期，再回读核验 |
+| GET / POST | `/api/regional-revision-sheet/apps-script` | 下载专用脚本或验证并保存指定工作表的 Web 应用连接 |
 | POST | `/api/product-publishing/preview` | 在目标站读取国际产品复制源并预览上架，不提交 |
 | POST | `/api/product-publishing/submit` | 单站先按预览指纹核对语言包；默认按 Key 仅填空译文，`forceTranslationOverwrite=1` 时覆盖已有目标译文；预检通过后复制/更新产品并回读 |
 | POST | `/api/product-publishing/batch-preview` | 多产品、逐目标站预览上架；目标站已有同名产品时跳过复制，改为只预览资料/语言包更新，不提交 |

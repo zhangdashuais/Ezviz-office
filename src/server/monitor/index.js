@@ -20,7 +20,7 @@ const shared = require("../features/shared-launching-sheet");
 const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 
 function registerMonitorCenter(app, {
-  root, credentialsDir, port, ga4Feature, plan, live, readCampaignConfig, getCampaignSites
+  root, credentialsDir, port, ga4Feature, plan, live, readCampaignConfig, getCampaignSites, upload
 }) {
   const router = express.Router();
   registerAssets(router);
@@ -47,7 +47,9 @@ function registerMonitorCenter(app, {
   });
   const generator = createTdkGenerator({
     statePath: path.join(runtime, "tdk-generator-state.json"),
-    outputDir: output("tdk-generator")
+    outputDir: output("tdk-generator"),
+    readCampaignConfig,
+    getCampaignSites
   });
   const notifier = createDesktopNotifier({
     statePath: path.join(runtime, "desktop-notifications.json"),
@@ -66,7 +68,7 @@ function registerMonitorCenter(app, {
   registerSiteHealthSeoRoutes(app, { monitor: health, outputDir: output("site-health-seo") });
   registerGa4GscAnomalyRoutes(app, { monitor: analytics, outputDir: output("ga4-gsc-anomaly") });
   registerSystemHealthRoutes(app, { monitor: system });
-  registerTdkGeneratorRoutes(app, { generator, outputDir: output("tdk-generator") });
+  registerTdkGeneratorRoutes(app, { generator, outputDir: output("tdk-generator"), upload });
   registerDesktopNotificationRoutes(app, { notifier });
   const alertAccount = path.join(credentialsDir, "alert-sheets-service-account.json");
   const alertGoogle = fs.existsSync(alertAccount)
@@ -80,7 +82,7 @@ function registerMonitorCenter(app, {
         (process.env.EZVIZ_SITE_HEALTH_SEO_ENABLED !== "0" && health.isPersistedEnabled())) health.start();
       if (process.env.EZVIZ_GA4_GSC_ANOMALY_ENABLED === "1" ||
         (process.env.EZVIZ_GA4_GSC_ANOMALY_ENABLED !== "0" && analytics.isPersistedEnabled())) analytics.start();
-      if (process.env.EZVIZ_QUOTA_AUTO_REFRESH === "1") quota.start();
+      if (process.env.EZVIZ_QUOTA_AUTO_REFRESH !== "0") quota.start();
       if (process.env.EZVIZ_DESKTOP_NOTIFY_WATCHER !== "0") notifier.start();
     }
   };

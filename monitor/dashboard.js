@@ -15,7 +15,7 @@ import {
 } from "./ui.js";
 import { api, groupMetrics, threshold, alertRoute } from "./data.js";
 
-import { quotaVisual } from "./quota-view.js";
+import { quotaEmptyMessage, quotaVisual } from "./quota-view.js";
 
 const number = (value) => (value == null ? "—" : value.toLocaleString("en-US"));
 const running = (state) => state.plan?.running || state.live?.running || state.busy.has("live") || state.busy.has("plan");
@@ -376,7 +376,7 @@ function quotaSection(state, full = false) {
     ${
       groups.length
         ? `<div class="quota-grid">${groups.map((g) => quotaCard(g, full)).join("")}</div>`
-        : `<div class="card">${empty("暂无额度记录，请点击查询额度")}</div>`
+        : `<div class="card">${empty(quotaEmptyMessage(quota))}</div>`
     }</section>`;
 }
 

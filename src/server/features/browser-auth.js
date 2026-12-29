@@ -170,6 +170,7 @@ function createBrowserAuth(deps) {
     : {};
   const shopAccountVerifier = createShopAccountIdentityVerifier();
   const shopBrowserLock = createShopBrowserLock();
+  const ecadminContexts = new Map();
 
   async function launchPersistentBrowser(profileDir, options) {
     try {
@@ -195,44 +196,70 @@ function createBrowserAuth(deps) {
   }
 
   async function ensureLoggedIn(page, targetUrl, options, logs) {
-    await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
+    const ecadminOrigin = "https://ecadmin.ys7.com";
+    const ssoOrigin = "https://sso.hikvision.com";
+    const navigation = { waitUntil: "domcontentloaded", timeout: 60000 };
+    if (new URL(targetUrl).origin !== ecadminOrigin) throw new Error("无效的统一管理平台地址。");
+    async function openTarget() {
+      try {
+        if (page.url() === targetUrl) {
+          await page.reload(navigation);
+        } else if (await page.goto(targetUrl, navigation) === null) {
+          // A same-document hash change can keep the old list loaded.
+          await page.reload(navigation);
+        }
+      } catch {
+        throw new Error("无法打开统一管理平台，请检查网络后重试。");
+      }
+    }
+    await openTarget();
     await page.waitForTimeout(4000);
 
-    if (page.url().includes("sso.hikvision.com")) {
+    if (new URL(page.url()).origin === ssoOrigin) {
       const username = options.username || process.env.ECADMIN_USER;
       const password = options.password || process.env.ECADMIN_PASSWORD;
       if (!username || !password) {
-        throw new Error("后台登录态已失效，请在界面填写后台账号和密码，或先手动登录。");
+        throw new Error("请配置本机统一管理平台账号，或在打开的后台窗口完成登录。");
       }
 
       logLine(logs, "检测到登录页，正在登录。");
-      await page.locator("#username").fill(username);
-      await page.locator("#password").fill(password);
-      await Promise.allSettled([
-        page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 30000 }),
-        page.locator('button[type="submit"]').click()
-      ]);
-      await page.waitForTimeout(5000);
+      try {
+        // Keep credential entry tied to the verified SSO document, even if the page navigates.
+        const loginForm = page.locator("form").filter({ has: page.locator("#username") });
+        const loginDocument = await loginForm.elementHandle({ timeout: 10000 });
+        if (new URL(page.url()).origin !== ssoOrigin) throw new Error();
+        await (await loginDocument.$("#username")).fill(username, { timeout: 10000 });
+        await (await loginDocument.$("#password")).fill(password, { timeout: 10000 });
+        await (await loginDocument.$('button[type="submit"]')).click({ timeout: 10000 });
+        await page.waitForURL((url) => url.origin === ecadminOrigin, navigation);
+      } catch {
+        throw new Error("自动登录未完成，请检查打开的 HikLink 登录窗口。");
+      }
+      if (page.url() !== targetUrl) await openTarget();
     }
 
-    if (!page.url().includes("ecadmin.ys7.com")) {
-      throw new Error("未能进入统一管理平台：" + page.url());
+    if (new URL(page.url()).origin !== ecadminOrigin) {
+      throw new Error("未能进入统一管理平台。");
     }
   }
 
-  async function getContext() {
-    if (isBrowserContextUsable(global.__ecadminContext)) return global.__ecadminContext;
-    global.__ecadminContext = null;
-    global.__ecadminContext = await launchPersistentBrowser(PROFILE_DIR, {
-      headless: false,
-      ...proxyOptions,
-      viewport: { width: 1440, height: 900 },
-      args: ["--start-maximized"]
-    });
-    global.__ecadminContext.on?.("close", () => {
-      global.__ecadminContext = null;
-    });
-    return global.__ecadminContext;
+  function getContext(profileDir = PROFILE_DIR) {
+    if (!ecadminContexts.has(profileDir)) {
+      const opening = launchPersistentBrowser(profileDir, {
+        headless: false,
+        ...proxyOptions,
+        viewport: { width: 1440, height: 900 },
+        args: ["--start-maximized"]
+      }).then((context) => {
+        context.on("close", () => ecadminContexts.delete(profileDir));
+        return context;
+      }, (error) => {
+        ecadminContexts.delete(profileDir);
+        throw error;
+      });
+      ecadminContexts.set(profileDir, opening);
+    }
+    return ecadminContexts.get(profileDir);
   }
 
   function isBrowserContextUsable(context) {

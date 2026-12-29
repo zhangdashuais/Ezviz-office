@@ -7,6 +7,9 @@ const XLSX = require("xlsx");
 const {
   DEFAULT_MODEL,
   normalizeUrlInput,
+  parseProductNameList,
+  parseProductListWorkbook,
+  buildProductsTemplateWorkbook,
   extractProductContextFromHtml,
   parseAgyModelsOutput,
   parseAgyTdkOutput,
@@ -206,4 +209,78 @@ test("legacy settings preserve the CLI model and cannot bypass a missing CLI", a
   const reloaded = await createTdkGenerator(options).getState();
   assert.equal(reloaded.config.model, "gemini-4-neon-medium");
   assert.equal(reloaded.config.language, "en");
+});
+
+test("parseProductNameList and parseProductListWorkbook support multi-product text and Excel uploads", () => {
+  assert.deepEqual(
+    parseProductNameList("CP8\nHB8 Lite, cp8；H9c Dual\nhttps://www.ezviz.com/us/product/eb3/1"),
+    ["CP8", "HB8 Lite", "H9c Dual", "https://www.ezviz.com/us/product/eb3/1"],
+  );
+
+  const templateBuf = buildProductsTemplateWorkbook();
+  const parsedTemplate = parseProductListWorkbook(templateBuf);
+  assert.equal(parsedTemplate.sheetName, "产品清单");
+  assert.deepEqual(parsedTemplate.productNames, ["CP8", "HB8 Lite", "H9c Dual"]);
+  assert.deepEqual(parsedTemplate.directUrls, []);
+
+  const headerlessWb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(headerlessWb, XLSX.utils.aoa_to_sheet([
+    ["C6N"],
+    ["TY1 Pro"],
+    ["https://www.ezviz.com/us/product/c6n/99"],
+    ["c6n"],
+  ]), "Sheet1");
+  const headerlessBuf = XLSX.write(headerlessWb, { type: "buffer", bookType: "xlsx" });
+  const parsedHeaderless = parseProductListWorkbook(headerlessBuf);
+  assert.deepEqual(parsedHeaderless.productNames, ["C6N", "TY1 Pro"]);
+  assert.deepEqual(parsedHeaderless.directUrls, ["https://www.ezviz.com/us/product/c6n/99"]);
+});
+
+test("resolveProductUrls resolves multiple products on the selected site without readback verification", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tdk-resolve-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const sites = [
+    { siteCode: "hq", name: "Global", url: "https://www.ezviz.com/inter", enabled: true },
+    { siteCode: "us", name: "United States", url: "https://www.ezviz.com/us", enabled: true },
+  ];
+  const searchedUrls = [];
+  const generator = createTdkGenerator({
+    statePath: path.join(root, "state.json"),
+    outputDir: path.join(root, "outputs"),
+    readCampaignConfig: () => ({ sites }),
+    getCampaignSites: (cfg) => cfg.sites,
+    fetchSearch: async (url) => {
+      searchedUrls.push(url);
+      const kw = new URL(url).searchParams.get("keywords");
+      if (kw === "CP8") {
+        return new Response('<a class="J_SiteProductTitle" href="/us/product/cp8/1001">CP8</a>');
+      }
+      if (kw === "HB8 Lite") {
+        const json = JSON.stringify([{ goods_name: "HB8 Lite", learn_more: "https://www.ezviz.com/us/product/hb8-lite/2002" }]);
+        return new Response(`<li class="J_SiteProduct" data-jsond='${json}'></li>`);
+      }
+      return new Response('<a class="J_SiteProductTitle" href="/us/product/other/9">Other Model</a>');
+    },
+  });
+
+  const state = await generator.getState();
+  assert.equal(state.sites.length, 2);
+  assert.equal(state.readbackVerification, false);
+
+  const resolution = await generator.resolveProductUrls({
+    siteCode: "us",
+    productNames: "CP8\nHB8 Lite\nMissingCam",
+  });
+  assert.equal(resolution.site.siteCode, "us");
+  assert.equal(resolution.matchedCount, 2);
+  assert.equal(resolution.unmatchedCount, 1);
+  assert.equal(resolution.readbackVerification, false);
+  assert.deepEqual(resolution.resolvedUrls, [
+    "https://www.ezviz.com/us/product/cp8/1001",
+    "https://www.ezviz.com/us/product/hb8-lite/2002",
+  ]);
+  assert.equal(resolution.items[2].status, "not-found");
+  assert.equal(resolution.items[2].candidates[0].name, "Other Model");
+  assert.equal(searchedUrls.length, 3);
 });

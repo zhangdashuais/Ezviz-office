@@ -12,6 +12,7 @@ i18n 转换从 HTML 生成新字段时，英文原文中的源码换行、缩进
 
 | 分组 | 页面入口 | 主要能力 | 默认风险 |
 | --- | --- | --- | --- |
+| 工作台右下角 | 项目功能助手 | 在弹窗中用 Gemini 查询菜单路径、所需资料和操作步骤 | 读取说明并调用本机 `agy` |
 | 基础工具 | 一键内联打包 | 将页面 CSS、图片和 HTML 处理为带 Webflow 页面作用域的上线代码；自动合并编辑器产生的同族数字后缀类（含组合选择器，保留 `w-*` 系统类），按所选 HTML 清理未使用的 CSS 类选择器（保留 Webflow 动态类与非类规则）；将 991/767/479（兼容 476）断点按顺序合并为唯一的 `max-width: 767px` 移动端规则，>767px 使用 PC 样式；最终 CSS 固定附加 `.page.page-webflow b, .page.page-webflow strong { font-weight: 500 !important; }`，并将每个 `li` 的 `style` 统一为 `list-style: decimal;`，保留原有 class；最终 HTML 输出前把 `&amp;` 还原为 `&`；可选输出 `head`、`body` 标签，最终代码最开头固定添加 `<!-- product detail webflow -->`；本地图片、CSS 和 Webflow JS 共用内部 Webflow 工具的 `mall/static` 签名上传通道，CSS 上传副本先压成一行；打包后下载 `store.html`，同时展示并下载作用域 CSS；不处理语言字段 | 本地生成；图片模式可能上传文件 |
 | 基础工具 | 图片 AI 标志 | 图片文件模式用 Canvas 在所选位置叠加默认文案 `AI MODIFIED`，输出超过 512 KB 时保持原分辨率并转为 JPG；字号可选择自动或 8–64 px，自动时图片按宽度取 8–20 px；网页 HTML 模式复用文案和字号选项，自动字号仍为 12 px，仅在每个可见 `section` 的所选位置显示标识，不单独标记 `img`，无背景图的 `section` 也会打标；生成的脚本避免相邻双右花括号，兼容商城 Detail 模板处理 | 本地生成；不上传、不覆盖原文件；网页模式保留原始图片地址和页面结构 |
 | 基础工具 | Blog 图片 AI 标志 | Blog HTML 可上传或粘贴，为每个真实 `<img>` 右下角生成缩放至原尺寸 75% 的 `AI GENERATED` 标识；`<picture>` 整体作为一张图片处理，重复处理不叠加；使用内联 HTML/CSS，不依赖运行时脚本 | 本地生成；不上传、不覆盖原文件；保留图片 URL 和原始 `<img>` 标记 |
@@ -22,7 +23,8 @@ i18n 转换从 HTML 生成新字段时，英文原文中的源码换行、缩进
 | 产品资料处理 | Spec 参数解析 | Excel 转 PC/Mobile Specifications HTML | 本地处理 |
 | 产品资料处理 | Datasheet 生成 Spec 表 | 从 PDF/文本生成 Spec Excel | 本地生成 |
 | 产品资料处理 | 网站翻译表精简 | 自动识别 Datasheet 与 Specification 的语言列；选择目标语言后分别导出仅含英文和目标语言的工作簿，并保留原模板及字体颜色 | 本地生成 |
-| 后台运营 | 全球站点修订 | 修订已上架产品或多个产品的相同内容 | 预览后确认写入 |
+| 后台运营 | 全球站点修订 → 正常修订流程 | 修订已上架产品或多个产品的相同内容；“修改 Datasheet”暂存 PDF、XLS 或 XLSX（最大 25 MiB），自动登录 ECADMIN 下载中心 | 产品修订预览后写入；Datasheet 流程在下载中心窗口手动换档 |
+| 后台运营 | 全球站点修订 → 区域修订表 | 在 Total 新增或更新产品，根据官网搜索填写 K 列，并按输入填写 E、F 两列日期；支持配置专用 Apps Script Web 应用 | 预览只读；确认后写入并回读 |
 | 产品上架与维护 | 产品上架（单产品或文件夹批量） | 单产品模式填写产品名并分别上传 Spec 与 Datasheet，复用 `/api/product-publishing/preview`、`submit`；批量模式从文件夹识别多个产品。目标站点只显示各产品 Specification 状态为 `OK` 的语言列；没有状态行的普通独立 Spec 文件保留兼容行为。英文站点自动把 Datasheet 第 2 列英文原文映射为 `English (Source)`，用于 Product Description 和英文译文填充；后台英文原文列与 `Sheet1` 仍不修改。两种模式均可选择是否覆盖已有译文、是否绑定 Product Support，均须先预览 | `preview` 只读；`submit` 写后台并回读 |
 | 产品上架与维护 | Product Support 自动绑定 | 批量上架默认开启；预览按完整产品名精确匹配商城产品和 Support Center 产品，提交在产品保存后写入并回读。候选缺失或同名候选不唯一时只告警跳过，不做模糊绑定，不影响已完成的上架步骤 | `preview` 只读；`submit` 写后台并回读 |
 | 产品上架与维护 | 已上架产品单独更新 Specification | `updateScope=specification-only` 时只保存并回读 Specification；可直接上传欧洲云盘的 Datasheet + Spec/Specification 双工作表 Excel，自动选择规格工作表。操作下拉中的“只改语言包”会跳转至独立的单产品 Datasheet 更新语言包功能，不再读取产品 Detail/Spec | `preview` 只读；`submit` 写后台并回读 |

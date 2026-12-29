@@ -11,6 +11,20 @@ const {
   createBrowserAuth
 } = require("./browser-auth");
 
+test("ecadmin refreshes the app when reopening an already loaded hash route", async () => {
+  const targetUrl = "https://ecadmin.ys7.com/#/download-center";
+  const calls = [];
+  const auth = createBrowserAuth({});
+  const page = {
+    url: () => targetUrl,
+    async reload() { calls.push("reload"); },
+    async goto() { calls.push("goto"); },
+    async waitForTimeout() {}
+  };
+  await auth.ensureLoggedIn(page, targetUrl, {}, []);
+  assert.deepEqual(calls, ["reload"]);
+});
+
 test("shop login recovers from a legacy dashboard redirect to the public /cn page", async () => {
   const visited = [];
   const page = {

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EZVIZ 工作台</title>
-  <link rel="stylesheet" href="assets/style.css?v=workbench-merged-1">
-  <link rel="stylesheet" href="assets/tdk-generator.css">
+  <link rel="stylesheet" href="assets/style.css?v=cozy-healing-2">
+  <link rel="stylesheet" href="assets/tdk-generator.css?v=cozy-healing-2">
 </head>
 <body class="console-layout has-console-toolbar">
   <header class="top-navbar" role="banner">
@@ -53,6 +53,31 @@
     </div>
     <div id="consoleToolbar" class="navbar-utilities"></div>
     <div class="navbar-right">
+      <details id="navbarWeather" class="navbar-weather">
+        <summary aria-label="杭州天气提醒">
+          <span>杭州</span><span id="navbarWeatherCondition" hidden></span><strong id="navbarWeatherTemperature">天气</strong>
+        </summary>
+        <div class="navbar-weather-panel">
+          <div class="navbar-weather-head">
+            <img class="navbar-weather-mascot" src="assets/weather-helper-mascot.jpg" alt="天气小助手" width="44" height="44">
+            <div>
+              <h2>杭州天气提醒</h2>
+              <p id="navbarWeatherCurrent" class="navbar-weather-meta" hidden></p>
+            </div>
+          </div>
+          <p id="navbarWeatherStatus" class="navbar-weather-meta" role="status">正在获取天气并生成提醒…</p>
+          <ul id="navbarWeatherForecast" class="navbar-weather-forecast" hidden></ul>
+          <div id="navbarWeatherGemini" class="navbar-weather-reminder" hidden>
+            <h3>Gemini 天气提醒</h3>
+            <p id="navbarWeatherReminder"></p>
+          </div>
+          <div id="navbarWeatherHealingBox" class="navbar-weather-healing" hidden>
+            <h3>天气助手 · 暖心小提示</h3>
+            <p id="navbarWeatherHealing"></p>
+          </div>
+          <a href="https://www.weather.com.cn/weather/101210101.shtml" target="_blank" rel="noopener noreferrer">中国天气网 · 杭州预报</a>
+        </div>
+      </details>
       <button id="navbarStatusPill" type="button" class="navbar-status-pill" title="查看监测中心状态">
         <span class="status-pulse-dot" aria-hidden="true"></span>
         <span id="navbarMonitorStatusText">监测运行中</span>
@@ -145,6 +170,21 @@
           <div class="console-breadcrumb" id="pageBreadcrumb">EZVIZ 工作台 / 运营工具箱</div>
           <h1 id="pageTitle" class="page-title">一键内联打包</h1>
         </div>
+        <aside id="cozyHealingBar" class="cozy-healing-bar" aria-label="天气小助手与暖心陪伴提示">
+          <img class="cozy-healing-avatar" src="assets/weather-helper-mascot.jpg" alt="天气小助手" width="56" height="56">
+          <div class="cozy-healing-body">
+            <div class="cozy-healing-top">
+              <span id="cozyGreetingTitle" class="cozy-healing-greeting">你好呀，今天也要慢慢发光 ✨</span>
+              <span id="cozyWeatherChip" class="cozy-weather-chip">杭州天气读取中…</span>
+            </div>
+            <p id="cozyHealingTip" class="cozy-healing-tip">正在请天气小助手为你准备今天的暖心提示…</p>
+            <p id="cozyWeatherBrief" class="cozy-healing-sub" hidden></p>
+          </div>
+          <div class="cozy-healing-actions">
+            <button id="cozyNextQuoteBtn" type="button" class="cozy-pill-btn">✨ 换一句治愈小语</button>
+            <button id="cozyToggleBtn" type="button" class="cozy-pill-btn subtle" aria-expanded="true">收起</button>
+          </div>
+        </aside>
         <section id="tab-monitor" class="tab-content">
           <div class="monitor-kpi-grid" id="monitorKpiGrid">
             <div class="monitor-kpi-card is-alert" id="monitorKpiUnreadCard">
@@ -762,56 +802,111 @@
       </div>
 
       <section id="tab-global-revision" class="tab-content">
-        <div class="card">
-          <div class="form-grid">
-            <label for="globalRevisionOperation">操作流程</label>
-            <select id="globalRevisionOperation">
-              <option value="revision">修订已上架产品</option>
-              <option value="common">多产品相同内容修订</option>
-            </select>
-          </div>
-          <fieldset id="globalRevisionScopes" class="revision-scopes">
-            <legend>修订项目（可多选）</legend>
-            <label class="check-row"><input type="checkbox" value="content-sync" checked> 同步 Details</label>
-            <label class="check-row"><input type="checkbox" value="specification-only"> 只改 Specification</label>
-            <label class="check-row"><input type="checkbox" value="language-only"> 只改语言包</label>
-          </fieldset>
+        <div class="switch revision-switch" role="group" aria-label="全球站点修订类型">
+          <button type="button" aria-controls="revisionRegionalSheetPanel" aria-pressed="false">区域修订表</button>
+          <button type="button" aria-controls="revisionNormalFlowPanel" aria-pressed="true">正常修订流程</button>
         </div>
-        <div data-product-operation-form="globalRevisionOperation" data-field-prefix="global-" data-common-panel="revisionCommonPartPanel"></div>
-        <div id="revisionCommonPartPanel" hidden>
+        <div id="revisionNormalFlowPanel">
           <div class="card">
-            <h3>多个产品相同部分修订</h3>
-            <p class="desc">在所选多个国家站点内，对多个不同产品的 Detail 或 Specification 执行同一条精确删除/替换；也可以只把后台 Custom Page Name 的 Specification 名称修成对应站点固定文案。按国家 × 产品逐项预览、保存和回读，单项失败不会中断其他任务。</p>
             <div class="form-grid">
-              <label for="commonRevisionSite" style="grid-column:1 / -1;">国家站点（可多选）</label>
-              <div style="grid-column:1 / -1;">
-                <div class="row">
-                  <button id="commonRevisionSelectAllSites" type="button">全选站点</button>
-                  <button id="commonRevisionClearSites" type="button">清空站点</button>
-                </div>
-                <div id="commonRevisionSite" class="site-grid">正在加载站点...</div>
-              </div>
-              <label for="commonRevisionProducts">产品名称（可多个）</label>
-              <textarea id="commonRevisionProducts" rows="5" placeholder="每行一个产品，也支持逗号或分号分隔"></textarea>
-              <label for="commonRevisionField">修改部分</label>
-              <select id="commonRevisionField"><option value="detail">Detail</option><option value="specification">Specification</option><option value="specification-name">Specification 输入框名称</option></select>
-              <label for="commonRevisionOperation">操作</label>
-              <select id="commonRevisionOperation"><option value="replace">替换</option><option value="delete">删除</option><option value="sanitize-wifi6">清理 Wi-Fi 6 / 802.11ax</option></select>
-              <label for="commonRevisionTarget">目标内容</label>
-              <textarea id="commonRevisionTarget" rows="8" placeholder="粘贴每个产品中都需要修改的完整内容"></textarea>
-              <label id="commonRevisionReplacementLabel" for="commonRevisionReplacement">替换后内容</label>
-              <textarea id="commonRevisionReplacement" rows="8" placeholder="粘贴替换后的内容"></textarea>
+              <label for="globalRevisionOperation">操作流程</label>
+              <select id="globalRevisionOperation">
+                <option value="revision">修订已上架产品</option>
+                <option value="common">多产品相同内容修订</option>
+                <option value="datasheet">修改 Datasheet</option>
+              </select>
+            </div>
+            <fieldset id="globalRevisionScopes" class="revision-scopes">
+              <legend>修订项目（可多选）</legend>
+              <label class="check-row"><input type="checkbox" value="content-sync" checked> 同步 Details</label>
+              <label class="check-row"><input type="checkbox" value="specification-only"> 只改 Specification</label>
+              <label class="check-row"><input type="checkbox" value="language-only"> 只改语言包</label>
+            </fieldset>
+          </div>
+          <div data-product-operation-form="globalRevisionOperation" data-field-prefix="global-" data-common-panel="revisionCommonPartPanel" data-datasheet-panel="revisionDatasheetPanel"></div>
+          <form id="revisionDatasheetPanel" class="card" hidden>
+            <div class="form-grid">
+              <label for="revisionDatasheetFile">Datasheet 文件</label>
+              <input id="revisionDatasheetFile" type="file" accept=".pdf,.xls,.xlsx" required aria-describedby="revisionDatasheetStatus">
             </div>
             <div class="row">
-              <button id="commonRevisionPreview" type="button">预览多个产品（不保存）</button>
-              <button id="commonRevisionSubmit" type="button" disabled>确认并执行</button>
+              <button id="revisionDatasheetUpload" type="submit" disabled>上传并登录下载中心</button>
+            </div>
+            <div id="revisionDatasheetStatus" class="status" role="status">请选择一份 PDF、XLS 或 XLSX，最大 25 MiB。</div>
+          </form>
+          <div id="revisionCommonPartPanel" hidden>
+            <div class="card">
+              <h3>多个产品相同部分修订</h3>
+              <p class="desc">在所选多个国家站点内，对多个不同产品的 Detail 或 Specification 执行同一条精确删除/替换；也可以只把后台 Custom Page Name 的 Specification 名称修成对应站点固定文案。按国家 × 产品逐项预览、保存和回读，单项失败不会中断其他任务。</p>
+              <div class="form-grid">
+                <label for="commonRevisionSite" style="grid-column:1 / -1;">国家站点（可多选）</label>
+                <div style="grid-column:1 / -1;">
+                  <div class="row">
+                    <button id="commonRevisionSelectAllSites" type="button">全选站点</button>
+                    <button id="commonRevisionClearSites" type="button">清空站点</button>
+                  </div>
+                  <div id="commonRevisionSite" class="site-grid">正在加载站点...</div>
+                </div>
+                <label for="commonRevisionProducts">产品名称（可多个）</label>
+                <textarea id="commonRevisionProducts" rows="5" placeholder="每行一个产品，也支持逗号或分号分隔"></textarea>
+                <label for="commonRevisionField">修改部分</label>
+                <select id="commonRevisionField"><option value="detail">Detail</option><option value="specification">Specification</option><option value="specification-name">Specification 输入框名称</option></select>
+                <label for="commonRevisionOperation">操作</label>
+                <select id="commonRevisionOperation"><option value="replace">替换</option><option value="delete">删除</option><option value="sanitize-wifi6">清理 Wi-Fi 6 / 802.11ax</option></select>
+                <label for="commonRevisionTarget">目标内容</label>
+                <textarea id="commonRevisionTarget" rows="8" placeholder="粘贴每个产品中都需要修改的完整内容"></textarea>
+                <label id="commonRevisionReplacementLabel" for="commonRevisionReplacement">替换后内容</label>
+                <textarea id="commonRevisionReplacement" rows="8" placeholder="粘贴替换后的内容"></textarea>
+              </div>
+              <div class="row">
+                <button id="commonRevisionPreview" type="button">预览多个产品（不保存）</button>
+                <button id="commonRevisionSubmit" type="button" disabled>确认并执行</button>
+              </div>
+            </div>
+            <div id="commonRevisionStatus" class="status">请选择站点并填写产品和修改内容。</div>
+            <div class="card">
+              <h3>预览与执行结果</h3>
+              <textarea id="commonRevisionOutput" rows="16" readonly></textarea>
             </div>
           </div>
-          <div id="commonRevisionStatus" class="status">请选择站点并填写产品和修改内容。</div>
-          <div class="card">
-            <h3>预览与执行结果</h3>
-            <textarea id="commonRevisionOutput" rows="16" readonly></textarea>
-          </div>
+        </div>
+        <div id="revisionRegionalSheetPanel" hidden>
+          <form id="regionalRevisionForm" class="card">
+            <div class="form-grid">
+              <label for="regionalRevisionProduct">产品名称</label>
+              <input id="regionalRevisionProduct" name="productName" type="text" required>
+              <label for="regionalRevisionEmailDate">修订邮件发布时间</label>
+              <input id="regionalRevisionEmailDate" name="emailDate" type="date">
+              <label for="regionalRevisionDeadline">语言包返还截止时间</label>
+              <input id="regionalRevisionDeadline" name="deadline" type="date">
+            </div>
+            <div class="row">
+              <button type="submit">搜索站点并预览</button>
+              <button id="regionalRevisionSave" type="button" disabled>写入区域修订表</button>
+              <button id="regionalRevisionAuthorize" type="button" hidden>重新授权 Google</button>
+              <a id="regionalRevisionSheetLink" href="https://docs.google.com/spreadsheets/d/1wGIErUHty37GbRTcfPAa6CjSk_QG86GeaRFdgQk4exU/edit#gid=0" target="_blank" rel="noopener noreferrer">打开区域修订表</a>
+            </div>
+            <div id="regionalRevisionStatus" class="status" role="status">需求类型请在 Google 表格 C 列填写。</div>
+            <div id="regionalRevisionPreview" hidden>
+              <p id="regionalRevisionTarget"></p>
+              <p id="regionalRevisionSites"></p>
+              <p id="regionalRevisionFailedSites" hidden></p>
+            </div>
+          </form>
+          <details class="card" id="regionalRevisionAppsScriptPanel">
+            <summary>Apps Script 连接</summary>
+            <p class="desc"><a href="/api/regional-revision-sheet/apps-script" download>下载区域修订表脚本</a>。在目标表部署 Web 应用后，填入部署地址和脚本属性中的密钥。</p>
+            <form id="regionalRevisionAppsScriptForm">
+              <div class="form-grid">
+                <label for="regionalRevisionAppsScriptUrl">Web 应用地址</label>
+                <input id="regionalRevisionAppsScriptUrl" name="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" required>
+                <label for="regionalRevisionAppsScriptSecret">脚本密钥</label>
+                <input id="regionalRevisionAppsScriptSecret" name="secret" type="password" autocomplete="off" required>
+              </div>
+              <div class="row"><button type="submit">验证并保存连接</button></div>
+              <div id="regionalRevisionAppsScriptStatus" class="status" role="status"></div>
+            </form>
+          </details>
         </div>
       </section>
 
@@ -952,11 +1047,66 @@
         </div>
       </div>
 
+      <footer id="cozySceneFooter" class="cozy-scene-footer" aria-label="温馨桌面小景">
+        <img class="cozy-scene-footer-art" src="assets/cozy-scene-strip.jpg" alt="温馨冬日小雪人、小鹿与热茶小兔插画" loading="lazy">
+        <div class="cozy-scene-footer-caption">
+          <span><strong>暖暖工作台</strong> · 忙完这一小步，记得喝口热水、放松一下肩颈呀</span>
+          <span id="cozyFooterNote">愿今天所有任务都顺顺利利 ✨</span>
+        </div>
+      </footer>
+
     </main>
   </div>
   </div>
 
   <aside id="monitorToastStack" class="monitor-toast-stack" aria-live="polite" aria-label="监测中心实时消息提示"></aside>
+
+  <div class="project-assistant-widget">
+    <button type="button" id="projectAssistantLauncher" class="project-assistant-launcher" aria-haspopup="dialog" aria-controls="projectAssistantPanel" aria-expanded="false">
+      <img class="assistant-mascot-avatar" src="assets/mascot-assistant.svg" alt="" width="40" height="40" aria-hidden="true">
+      项目功能助手
+    </button>
+    <section id="projectAssistantPanel" class="project-assistant-panel" role="dialog" aria-labelledby="projectAssistantTitle" hidden>
+      <header class="project-assistant-header">
+        <div class="project-assistant-brand">
+          <img src="assets/mascot-assistant.svg" alt="项目功能小助手" width="42" height="42">
+          <div>
+            <h2 id="projectAssistantTitle">项目功能助手</h2>
+            <p class="project-assistant-sub">嗨呀～功能找不到随时问我，慢慢来不着急</p>
+          </div>
+        </div>
+        <button type="button" id="projectAssistantClose" class="project-assistant-close" aria-label="关闭项目功能助手">
+          <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/monitor/icons.svg#X"/></svg>
+        </button>
+      </header>
+      <div class="project-assistant-content">
+        <form id="projectAssistantForm">
+          <label for="projectAssistantQuestion">你想了解哪个功能？</label>
+          <textarea id="projectAssistantQuestion" rows="3" maxlength="1500" required placeholder="例如，怎么把某个产品的上线站点写入区域修订表？"></textarea>
+          <div class="row">
+            <button type="submit">询问 Gemini</button>
+            <a href="/api/project-assistant/guide" download>下载项目功能说明</a>
+          </div>
+          <div id="projectAssistantStatus" class="status" role="status"></div>
+        </form>
+        <section class="project-assistant-answer" id="projectAssistantAnswer" aria-label="Gemini 操作说明" hidden>
+          <div id="projectAssistantLocationSection">
+            <h3>功能在哪</h3>
+            <p id="projectAssistantLocation"></p>
+          </div>
+          <div id="projectAssistantPreparationSection">
+            <h3>需要准备什么</h3>
+            <ul id="projectAssistantPreparation"></ul>
+          </div>
+          <div id="projectAssistantStepsSection">
+            <h3>怎么操作</h3>
+            <ol id="projectAssistantSteps"></ol>
+          </div>
+          <p id="projectAssistantNote"></p>
+        </section>
+      </div>
+    </section>
+  </div>
 
   <script src="src/ui.js?v=console-shell-2"></script>
   <script type="module" src="src/module-console-toolbar.js"></script>
@@ -982,11 +1132,15 @@
   <script src="src/product-publishing-input-rules.js?v=20261214-1"></script>
   <script src="src/module-product-empty-link.js?v=20261008-1"></script>
   <script src="src/module-product-availability.js?v=20261015-1"></script>
+  <script src="src/module-regional-revision-sheet.js"></script>
+  <script src="src/module-project-assistant.js?v=widget-2"></script>
+  <script src="src/module-weather-reminder.js?v=cozy-healing-1"></script>
   <script src="src/content-sync-report.js?v=revision-scopes-1"></script>
-  <script src="src/module-product-revision-sync.js?v=workbench-merged-1"></script>
+  <script src="src/module-product-revision-sync.js?v=revision-flow-2"></script>
+  <script src="src/module-product-revision-datasheet.js"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
   <script src="src/module-tdk-config.js?v=20261213-6"></script>
-  <script type="module" src="src/module-tdk-generator.js"></script>
+  <script type="module" src="src/module-tdk-generator.js?v=cozy-products-1"></script>
   <script src="src/module-wtb.js"></script>
   <script src="src/module-launching-plan-monitor.js?v=workbench-merged-1"></script>
   <script src="src/module-category-live-sync.js?v=live-plan-1"></script>

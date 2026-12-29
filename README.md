@@ -2,13 +2,15 @@
 
 本项目是一个本地办公自动化工具，用于网站资料处理、商城后台配置、上线计划监测、Spec 解析等内部工作流。
 
+点击工作台右下角的「项目功能助手」，可用 Gemini 查询菜单路径、所需资料和操作步骤。助手通过本机 Antigravity CLI 读取 [项目功能说明](docs/project-feature-guide.md)，也可将该 Markdown 附到 Gemini 对话中。
+
 新电脑获取源码请参阅 [Git 获取与更新说明](docs/git-source-install.md)；安装、配置、验证、回退与排障请参阅 [项目部署说明](项目部署说明.md)。本地服务仅监听 127.0.0.1，使用本机浏览器打开工作台。
 
 ## 监测中心
 
 从工作台顶部进入「监测中心」，也可以直接打开同一端口下的 /monitor/。总览汇总上线计划、AI 额度、站点与 SEO、GA4 / GSC 预警和心跳状态。告警中心支持分组处理和恢复；上线状态写回仍需核对预览并确认。面板设置中可调整浏览器刷新频率、网页提醒和 Windows 桌面通知。
 
-GA4 / GSC 与上线计划使用同一套本地 Google 连接。AI 额度可使用本机 Codex 或 Antigravity CLI，Windows 下也可使用本机可信的 QuotaMonitor.exe。运营工具箱「后台运营 → TDK 配置」使用已登录的 Antigravity CLI 生成文案。审核工作簿的「TDK配置」工作表可在同一入口切换到「商城 TDK 提交」进行预检和提交。
+GA4 / GSC 与上线计划使用同一套本地 Google 连接。AI 额度在启动后按记录是否过期进行查询，默认每小时更新。设置 `EZVIZ_QUOTA_AUTO_REFRESH=0` 可关闭定时查询。额度查询支持本机 Codex 或 Antigravity CLI，Windows 下也可使用本机可信的 QuotaMonitor.exe。运营工具箱「后台运营 → TDK 配置」使用已登录的 Antigravity CLI 生成文案。审核工作簿的「TDK配置」工作表可在同一入口切换到「商城 TDK 提交」进行预检和提交。
 
 ## TDK 配置通道
 

@@ -134,7 +134,7 @@ function createQuotaMonitor(
       throw Object.assign(new Error("额度查询间隔为 30 秒，请稍后再试"), { status: 429 });
     }
     if (!previous.available) {
-      throw new Error("未检测到可用的 Codex / Antigravity CLI 或 QuotaMonitor.exe");
+      throw Object.assign(new Error("未检测到可用的 Codex / Antigravity CLI 或 QuotaMonitor.exe"), { status: 503 });
     }
     busy = true;
     lastAttempt = Date.now();
@@ -177,7 +177,7 @@ function createQuotaMonitor(
       try {
         await refresh();
       } catch (error) {
-        if (error?.status !== 429) {
+        if (error?.status !== 429 && error?.status !== 503) {
           console.warn("[quota-monitor] 定时刷新失败:", error?.message || error);
         }
       } finally {
@@ -195,7 +195,8 @@ function createQuotaMonitor(
         if (stopped) return;
         const lastMs = Date.parse(current?.at || "") || 0;
         const elapsed = lastMs ? Date.now() - lastMs : Infinity;
-        const delay = elapsed >= autoRefreshIntervalMs ? 5_000 : autoRefreshIntervalMs - elapsed;
+        const delay = !current.available ? autoRefreshIntervalMs
+          : elapsed >= autoRefreshIntervalMs ? 5_000 : autoRefreshIntervalMs - elapsed;
         scheduleNext(delay);
       })
       .catch(() => {

@@ -84,9 +84,24 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 
 “网站翻译表精简”用于处理同一 Excel 中并存的 Datasheet 与 Specification/Spec 工作表。页面自动读取首行语言表头，Datasheet 以单列为一个语言块，Specification 以相邻两列为一个语言块；用户可分别选择目标语言并下载两份文件。输出只保留英文和所选语言，Datasheet 额外保留字段键列，原有模板样式与字体颜色不改写。
 
-后台运营中的“全球站点修订”提供“修订已上架产品”和“多产品相同内容修订”。修订已上架产品支持勾选同步 Details、只改 Specification 和只改语言包。一次预览后确认提交，按勾选项目依次处理并汇总各站点结果。
+后台运营中的“全球站点修订”分为“区域修订表”和“正常修订流程”。正常修订流程包含“修订已上架产品”“多产品相同内容修订”和“修改 Datasheet”。修订已上架产品支持勾选同步 Details、只改 Specification 和只改语言包。一次预览后确认提交，按勾选项目依次处理并汇总各站点结果。
 
-独立 Datasheet 暂存接口为 `POST /api/product-revision/datasheet-upload`。使用 `multipart/form-data` 的 `file` 字段上传一份 PDF、XLS 或 XLSX，单文件最多 25 MiB。HTTP 201 返回 `result.uploadId`、`result.fileName` 和 `result.size`（字节）。文件位于本地 `runtime_uploads/<uploadId>`，进入工作台现有的七天清理流程。此接口仅暂存原文件，供后续接入。
+“修改 Datasheet”先调用 `POST /api/product-revision/datasheet-upload`，使用 `multipart/form-data` 的 `file` 字段上传一份 PDF、XLS 或 XLSX，单文件最多 25 MiB。HTTP 201 返回 `result.uploadId`、`result.fileName` 和 `result.size`（字节）。文件暂存在本地 `runtime_uploads/<uploadId>`，进入工作台现有的七天清理流程。
+
+暂存完成后，页面将 `uploadId` 传给 `POST /api/product-revision/datasheet-login`，在专用浏览器打开 ECADMIN 海外支持下载中心。HikLink 单点登录读取本机 `.env` 中的 `ECADMIN_USER` 和 `ECADMIN_PASSWORD`。下载中心列表成功加载后，用户可以在该窗口选择资料记录并换档。登录失败可直接重试，沿用暂存文件。
+
+海外下载中心的编辑页使用 `downloadId` 定位记录。`POST https://ecadmin-api.ys7.com/api/route/euJavaApi/get/support/ecadmin/download_info/get` 读取详情。上传文件和图标共用 `POST https://fs.ezvizlife.com/upload.php`，从 `/common/ovs-file-token` 取得当前会话的上传授权，按附件 `app=service, flag=attach` 或图标 `app=service, flag=img` 传参。附件文件的返回 `uri` 写入 `direct`，图标的返回 `uri` 写入 `cover`。编辑页通过 `POST https://ecadmin-api.ys7.com/api/route/euJavaApi/json/support/ecadmin/download_info/update` 整体保存表单；后续替换应先回读目标记录，保留其余字段，保存后回读 `direct` 与 `cover`。以上接口来自已打开的编辑页及其脚本，实际保存尚未执行。
+
+“区域修订表”通过 `POST /api/regional-revision-sheet/preview` 搜索已上线官网并定位 [区域修订表的 Total 页](https://docs.google.com/spreadsheets/d/1wGIErUHty37GbRTcfPAa6CjSk_QG86GeaRFdgQk4exU/edit#gid=0)。确认后，`POST /api/regional-revision-sheet/submit` 在唯一同名行更新，或在末尾新增产品。B 列写产品名，K 列写上线站点代码，填写了日期才更新 E 列的修订邮件发布时间和 F 列的语言包返还截止时间。C 列需求类型由用户在表中填写。搜索失败站点会在预览中列出，已有 K 列中这些站点的代码会保留。写入使用工作台现有的 Google Sheets 授权并回读核验。
+
+### 区域修订表 Apps Script 配置
+
+区域修订表可使用单独的 Google Apps Script Web 应用。脚本固定处理 `Total`，和分类页 Live 联动的部署使用不同的表格和密钥。
+
+1. 在目标表打开 **扩展程序 → Apps Script**，将 `scripts/google-apps-script-regional-revision.gs` 粘贴到 `Code.gs`，在左侧 **服务** 添加 **Google Sheets API**。
+2. 在项目设置的脚本属性中设置 `REGIONAL_REVISION_SECRET`，使用至少 24 位随机密钥。
+3. 由有表格编辑权限的账号部署为 **Web 应用**，选择以部署者身份执行，并允许本机工作台访问。在 Google 侧完成首次授权。
+4. 在 **全球站点修订 → 区域修订表 → Apps Script 连接** 粘贴 `/exec` 地址和同一个密钥，点击 **验证并保存连接**。验证成功后，工作台通过该部署读写和回读表格。
 
 预览及上传结果发现英文原文不一致时，页面逐条显示全部差异的 Key、Datasheet 英文原文单元格及内容、站点语言包英文原文单元格及内容；默认只提示差异并保留站点英文原文。旧的只改语言包同步结果也显示同样的完整清单，不截断为前 50 条。
 单产品 Datasheet 语言包流程另提供默认关闭的“覆盖站点原有英文”复选框。预览和结果逐条列出英文差异的 Key、Datasheet 英文单元格与全文、站点语言包英文单元格与全文及处理方式；Datasheet 译文为空的行也列出英文差异，但该行不上传。默认以站点语言包英文为准，差异不阻止其他语种按 Key 上传非空译文。国际站选 `English (Source)` 且原文不一致时，默认同时保留站点英文原文与英文译文，避免把错误 Datasheet 英文写入译文列；读取语言包时源列必须选不可修改的 `en-US` 列，不把 `en-US(need translation)` 误作英文原文。勾选后重新预览，只把可写工作表中匹配 Key 的英文差异纳入待更新数；提交指纹包含覆盖选择，改变选项必须重预览。生成后和上传后均回读英文源列及译文列；`Sheet1` 仍受保护，缺少 Datasheet 英文原文时停止，不会静默清空站点英文。
@@ -128,6 +143,12 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 ## 后台会话与产品查询复用
 
 同一站点的连续任务优先复用已验证的商城后台页和账号，不再每次返回 `/templates/index` 或重新读取凭据。产品首次查询仍从 `/goods/index` 严格匹配名称，找到后按“账号 + 产品名”缓存编辑地址。后续回读直接重新加载该地址，依然从后台取得最新数据。
+
+## 项目功能助手
+
+从工作台右下角的 **项目功能助手** 弹窗提问。`POST /api/project-assistant/ask` 读取 `docs/project-feature-guide.md`，通过本机 `agy` 调用 Gemini，返回菜单路径、所需资料和操作步骤。弹窗内可直接下载 Markdown 原文。
+
+工作台右上角通过 `GET /api/weather-reminder` 展示杭州天气。服务端读取中国天气网的实况和预报，再用本机 `agy` 生成中文提醒。结果缓存 30 分钟。
 
 ## 本地 i18n 语言转换
 

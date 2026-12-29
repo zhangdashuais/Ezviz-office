@@ -151,6 +151,11 @@ function createGa4Connection(options = {}) {
     const response = await fetchImpl(url, options);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (String(url) === TOKEN_URL && data.error === "invalid_grant") {
+        const error = new Error("Google 授权已失效，请重新授权。");
+        error.code = "GOOGLE_AUTH_EXPIRED";
+        throw error;
+      }
       if (response.status === 403 && String(url).startsWith(SHEETS_API)) {
         const saEmail = activeServiceAccountEmail();
         if (!hasOAuthRefreshToken() && saEmail) {
@@ -533,6 +538,10 @@ function createGa4Connection(options = {}) {
     return { spreadsheetId: id, totalUpdatedCells, responses };
   }
 
+  async function batchUpdateSpreadsheet(spreadsheetId, requests) {
+    return google(`${SHEETS_API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`, { requests });
+  }
+
   function status() {
     let id = "";
     let sa = null;
@@ -589,6 +598,7 @@ function createGa4Connection(options = {}) {
     readSpreadsheetSheets,
     readSpreadsheetSheetList,
     readSpreadsheetValues,
+    batchUpdateSpreadsheet,
     batchUpdateSpreadsheetValues
   };
 }

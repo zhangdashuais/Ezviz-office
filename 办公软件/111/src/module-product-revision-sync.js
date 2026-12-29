@@ -16,6 +16,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
   const serviceBase = window.location.origin;
   const operationCard = operationSelect.closest(".card");
   const commonPartPanel = document.getElementById(form.dataset.commonPanel || "");
+  const datasheetPanel = document.getElementById(form.dataset.datasheetPanel || "");
   const revisionScopes = operationCard?.querySelector("#globalRevisionScopes");
   const scopeInputs = [...(revisionScopes?.querySelectorAll("input[type=checkbox]") || [])];
   const productNameInput = byId("revisionSyncProductName");
@@ -1121,12 +1122,14 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     const delist = isDelisting();
     const common = isCommonRevision();
     const revision = isRevision();
+    const datasheet = currentMode() === "datasheet";
     const scopes = revisionOperations();
     const specification = needsSpecification();
     const languagePackage = needsLanguagePackage();
     if (revisionScopes) revisionScopes.hidden = !revision;
-    form.hidden = common || (revision && !scopes.length);
+    form.hidden = common || datasheet || (revision && !scopes.length);
     if (commonPartPanel) commonPartPanel.hidden = !common;
+    if (datasheetPanel) datasheetPanel.hidden = !datasheet;
     if (form.hidden) return;
 
     syncDescription.textContent = ({

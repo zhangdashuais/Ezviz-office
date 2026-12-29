@@ -40,13 +40,21 @@ test("publishing and revisions use their own navigation, options and forms", () 
   assert.deepEqual(optionValues("#tab-product-revision-sync #revisionSyncOperation"), [
     "publish-batch", "publish-single", "delist"
   ]);
-  assert.deepEqual(optionValues("#tab-global-revision #globalRevisionOperation"), [
-    "revision", "common"
+  assert.deepEqual(optionValues("#tab-global-revision #revisionNormalFlowPanel #globalRevisionOperation"), [
+    "revision", "common", "datasheet"
   ]);
+  assert.equal($('#tab-global-revision button[aria-controls="revisionNormalFlowPanel"][aria-pressed="true"]').text(), "正常修订流程");
+  assert.equal($('#tab-global-revision button[aria-controls="revisionRegionalSheetPanel"][aria-pressed="false"]').text(), "区域修订表");
   assert.deepEqual($("#globalRevisionScopes input[type=checkbox]").map((_, input) => $(input).val()).get(), [
     "content-sync", "specification-only", "language-only"
   ]);
   assert.equal($("#tab-global-revision #revisionCommonPartPanel").length, 1);
+  const datasheetForm = $("#tab-global-revision form#revisionDatasheetPanel[hidden]");
+  assert.equal(datasheetForm.find('input[type="file"][required]').attr("accept"), ".pdf,.xls,.xlsx");
+  assert.equal(datasheetForm.find('button[type="submit"]').length, 1);
+  const regionalSheetPanel = $("#tab-global-revision #revisionRegionalSheetPanel[hidden]");
+  assert.equal(regionalSheetPanel.find("#regionalRevisionForm, #regionalRevisionAppsScriptForm").length, 2);
+  assert.equal($('.nav-item[data-target="tab-regional-revision-sheet"]').length, 0);
   assert.equal($('[aria-controls="revisionSpec"], #revisionSpec, script[src*="module-specification-translation"]').length, 0);
   assert.equal($('[aria-controls="revisionDetail"], #revisionDetail, script[src*="module-detail-address-replacement"]').length, 0);
   assert.match(html, /id="revisionSyncLanguageDatasheet"/);

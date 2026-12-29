@@ -28,14 +28,14 @@
   width: 34px;
   height: 34px;
   padding: 0;
-  border: 1px solid #94a3b852;
-  border-radius: 8px;
-  background: #ffffff0f;
-  color: #e2e8f0;
+  border: 1px solid rgba(248, 214, 179, 0.34);
+  border-radius: 9px;
+  background: rgba(255, 246, 235, 0.09);
+  color: #fff3e4;
   text-decoration: none;
   cursor: pointer;
 }
-.console-toolbar .console-icon-btn:hover { background: #ffffff24; color: #fff; }
+.console-toolbar .console-icon-btn:hover { background: rgba(255, 246, 235, 0.2); color: #fff; }
 .console-toolbar .console-icon-btn:disabled { cursor: wait; opacity: 0.72; }
 .console-toolbar .console-icon-btn[aria-busy="true"] svg { animation: console-sync-spin 0.8s linear infinite; }
 .console-toolbar .console-bell.has-alert::after {
@@ -64,11 +64,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #cbd5e1;
+  color: #eed8c6;
   font-size: 12px;
   white-space: nowrap;
 }
-.console-clock b { color: #f8fafc; font-weight: 600; }
+.console-clock b { color: #fffaf3; font-weight: 600; }
 
 .quota-peek { position: relative; min-width: 0; }
 .top-quota {
@@ -77,25 +77,25 @@
   justify-content: center;
   min-height: 34px;
   gap: 9px;
-  padding: 4px 10px;
-  border: 1px solid #abd7c9;
-  border-radius: 8px;
-  background: #e9f7f2;
-  color: #26423b;
+  padding: 4px 11px;
+  border: 1px solid #ebd1b4;
+  border-radius: 10px;
+  background: #fff7ec;
+  color: #533a2d;
   font-size: 12px;
   line-height: 1.35;
   text-decoration: none;
   white-space: nowrap;
 }
-.top-quota:hover, .top-quota.active { background: #daf3e9; border-color: #52a491; }
+.top-quota:hover, .top-quota.active { background: #ffeed8; border-color: #d99b6a; }
 .top-quota.has-low { border-color: #e5a2a6; }
 .tq-empty, .tq-item, .tq-vals { display: inline-flex; align-items: center; gap: 5px; }
-.tq-item + .tq-item { padding-inline-start: 9px; border-inline-start: 1px solid #c9e0d8; }
+.tq-item + .tq-item { padding-inline-start: 9px; border-inline-start: 1px solid #ead5be; }
 .tq-item img { display: block; flex: none; }
 .tq-name { overflow: hidden; text-overflow: ellipsis; max-width: 68px; font-weight: 650; }
 .tq-vals { gap: 5px; }
-.tq-val em { margin-inline-end: 2px; color: #49645c; font-size: 10px; font-style: normal; }
-.tq-val b { color: #126758; font-weight: 700; }
+.tq-val em { margin-inline-end: 2px; color: #8c6d5c; font-size: 10px; font-style: normal; }
+.tq-val b { color: #b95732; font-weight: 700; }
 .tq-val.low b { color: #b42338; }
 .tq-val.stale b { color: #5b6c68; }
 .tq-more { color: #49645c; font-size: 10px; }

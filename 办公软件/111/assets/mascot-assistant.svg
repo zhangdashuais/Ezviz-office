@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="暖暖小助手头像">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#fffaf2"/>
+      <stop offset="72%" stop-color="#fdf0df"/>
+      <stop offset="100%" stop-color="#f8e1c8"/>
+    </radialGradient>
+    <radialGradient id="furGrad" cx="46%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#fffcf7"/>
+      <stop offset="68%" stop-color="#f7ead6"/>
+      <stop offset="100%" stop-color="#ecd5b5"/>
+    </radialGradient>
+    <linearGradient id="scarfGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ea8d63"/>
+      <stop offset="55%" stop-color="#d86f47"/>
+      <stop offset="100%" stop-color="#c25934"/>
+    </linearGradient>
+    <radialGradient id="starGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe799" stop-opacity="0.95"/>
+      <stop offset="60%" stop-color="#fbd277" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#fbd277" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Warm circular storybook background -->
+  <circle cx="80" cy="80" r="78" fill="url(#bgGlow)"/>
+  <circle cx="80" cy="80" r="74" fill="none" stroke="#f0d5b8" stroke-width="2" stroke-dasharray="4 5" opacity="0.7"/>
+
+  <!-- Soft ambient sparkles -->
+  <circle cx="30" cy="40" r="2.8" fill="#f2b872" opacity="0.8"/>
+  <circle cx="131" cy="48" r="2.2" fill="#e99a74" opacity="0.75"/>
+  <path d="M126 28 L128 33 L133 35 L128 37 L126 42 L124 37 L119 35 L124 33 Z" fill="#f4bf63"/>
+  <path d="M35 112 L36.4 115.6 L40 117 L36.4 118.4 L35 122 L33.6 118.4 L30 117 L33.6 115.6 Z" fill="#f3b26d" opacity="0.85"/>
+
+  <!-- Cute plush rounded ears -->
+  <g stroke="#7c5642" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="45" cy="46" rx="16" ry="17" transform="rotate(-18 45 46)" fill="url(#furGrad)"/>
+    <ellipse cx="46" cy="47" rx="8.5" ry="9.5" transform="rotate(-18 46 47)" fill="#f6c7b6" stroke="none"/>
+    <ellipse cx="115" cy="46" rx="16" ry="17" transform="rotate(18 115 46)" fill="url(#furGrad)"/>
+    <ellipse cx="114" cy="47" rx="8.5" ry="9.5" transform="rotate(18 114 47)" fill="#f6c7b6" stroke="none"/>
+  </g>
+
+  <!-- Plump body -->
+  <path d="M46 138 C46 112 60 101 80 101 C100 101 114 112 114 138 Z" fill="url(#furGrad)" stroke="#7c5642" stroke-width="3.2" stroke-linejoin="round"/>
+
+  <!-- Head -->
+  <ellipse cx="80" cy="77" rx="44" ry="37" fill="url(#furGrad)" stroke="#7c5642" stroke-width="3.2"/>
+
+  <!-- Cute hair tuft -->
+  <path d="M74 41 C76 34 83 34 84 41 C87 36 92 38 90 43" fill="none" stroke="#7c5642" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Soft muzzle patch -->
+  <ellipse cx="80" cy="88" rx="15" ry="11" fill="#fffdf9"/>
+
+  <!-- Rosy cheeks -->
+  <ellipse cx="52" cy="84" rx="8.5" ry="5.2" fill="#f7a999" opacity="0.58"/>
+  <ellipse cx="108" cy="84" rx="8.5" ry="5.2" fill="#f7a999" opacity="0.58"/>
+
+  <!-- Cozy round warm-gold glasses -->
+  <g fill="#fffdf8" fill-opacity="0.28" stroke="#c88d45" stroke-width="2.5">
+    <circle cx="63" cy="76" r="12.5"/>
+    <circle cx="97" cy="76" r="12.5"/>
+    <path d="M75.5 76 Q80 73.5 84.5 76" fill="none"/>
+    <path d="M50.5 75 L41 72" fill="none" stroke-linecap="round"/>
+    <path d="M109.5 75 L119 72" fill="none" stroke-linecap="round"/>
+  </g>
+
+  <!-- Happy smiling curved eyes -->
+  <path d="M57 76.5 Q63 70.5 69 76.5" fill="none" stroke="#5d3f31" stroke-width="3.1" stroke-linecap="round"/>
+  <path d="M91 76.5 Q97 70.5 103 76.5" fill="none" stroke="#5d3f31" stroke-width="3.1" stroke-linecap="round"/>
+
+  <!-- Tiny nose & warm smile -->
+  <ellipse cx="80" cy="83.5" rx="3.4" ry="2.4" fill="#6b4637"/>
+  <path d="M73.5 88.5 Q77 92.5 80 88.5 Q83 92.5 86.5 88.5" fill="none" stroke="#6b4637" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Cozy terracotta knitted scarf -->
+  <g stroke="#7c5642" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M47 104 Q80 117 113 104 Q116 116 109 122 Q80 132 51 122 Q44 116 47 104 Z" fill="url(#scarfGrad)"/>
+    <!-- Knit stripes -->
+    <path d="M62 111 Q64 119 61 124" fill="none" stroke="#f7cf92" stroke-width="2.6"/>
+    <path d="M80 114 Q80 122 80 127" fill="none" stroke="#f7cf92" stroke-width="2.6"/>
+    <path d="M98 111 Q96 119 99 124" fill="none" stroke="#f7cf92" stroke-width="2.6"/>
+    <!-- Scarf tail -->
+    <path d="M93 119 L106 121 L110 141 Q102 144 94 140 Z" fill="url(#scarfGrad)"/>
+    <path d="M95 130 L108 131" fill="none" stroke="#f7cf92" stroke-width="2.4"/>
+  </g>
+
+  <!-- Little paws holding a warm glowing star -->
+  <circle cx="118" cy="116" r="20" fill="url(#starGlow)"/>
+  <path d="M118 103 L121.6 111.2 L130.5 112 L123.7 117.8 L125.8 126.5 L118 121.8 L110.2 126.5 L112.3 117.8 L105.5 112 L114.4 111.2 Z" fill="#ffd470" stroke="#b97729" stroke-width="2.2" stroke-linejoin="round"/>
+  <ellipse cx="64" cy="127" rx="9" ry="7.5" transform="rotate(-12 64 127)" fill="url(#furGrad)" stroke="#7c5642" stroke-width="2.8"/>
+  <ellipse cx="105" cy="125" rx="8.5" ry="7" transform="rotate(14 105 125)" fill="url(#furGrad)" stroke="#7c5642" stroke-width="2.8"/>
+</svg>
