@@ -23,7 +23,7 @@ export async function request(path, data) {
     signal: AbortSignal.timeout(data === undefined ? 15000 : 900000),
   });
   const result = await res.json();
-  if (!res.ok || !result.ok) throw new Error(result.error || "请求失败");
+  if (!res.ok || !result.ok) throw Object.assign(new Error(result.error || "请求失败"), { code: result.code });
   return result;
 }
 
@@ -108,13 +108,13 @@ export function collectAlerts(state) {
     if (item.severity !== "high" && item.severity !== "medium") continue;
     alerts.push({
       id: item.id,
-      page: "health",
+      page: item.category === "product-tdk" ? "products" : "health",
       severity: item.severity,
       title: `${item.siteName} · ${item.label}`,
       tag: item.category.toUpperCase(),
       detail: item.reason,
       url: item.url,
-      link: "访问页面",
+      link: item.grouped ? "查看示例产品" : "访问页面",
     });
   }
   for (const item of analytics?.lastResult?.issues || []) {

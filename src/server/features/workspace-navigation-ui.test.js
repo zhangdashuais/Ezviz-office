@@ -8,6 +8,15 @@ const root = path.resolve(__dirname, "../../..");
 const html = fs.readFileSync(path.join(root, "办公软件/111/inline-packager.html"), "utf8");
 const $ = load(html);
 
+test("the workbench starts on the home page with the shared greeting and retains inline packaging", () => {
+  assert.equal($(".tab-content.active").length, 1);
+  assert.equal($(".tab-content.active").attr("id"), "tab-home");
+  assert.equal($("#tools .nav-item.active").attr("data-target"), "tab-home");
+  assert.equal($("#tools [data-target='tab-inline'], #tab-inline").length, 2);
+  assert.equal($("#cozyHealingBar + #tab-home").length, 1);
+  assert.equal($("#tab-home #homeSearch").length, 1);
+});
+
 test("the two consoles link to each other from the header and use shared shell styling", () => {
   const monitor = load(fs.readFileSync(path.join(root, "monitor/index.html"), "utf8"));
   const officeStyle = fs.readFileSync(path.join(root, "办公软件/111/assets/style.css"), "utf8");
@@ -17,6 +26,7 @@ test("the two consoles link to each other from the header and use shared shell s
   assert.equal($('.top-navbar > #consoleToolbar').length, 1);
   assert.equal(monitor('.top-navbar > #consoleToolbar').length, 1);
   assert.equal(monitor('main #consoleToolbar').length, 0);
+  assert.equal(monitor('.navbar-right a[href*="google-data"]').length, 0);
   assert.equal(monitor('link[href^="/assets/console-shell.css"]').length, 1);
   assert.match(officeStyle, /@import url\("\.\/console-shell\.css/);
 });
@@ -35,5 +45,7 @@ test("WTB and the independent reporting and monitoring pages remain accessible",
   assert.equal($('script[src="src/module-wtb.js"]').length, 1);
   assert.equal($('#monitorNav [data-monitor-target="tab-monitor"]').length, 1);
   assert.equal($('#monitorNav [data-monitor-target="tab-monitor-alerts"]').length, 1);
-  assert.equal($('#monitorNav a[href="google-data.html"]').length, 1);
+  assert.equal($('.navbar-right a[href*="google-data"]').length, 0);
+  assert.equal($('#monitorNav a[href="/monitor/#google"]').length, 1);
+  assert.equal($('#monitorNav a[href="/monitor/#products"]').length, 1);
 });

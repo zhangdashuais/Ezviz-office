@@ -3,6 +3,9 @@ const path = require("node:path");
 const tls = require("node:tls");
 const cheerio = require("cheerio");
 const XLSX = require("xlsx");
+const {
+  SAMPLE_SIZE, MAX_WATCHED, productLink, discoverProducts, normalizeWatchlist, selectProducts, analyzeProductTdk
+} = require("./product-tdk-monitor");
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const FAILED_RETRY_MS = 2 * 60 * 60 * 1000;
@@ -80,11 +83,12 @@ function checkSslCertificate(hostname, options = {}) {
   });
 }
 
-function extractSeoMetadata(html, pageUrl = "") {
-  const $ = cheerio.load(String(html || ""));
+function extractSeoMetadata(html, pageUrl = "", $ = cheerio.load(String(html || ""))) {
   const title = $("title").first().text().replace(/\s+/g, " ").trim();
-  const description = ($('meta[name="description"]').attr("content") || "").replace(/\s+/g, " ").trim();
-  const robots = ($('meta[name="robots"]').attr("content") || "").replace(/\s+/g, " ").trim();
+  const meta = name => ($(`meta[name="${name}" i]`).attr("content") || "").replace(/\s+/g, " ").trim();
+  const description = meta("description");
+  const keywords = meta("keywords");
+  const robots = meta("robots");
   const canonicalRaw = ($('link[rel="canonical"]').attr("href") || "").trim();
   let canonical = "";
   if (canonicalRaw) {
@@ -100,10 +104,10 @@ function extractSeoMetadata(html, pageUrl = "") {
     try { href = new URL(hrefRaw, pageUrl || undefined).href; } catch {}
     hreflangs.push({ lang, href });
   });
-  return { title, description, robots, canonical, htmlLang, hreflangs };
+  return { title, description, keywords, robots, canonical, htmlLang, hreflangs };
 }
 
-function analyzeSiteHealthAndSeo({ siteSnapshots = [], sslResults = [], checkedAt = new Date().toISOString() }) {
+function analyzeSiteHealthAndSeo({ siteSnapshots = [], sslResults = [], productSnapshots = [], previousProducts = [], coverage = [], checkedAt = new Date().toISOString() }) {
   const issues = [];
   const titleMap = new Map();
   const descMap = new Map();
@@ -336,6 +340,8 @@ function analyzeSiteHealthAndSeo({ siteSnapshots = [], sslResults = [], checkedA
     }
   }
 
+  const tdk = analyzeProductTdk(productSnapshots, previousProducts);
+  issues.push(...tdk.issues);
   const order = { high: 0, medium: 1, low: 2 };
   issues.sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
 
@@ -348,6 +354,9 @@ function analyzeSiteHealthAndSeo({ siteSnapshots = [], sslResults = [], checkedA
       redirectErrorCount: siteSnapshots.filter((s) => s.crossRegionRedirect).length,
       sslExpiringCount: sslResults.filter((c) => c.error || (c.daysRemaining != null && c.daysRemaining <= SSL_WARN_DAYS)).length,
       seoIssueCount: issues.filter((i) => i.category === "seo").length,
+      productCount: tdk.rows.length,
+      productIssueCount: tdk.rows.filter(p => p.problems.length).length,
+      productChangedCount: tdk.rows.filter(p => p.changed.length).length,
       issueCount: issues.length,
       highIssueCount: issues.filter((i) => i.severity === "high").length
     },
@@ -367,6 +376,8 @@ function analyzeSiteHealthAndSeo({ siteSnapshots = [], sslResults = [], checkedA
       hreflangCount: s.seo?.hreflangs?.length || 0
     })),
     sslCertificates: sslResults,
+    products: tdk.rows,
+    productCoverage: coverage,
     issues
   };
 }
@@ -392,7 +403,10 @@ function writeSiteHealthSeoExcelReport(result, options = {}) {
     ["HTTP / 不可达站点", result.stats?.httpErrorCount || 0],
     ["非法跨区重定向", result.stats?.redirectErrorCount || 0],
     ["SSL 临期 / 异常证书", result.stats?.sslExpiringCount || 0],
-    ["TDK / SEO 异常", result.stats?.seoIssueCount || 0],
+    ["首页 SEO 异常", result.stats?.seoIssueCount || 0],
+    ["抽查及关注产品页", result.stats?.productCount || 0],
+    ["产品页 TDK 异常", result.stats?.productIssueCount || 0],
+    ["产品页 TDK 变化", result.stats?.productChangedCount || 0],
     ["异常总数", result.stats?.issueCount || 0]
   ].map((row) => row.map(safeCell));
 
@@ -400,7 +414,7 @@ function writeSiteHealthSeoExcelReport(result, options = {}) {
   for (const item of result.issues || []) {
     issues.push([item.severity, item.category, item.siteName, item.label, item.reason, item.url].map(safeCell));
   }
-  if (issues.length === 1) issues.push(["", "", "", "无异常", "全部站点可用性、SSL 与 TDK/SEO 检查通过", ""]);
+  if (issues.length === 1) issues.push(["", "", "", "无异常", "已巡检的页面未发现异常", ""]);
 
   const sites = [["代码", "站点", "状态码", "耗时(ms)", "跨区跳转", "Title", "Description", "Robots", "Canonical", "Hreflang数", "最终地址"]];
   for (const s of result.sites || []) {
@@ -420,6 +434,17 @@ function writeSiteHealthSeoExcelReport(result, options = {}) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(issues), "异常清单");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sites), "全部站点");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ssl), "SSL证书");
+  const products = [["站点", "产品", "来源", "HTTP", "Title", "Description", "Keywords", "异常", "变化字段", "URL"]];
+  for (const p of result.products || []) {
+    products.push([p.siteCode, p.name, p.watched ? "重点关注" : "首页抽查", p.status, p.title, p.description,
+      p.keywords, p.problems.join("、"), p.changed.join("、"), p.url].map(safeCell));
+  }
+  const coverage = [["站点", "首页发现", "抽查", "重点关注", "说明"]];
+  for (const s of result.productCoverage || []) {
+    coverage.push([s.siteCode, s.discovered, s.sampled, s.watched, s.note].map(safeCell));
+  }
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(products), "产品页TDK");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(coverage), "产品覆盖范围");
   XLSX.writeFile(wb, outputPath, { compression: true });
   return outputPath;
 }
@@ -469,6 +494,9 @@ function createSiteHealthSeoMonitor(options = {}) {
       enabled: Boolean(timer),
       intervalMs,
       intervalDays: Number((intervalMs / ONE_DAY_MS).toFixed(2)),
+      productWatchlist: state.productWatchlist || [],
+      productSampleSize: SAMPLE_SIZE,
+      productWatchLimit: MAX_WATCHED,
       running: Boolean(runningPromise),
       lastSource: state.lastSource || null,
       lastStartedAt: state.lastStartedAt || null,
@@ -481,29 +509,53 @@ function createSiteHealthSeoMonitor(options = {}) {
     };
   }
 
-  async function fetchSiteSnapshot(site) {
+  const enabledSites = () => getCampaignSites(readCampaignConfig()).filter(s => s.enabled !== false);
+
+  function setProductWatchlist(urls) {
+    if (runningPromise) throw Object.assign(new Error("巡检进行中，请结束后再更新关注清单。"), { statusCode: 409 });
+    persist({ productWatchlist: normalizeWatchlist(urls, enabledSites()) });
+    return getState();
+  }
+
+  async function fetchSiteSnapshot(site, product = null) {
     const startMs = nowFn();
     try {
-      const response = await fetchImpl(site.url, {
+      const request = {
         method: "GET",
-        redirect: "follow",
+        redirect: product ? "manual" : "follow",
         headers: {
           "user-agent": "Mozilla/5.0 (compatible; EZVIZ-HealthSEO-Monitor/1.0)",
           accept: "text/html,application/xhtml+xml"
         },
         signal: AbortSignal.timeout(15000)
-      });
+      };
+      let target = product?.url || site.url;
+      let response = await fetchImpl(target, request);
+      // Only follow redirects for the same product on the same configured regional site.
+      for (let redirects = 0; product && response.status >= 300 && response.status < 400; redirects++) {
+        const location = response.headers.get("location");
+        await response.body?.cancel();
+        const url = location && new URL(location, target);
+        if (!url || redirects >= 3 || productLink(url.href, site)?.productId !== product.productId) {
+          throw new Error("产品页跳转异常");
+        }
+        target = url.href;
+        response = await fetchImpl(target, request);
+      }
       const html = await response.text();
+      const $ = cheerio.load(html);
+      const finalUrl = response.url || target;
       return {
         siteCode: site.siteCode,
         siteName: site.name,
-        url: site.url,
-        finalUrl: response.url || site.url,
+        url: product?.url || site.url,
+        finalUrl,
         status: response.status,
         responseMs: Math.max(0, nowFn() - startMs),
         xRobotsTag: response.headers.get("x-robots-tag") || "",
         error: null,
-        seo: extractSeoMetadata(html, response.url || site.url)
+        seo: extractSeoMetadata(html, finalUrl, $),
+        products: !product && response.status === 200 ? discoverProducts($, site) : []
       };
     } catch (error) {
       return {
@@ -520,6 +572,18 @@ function createSiteHealthSeoMonitor(options = {}) {
     }
   }
 
+  async function fetchBatch(items, getSnapshot) {
+    const snapshots = [];
+    let cursor = 0;
+    await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (cursor < items.length) {
+        const i = cursor++;
+        snapshots[i] = await getSnapshot(items[i]);
+      }
+    }));
+    return snapshots;
+  }
+
   async function runCheck({ source = "manual" } = {}) {
     if (runningPromise) {
       const err = new Error("站点可用性与 SEO 巡检正在执行中，请稍候。");
@@ -531,16 +595,14 @@ function createSiteHealthSeoMonitor(options = {}) {
 
     const task = (async () => {
       try {
-        const sites = getCampaignSites(readCampaignConfig()).filter((s) => s.enabled !== false);
-        const siteSnapshots = [];
-        let cursor = 0;
-        const workers = Array.from({ length: Math.min(concurrency, sites.length) }, async () => {
-          while (cursor < sites.length) {
-            const idx = cursor++;
-            siteSnapshots[idx] = await fetchSiteSnapshot(sites[idx]);
-          }
-        });
-        await Promise.all(workers);
+        const sites = enabledSites();
+        const siteSnapshots = await fetchBatch(sites, site => fetchSiteSnapshot(site));
+        const round = state.productRound || 0;
+        const { products, coverage } = selectProducts(siteSnapshots, sites, state.productWatchlist || [], round);
+        const byCode = new Map(sites.map(site => [site.siteCode, site]));
+        const productSnapshots = await fetchBatch(products, async product => ({
+          ...await fetchSiteSnapshot(byCode.get(product.siteCode), product), product
+        }));
 
         const hostSet = new Set();
         for (const site of sites) {
@@ -550,9 +612,12 @@ function createSiteHealthSeoMonitor(options = {}) {
         const sslResults = await Promise.all([...hostSet].map((host) => tlsChecker(host, { nowMs: nowFn() })));
 
         const checkedAt = new Date(nowFn()).toISOString();
-        const result = analyzeSiteHealthAndSeo({ siteSnapshots, sslResults, checkedAt });
+        const result = analyzeSiteHealthAndSeo({
+          siteSnapshots, sslResults, checkedAt, productSnapshots, coverage, previousProducts: state.lastResult?.products
+        });
         const reportPath = writeReport ? writeSiteHealthSeoExcelReport(result, { outputDir }) : (state.lastReportPath || null);
         persist({
+          productRound: round + 1,
           lastFinishedAt: checkedAt,
           lastStatus: "completed",
           lastError: null,
@@ -617,6 +682,7 @@ function createSiteHealthSeoMonitor(options = {}) {
     start,
     stop,
     setScheduleEnabled,
+    setProductWatchlist,
     runCheck,
     getState,
     isPersistedEnabled: () => state.enabled === true,

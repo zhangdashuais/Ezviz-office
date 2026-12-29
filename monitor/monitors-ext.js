@@ -18,7 +18,7 @@ export function healthPage(state) {
   const certs = result?.sslCertificates || [];
   const sites = result?.sites || [];
 
-  const catLabels = { availability: "可用性", redirect: "跨区跳转", ssl: "SSL 证书", seo: "TDK / SEO" };
+  const catLabels = { availability: "可用性", redirect: "跨区跳转", ssl: "SSL 证书", seo: "首页 SEO", "product-tdk": "产品页 TDK" };
   const filter = `<select aria-label="筛选分类" id="health-cat">
     <option value="">全部分类</option>
     ${Object.entries(catLabels).map(([k, l]) => `<option value="${k}" ${healthCat === k ? "selected" : ""}>${l}</option>`).join("")}
@@ -29,11 +29,11 @@ export function healthPage(state) {
 
   const hero = `<section class="card hero">
     <div class="hero-head"><h2>35+ 站点可用性 / SSL / TDK-SEO</h2><span>${icon("ShieldCheck", 14)}${running ? "巡检中" : health?.enabled ? `每 ${health.intervalDays} 天` : "手动巡检"}</span></div>
-    <p>${health?.lastError ? "上次巡检失败，显示最近成功结果" : result ? `上次巡检 ${time(result.checkedAt, true)}` : "暂未执行巡检，点击立即开始（约 5–15 秒）"}</p>
+    <p>${health?.lastError ? "上次巡检失败，显示最近成功结果" : result ? `上次巡检 ${time(result.checkedAt, true)}` : "点击立即全站巡检，包含首页和产品详情页抽查"}</p>
     <div class="metrics">
       <div><strong class="${stats?.httpErrorCount ? "red" : "green"}">${num(stats?.healthySites)} / ${num(stats?.totalSites)}</strong><span>可用正常</span></div>
       <div><strong class="${stats?.sslExpiringCount ? "amber" : "green"}">${num(stats?.sslExpiringCount)}</strong><span>SSL 临期/异常</span></div>
-      <div><strong class="${stats?.seoIssueCount ? "amber" : "green"}">${num(stats?.seoIssueCount)}</strong><span>TDK / SEO 问题</span></div>
+      <div><strong class="${stats?.seoIssueCount ? "amber" : "green"}">${num(stats?.seoIssueCount)}</strong><span>首页 SEO 问题</span></div>
     </div>
     <div class="actions">
       ${action("health", running ? "巡检中" : "立即全站巡检", running ? "RefreshCw" : "Play", "btn primary", running || !health)}
@@ -47,6 +47,7 @@ export function healthPage(state) {
     <dl>
       <dt>下次定时</dt><dd>${health?.enabled ? time(health.nextRunAt, true) : "未开启"}</dd>
       <dt>跨区跳转</dt><dd>${num(stats?.redirectErrorCount)} 项</dd>
+      <dt>产品页 TDK</dt><dd><a class="link" href="#products">${num(stats?.productCount)} 页 · ${num(stats?.productIssueCount)} 页异常</a></dd>
       <dt>异常总数</dt><dd>${num(stats?.issueCount)} 项（高优 ${num(stats?.highIssueCount)}）</dd>
     </dl>
   `);
@@ -102,13 +103,14 @@ export function analyticsPage(state) {
   const result = analytics?.lastResult;
   const stats = result?.stats;
   const auth = analytics?.auth || {};
+  const expired = state.google.expired || (!state.google.loaded && result?.authStatus === "expired");
   const running = analytics?.running || busy.has("analytics");
   const download = analytics?.lastReportPath
     ? `<a class="btn" href="${api.analytics}/report">${icon("Download", 16)}下载 Excel</a>`
     : "";
 
   const hero = `<section class="card hero">
-    <div class="hero-head"><h2>GA4 流量 &amp; GSC 索引异常预警</h2><span>${icon("TrendingDown", 14)}${auth.connected ? "Google 已连接" : "未授权"}</span></div>
+    <div class="hero-head"><h2>GA4 流量 &amp; GSC 索引异常预警</h2><span>${icon("TrendingDown", 14)}${expired ? "请重新授权" : auth.connected ? "已配置 Google 授权" : "未授权"}</span></div>
     <p>${analytics?.lastError ? "上次分析失败" : result ? `${result.authStatus === "disconnected" ? esc(result.note) : `上次分析 ${time(result.checkedAt, true)}（近 7 天对比前 7 天）`}` : "对比前 7 天与上周均值，捕获流量断崖、出站点击下跌及索引异常"}</p>
     <div class="metrics">
       <div><strong class="${stats?.ga4IssueCount ? "amber" : "green"}">${num(stats?.ga4IssueCount)}</strong><span>GA4 下跌告警</span></div>
@@ -116,7 +118,7 @@ export function analyticsPage(state) {
       <div><strong>${num(result?.dropThresholdPct || dropThreshold)}%</strong><span>下跌告警阈值</span></div>
     </div>
     <div class="actions">
-      <a class="btn" href="/google-data.html">打开 GA4 / GSC 看板</a>
+      <a class="btn" href="#google">打开 GA4 / GSC 看板</a>
       ${action("analytics", running ? "分析中" : "立即分析 GA4/GSC", running ? "RefreshCw" : "Play", "btn primary", running || !analytics)}
       ${action("analytics-schedule", analytics?.enabled ? "暂停定时预警" : "开启定时预警", "CalendarClock", "btn", busy.has("analytics-schedule") || !analytics)}
       ${download}
@@ -130,6 +132,7 @@ export function analyticsPage(state) {
     <dl style="margin-top:12px;">
       <dt>认证方式</dt><dd>${esc(auth.authMode || "none")} ${auth.propertyId ? `· Property ${esc(auth.propertyId)}` : ""}</dd>
       <dt>巡查周期</dt><dd>每 ${esc(analytics?.intervalDays || 2)} 天</dd>
+      <dt>GSC 站点</dt><dd>${esc(result?.gsc?.siteUrl || "优先选取 ezviz.com 域名资源")}</dd>
       <dt>下次定时</dt><dd>${analytics?.enabled ? time(analytics.nextRunAt, true) : "未开启"}</dd>
     </dl>
     ${result?.note ? warning(result.note) : ""}
@@ -153,7 +156,7 @@ export function analyticsPage(state) {
             i.url ? external(i.url, "查看页面") : "—"
           ])
         )
-      : empty(result ? "未检测到显著流量或索引异常" : "等待首次分析")
+      : empty(result?.note ? "本轮数据不完整，请检查数据源连接和授权。" : result ? "未检测到显著流量或索引异常" : "等待首次分析")
     )}
     ${overall.length ? block("GA4 全局核心指标（近 7 天 vs 前 7 天）", table(
       ["指标", "近 7 天", "前 7 天", "跌幅"],

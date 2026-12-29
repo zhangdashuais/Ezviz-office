@@ -413,6 +413,7 @@ function createGa4GscAnomalyMonitor(options = {}) {
         let ga4Result = { overallComparison: [], outbound: { current: 0, previous: 0, dropPct: 0 }, regionRows: [], issues: [] };
         let gscResult = { droppedPages: [], inspectedCount: 0, issues: [] };
         const notes = [];
+        let expired = false;
 
         if (typeof ga4Feature.runCustomReport === "function") {
           try {
@@ -483,6 +484,7 @@ function createGa4GscAnomalyMonitor(options = {}) {
               dropThresholdPct: threshold
             });
           } catch (err) {
+            expired ||= err.code === "GOOGLE_AUTH_EXPIRED";
             notes.push("GA4 分析失败：" + err.message);
           }
         }
@@ -490,7 +492,9 @@ function createGa4GscAnomalyMonitor(options = {}) {
         if (typeof ga4Feature.listSearchConsoleSites === "function" && typeof ga4Feature.querySearchConsole === "function") {
           try {
             const sites = await ga4Feature.listSearchConsoleSites();
-            const targetSite = sites.find((s) => /ezviz\.com/i.test(s.siteUrl)) || sites[0];
+            const available = sites.filter(s => s.permissionLevel !== "siteUnverifiedUser");
+            const targetSite = available.find(s => s.siteUrl === "sc-domain:ezviz.com")
+              || available.find(s => /ezviz\.com/i.test(s.siteUrl)) || available[0];
             if (targetSite) {
               const [curGsc, prevGsc] = await Promise.all([
                 ga4Feature.querySearchConsole({ siteUrl: targetSite.siteUrl, startDate: curRange.startDate, endDate: curRange.endDate, dimensions: ["page"], rowLimit: 250 }),
@@ -523,6 +527,7 @@ function createGa4GscAnomalyMonitor(options = {}) {
               notes.push("未发现可访问的 Search Console 站点。");
             }
           } catch (err) {
+            expired ||= err.code === "GOOGLE_AUTH_EXPIRED";
             notes.push("GSC 分析失败：" + err.message);
           }
         }
@@ -531,7 +536,7 @@ function createGa4GscAnomalyMonitor(options = {}) {
         const checkedAt = new Date(nowFn()).toISOString();
         const result = {
           checkedAt,
-          authStatus: "connected",
+          authStatus: expired ? "expired" : "connected",
           propertyId: auth.propertyId,
           dropThresholdPct: threshold,
           dateRange: { current: curRange, previous: prevRange },

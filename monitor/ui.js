@@ -57,6 +57,8 @@ export const pages = {
   plan: ["FileSpreadsheet", "上线计划"],
   quota: ["Cpu", "AI 额度"],
   health: ["ShieldCheck", "站点与 SEO"],
+  products: ["SearchCheck", "产品详情页 TDK"],
+  google: ["Gauge", "GA4 / GSC 看板"],
   analytics: ["TrendingDown", "GA4 / GSC 预警"],
   system: ["HeartPulse", "心跳与凭证"],
 };
@@ -64,8 +66,8 @@ export const pages = {
 const navigationGroups = [
   ["概览", ["overview", "alerts"]],
   ["计划与额度", ["plan", "quota"]],
-  ["站点与内容", ["health"]],
-  ["数据与自检", ["analytics", "system"]],
+  ["站点与内容", ["health", "products"]],
+  ["数据与自检", ["google", "analytics", "system"]],
 ];
 
 export function navigation(page, count) {

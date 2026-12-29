@@ -6,7 +6,8 @@ const OBSERVATION_URL = "https://d1.weather.com.cn/sk_2d/101210101.html";
 const CITY = "杭州";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-const CACHE_TTL = 30 * 60 * 1000;
+const WEATHER_TTL = 30 * 60 * 1000;
+const NOTE_TTL = 2 * HOUR;
 const RETRY_TTL = 10 * 60 * 1000;
 const REMINDER_SCHEMA = {
   type: "object",
@@ -14,7 +15,12 @@ const REMINDER_SCHEMA = {
     reminder: { type: "string" },
     healingTip: { type: "string" }
   },
-  required: ["reminder"]
+  required: ["reminder", "healingTip"]
+};
+const NOTE_SCHEMA = {
+  type: "object",
+  properties: { healingTip: { type: "string" } },
+  required: ["healingTip"]
 };
 
 function fallbackHealingTip(weather) {
@@ -71,8 +77,53 @@ function parseForecast(body, now) {
 }
 
 function createWeatherReminder({ fetchImpl = fetch, runAgy = runAgyPrint, now = Date.now } = {}) {
-  let cached;
+  // Share one note across tabs and both consoles, independently of weather updates.
+  let cached = { city: CITY, sourceUrl: FORECAST_URL, current: null, forecast: [], nextWeatherAt: 0, nextNoteAt: 0 };
   let pending;
+  let pendingNote;
+  let previousNote = "";
+
+  async function writeNote(weather, withReminder = false) {
+    const localTime = new Date(now() + 8 * HOUR).toISOString().slice(0, 16).replace("T", " ");
+    const prompt = [
+      "你是工作台里陪伴上班的柯基 Neno。用简体中文返回 JSON。只写便签内容，不要称呼、署名、表情、引号或 Markdown。",
+      `现在是杭州时间 ${localTime}。healingTip 是写给坐在电脑前的朋友的一张小便签，18 至 45 字，像熟悉的同事随手写下的一两句轻声问候。`,
+      "可以从杯子、窗边的光、小狗打盹、休息时的小期待等日常细节里选一个。语气温暖自然，偶尔俏皮。不要催促工作，不要说教或堆砌励志口号，不假定对方的经历和心情。夜间不鼓励熬夜。",
+      weather ? "可轻轻带到当前天气，区分实况与预报，不重复报温度和穿衣建议。" : "没有天气资料，不推断天气或气温。",
+      previousNote && `换一个意象和说法，不要重复上一张便签 ${JSON.stringify(previousNote)}。`,
+      withReminder && "另写 reminder 作为独立的天气提醒，依据下面中国天气网的杭州数据给出简短出行建议，区别实况和预报。今晚只有最低温时按夜间预报表述，不推测降雨概率或气象预警。纯文本，不超过 70 字。",
+      weather && JSON.stringify(weather)
+    ].filter(Boolean).join("\n");
+    const raw = await runAgy({
+      prompt, schema: withReminder ? REMINDER_SCHEMA : NOTE_SCHEMA,
+      flags: TEXT_ONLY_FLAGS, timeoutMs: 45_000, printTimeout: "35s"
+    });
+    const result = parseAgyStructuredOutput(raw);
+    const text = typeof result?.healingTip === "string" ? result.healingTip.replace(/\s+/g, " ").trim() : "";
+    if (!text || text.length > 90 || text === previousNote) throw new Error("未生成新的便签。");
+    previousNote = text;
+    return {
+      healingTip: text, noteSource: "gemini",
+      reminder: typeof result?.reminder === "string" ? result.reminder.trim() : ""
+    };
+  }
+
+  async function generateNote() {
+    const { current, forecast, nextWeatherAt } = cached;
+    const context = now() < nextWeatherAt && (current || forecast.length)
+      ? { city: CITY, current, forecast, sourceUrl: FORECAST_URL }
+      : null;
+    const { healingTip, noteSource, reminder } = await writeNote(context, Boolean(context));
+    const noteGeneratedAt = now();
+    const note = { healingTip, noteSource, noteGeneratedAt, nextNoteAt: noteGeneratedAt + NOTE_TTL, noteStale: false };
+    cached = { ...cached, ...note, reminder: context && cached.nextWeatherAt === nextWeatherAt ? reminder : "" };
+    return note;
+  }
+
+  function nextNote() {
+    if (!pendingNote) pendingNote = generateNote().finally(() => { pendingNote = null; });
+    return pendingNote;
+  }
 
   async function read(url) {
     const response = await fetchImpl(url, {
@@ -83,44 +134,46 @@ function createWeatherReminder({ fetchImpl = fetch, runAgy = runAgyPrint, now = 
     return response.text();
   }
 
-  async function loadReminder() {
+  async function loadWeather() {
     const [current, forecast] = await Promise.all([
       read(OBSERVATION_URL).then((body) => parseObservation(body, now())).catch(() => null),
       read(FORECAST_URL).then((body) => parseForecast(body, now())).catch(() => [])
     ]);
-    if (!current && !forecast.length) throw new Error("暂时无法获取杭州天气，请稍后重试。");
+    const unchanged = current?.condition === cached.current?.condition &&
+      current?.temperature === cached.current?.temperature &&
+      JSON.stringify(forecast) === JSON.stringify(cached.forecast);
+    cached = {
+      ...cached, current, forecast,
+      reminder: unchanged ? cached.reminder || "" : "",
+      nextWeatherAt: now() + (current || forecast.length ? WEATHER_TTL : RETRY_TTL)
+    };
+  }
 
-    const weather = { city: CITY, current, forecast, sourceUrl: FORECAST_URL };
-    const prompt = [
-      "请根据下面中国天气网的杭州实况与预报，用简体中文返回 JSON：",
-      "1. reminder：一条天气提醒，给出与数据一致的简短穿衣或出行建议。区分当前实况和未来预报，今晚只有最低温时按夜间预报表述，省略缺失值，不推测降雨概率、气象预警或天气事实。只写一到两句纯文本，总长不超过90字。",
-      "2. healingTip：一句温暖治愈的上班陪伴小提示，结合当前杭州天气氛围关心对方（如提醒喝口温水、活动肩颈、下班注意保暖等），自然轻快不夸张，不超过45字纯文本，不编造额外天气事实。",
-      JSON.stringify(weather)
-    ].join("\n");
-
-    let reminder = "";
-    let healingTip = "";
-    try {
-      const raw = await runAgy({ prompt, schema: REMINDER_SCHEMA, flags: TEXT_ONLY_FLAGS, timeoutMs: 45_000, printTimeout: "35s" });
-      const result = parseAgyStructuredOutput(raw);
-      if (typeof result?.reminder === "string") reminder = result.reminder.trim();
-      if (typeof result?.healingTip === "string") healingTip = result.healingTip.trim();
-    } catch {
-      // Publish the source data while the reminder is unavailable.
+  async function loadReminder() {
+    if (now() >= cached.nextWeatherAt) await loadWeather();
+    if (now() >= cached.nextNoteAt) {
+      try {
+        await nextNote();
+      } catch {
+        const keep = cached.noteSource === "gemini";
+        cached = {
+          ...cached,
+          healingTip: keep ? cached.healingTip : fallbackHealingTip(cached),
+          noteSource: keep ? "gemini" : "local",
+          noteStale: true, nextNoteAt: now() + RETRY_TTL
+        };
+      }
     }
-
-    const result = { ...weather, reminder, healingTip: healingTip || fallbackHealingTip(weather) };
-    cached = { result, expiresAt: now() + (reminder ? CACHE_TTL : RETRY_TTL) };
-    return result;
+    return cached;
   }
 
   function get() {
-    if (cached && now() < cached.expiresAt) return Promise.resolve(cached.result);
+    if (now() < cached.nextWeatherAt && now() < cached.nextNoteAt) return Promise.resolve(cached);
     if (!pending) pending = loadReminder().finally(() => { pending = null; });
     return pending;
   }
 
-  return { get };
+  return { get, nextNote };
 }
 
 module.exports = { createWeatherReminder };

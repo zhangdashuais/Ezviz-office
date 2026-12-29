@@ -16,6 +16,7 @@ const PAGE_LABELS = {
   ops: "运维提需",
   quota: "AI 额度",
   health: "站点与 SEO",
+  products: "产品详情页 TDK",
   site: "官网巡查",
   campaign: "活动链接",
   wtb: "WTB 链接",

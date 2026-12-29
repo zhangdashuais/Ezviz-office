@@ -3,6 +3,8 @@ import { api, sources, request, collectAlerts, archiveKey, read } from "./data.j
 import { overview, alertsPage, alertDetail, planPage, quotaPage } from "./dashboard.js";
 import { sheetPreview, previewRow } from "./sheet-preview.js";
 import { healthPage, analyticsPage, systemPage } from "./monitors-ext.js";
+import { createGooglePanel, googlePage } from "./google.js";
+import { productsPage } from "./products.js";
 
 import { createConsoleToolbar } from "./console-toolbar.js";
 import { createFolds } from "./folds.js";
@@ -13,6 +15,8 @@ const views = {
   plan: planPage,
   quota: quotaPage,
   health: healthPage,
+  products: productsPage,
+  google: googlePage,
   analytics: analyticsPage,
   system: systemPage,
 };
@@ -33,6 +37,9 @@ const state = {
   quota: null,
   health: null,
   healthCat: "",
+  productSite: "",
+  productFilter: "",
+  google: {},
   analytics: null,
   dropThreshold: 30,
   system: null,
@@ -53,6 +60,7 @@ const toolbar = createConsoleToolbar($("#consoleToolbar"), {
   onSync: () => sync(true),
 });
 const folds = createFolds($("#content"), $("#fold-all"), state);
+const google = createGooglePanel(state, render, sync);
 
 let noticeTimeout;
 function notice(message) {
@@ -77,9 +85,20 @@ function render() {
   toolbar.setAlertCount(count);
   const expanded = [...document.querySelectorAll("#content details[open]")].map((x) => x.id);
   const focus = document.activeElement?.id;
+  const selection = focus && document.activeElement.selectionStart != null
+    ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   $("#content").innerHTML = views[state.page](state);
+  const illustration = {
+    overview: "books", plan: "books", health: "globe", products: "photos",
+    google: "globe", analytics: "globe", system: "clock"
+  }[state.page];
+  if (illustration) {
+    $("#content .hero-head")?.insertAdjacentHTML("beforeend",
+      `<svg class="monitor-hero-art" viewBox="0 0 120 86" aria-hidden="true"><use href="/assets/home-illustrations.svg#${illustration}"/></svg>`);
+  }
   for (const id of expanded) if (document.getElementById(id)) document.getElementById(id).open = true;
   if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
+  if (selection) document.getElementById(focus)?.setSelectionRange?.(...selection);
   folds.mount();
   clock();
 }
@@ -92,6 +111,7 @@ function navigate() {
   folds.reset();
   render();
   $(".monitor-content").scrollTop = 0;
+  if (state.page === "google" && (!state.google.loaded || Date.now() - state.google.loaded > 300000)) google.load();
 }
 
 function clock() {
@@ -156,9 +176,10 @@ async function run(key, url, data, message) {
   render();
   try {
     const response = await request(url, data);
-    const target = key.replace(/-schedule$/, "");
+    const target = key.replace(/-(schedule|products)$/, "");
     const field = sources[target]?.[1];
     if (response[field]) state[target] = response[field];
+    if (key === "health-products") state.productDraft = undefined;
     notice(
       response.monitor?.liveWarning ? "监测完成，Live 同步需要检查" :
       key === "quota" && response.quota?.sources?.some((s) => s.error)
@@ -379,7 +400,13 @@ const handlers = {
   plan: () => run("plan", api.plan + "/run", {}, "上线计划监测完成"),
   quota: () => run("quota", api.quota + "/refresh", {}, "额度已更新"),
   desktop: () => run("desktop", api.quota + "/open", {}, "已请求打开额度工具"),
-  health: () => run("health", api.health + "/run", {}, "全站可用性 / SSL / SEO 巡检完成"),
+  health: () => run("health", api.health + "/run", {}, "站点与产品页巡检完成"),
+  "health-products": () => {
+    const urls = state.productDraft.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    return run("health-products", api.health + "/products", { urls }, "关注清单已保存，下次巡检生效");
+  },
+  "google-refresh": () => google.load(),
+  "google-connect": () => google.connect(),
   "health-schedule": () => run("health-schedule", api.health + "/schedule", { enabled: !state.health?.enabled }, "站点与 SEO 定时设置已更新"),
   analytics: () => run("analytics", api.analytics + "/run", { dropThresholdPct: state.dropThreshold }, "GA4 / GSC 异常分析完成"),
   "analytics-schedule": () => run("analytics-schedule", api.analytics + "/schedule", { enabled: !state.analytics?.enabled }, "GA4 / GSC 定时设置已更新"),
@@ -415,7 +442,19 @@ document.addEventListener("click", (event) => {
     dialog.close();
   }
 });
+document.addEventListener("input", ({ target }) => {
+  if (target.id === "ga-property") state.google.property = target.value;
+  if (target.id === "product-watchlist") {
+    state.productDraft = target.value;
+    const unsaved = target.value.trim() !== (state.health?.productWatchlist || []).join("\n");
+    $('[data-action="health-products"]').disabled = !unsaved;
+    $('[data-action="health"]').disabled = unsaved;
+  }
+});
 document.addEventListener("change", ({ target }) => {
+  if (target.id === "gsc-site") google.load(target.value);
+  if (target.id === "product-site") { state.productSite = target.value; render(); }
+  if (target.id === "product-filter") { state.productFilter = target.value; render(); }
   if (target.id === "region") {
     state.region = target.value;
     render();

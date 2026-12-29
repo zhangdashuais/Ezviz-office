@@ -1,4 +1,4 @@
-import { renderTdkGenerator } from "./tdk-generator-view.js";
+import { renderTdkGenerator } from "./tdk-generator-view.js?v=cozy-window-1";
 
 const panel = document.getElementById("officeTdkGenerator");
 const tab = document.getElementById("tab-tdk-config");
@@ -14,7 +14,8 @@ const state = {
   tdkExtra: "",
   tdkResolution: null,
   tdkUploadSummary: "",
-  resolvedSignature: "",
+  tdkImportUrls: [],
+  tdkCandidateUrls: new Map(),
   reviewDrafts: new Map(),
   busy: new Set()
 };
@@ -58,15 +59,25 @@ function mergeUrls(existingText, extraUrls = []) {
   return merged.join("\n");
 }
 
-function currentLookupSignature() {
-  return `${state.tdkSiteCode}::${state.tdkProductNames.trim()}`;
+function acceptResolution(resolution = null) {
+  state.tdkResolution = resolution;
+  state.tdkCandidateUrls.clear();
+}
+
+function pendingMatches() {
+  return (state.tdkResolution?.unmatchedCount || 0) - state.tdkCandidateUrls.size;
 }
 
 function render() {
   const focused = document.activeElement;
   const id = content.contains(focused) ? focused.id : "";
   const range = id && focused.selectionStart != null ? [focused.selectionStart, focused.selectionEnd] : null;
+  const openSections = [...content.querySelectorAll("details[open][id]")].map((detail) => detail.id);
   content.innerHTML = renderTdkGenerator(state);
+  for (const section of openSections) {
+    const detail = document.getElementById(section);
+    if (detail) detail.open = true;
+  }
   if (id) {
     const replacement = document.getElementById(id);
     replacement?.focus({ preventScroll: true });
@@ -77,8 +88,9 @@ function render() {
 function accept(tdk) {
   if (tdk.latestJob?.id !== state.tdk?.latestJob?.id) state.reviewDrafts.clear();
   state.tdk = tdk;
-  if (!state.tdkSiteCode && tdk.sites?.length) {
-    state.tdkSiteCode = tdk.sites.some((s) => s.siteCode === "hq") ? "hq" : tdk.sites[0].siteCode;
+  if (state.tdkSiteCode && !tdk.sites?.some((site) => site.siteCode === state.tdkSiteCode)) {
+    state.tdkSiteCode = "";
+    acceptResolution();
   }
   render();
 }
@@ -99,8 +111,18 @@ async function request(path, data) {
   return body.tdk;
 }
 
+async function findProductLinks() {
+  const { resolution } = await requestJson("/resolve-products", {
+    siteCode: state.tdkSiteCode,
+    productNames: state.tdkProductNames
+  });
+  acceptResolution(resolution);
+  return resolution;
+}
+
 let timer;
 let reading = false;
+let statusReadError = "";
 function poll() {
   clearTimeout(timer);
   if (active() && state.tdk?.running) timer = setTimeout(load, 2500);
@@ -111,10 +133,11 @@ async function load() {
   reading = true;
   try {
     accept(await request("/status"));
-    if (status.classList.contains("warn")) setStatus("");
-    if (status.textContent === "正在读取 TDK 配置...") setStatus("");
+    if (status.textContent === statusReadError || status.textContent === "正在读取 TDK 配置...") setStatus("");
+    statusReadError = "";
   } catch (error) {
-    setStatus(error.message, "warn");
+    statusReadError = error.message;
+    setStatus(statusReadError, "warn");
   } finally {
     reading = false;
     poll();
@@ -128,10 +151,10 @@ function readReview(index) {
 }
 
 async function handleExcelUpload(file) {
-  if (!file || state.busy.size) return;
+  if (!file || state.busy.size || state.tdk?.running) return;
   clearTimeout(timer);
   state.busy.add("tdk-upload-products");
-  setStatus(`正在读取 ${file.name} 并自动匹配站点产品 URL…`);
+  setStatus(`正在导入 ${file.name}…`);
   render();
   try {
     const form = new FormData();
@@ -145,22 +168,19 @@ async function handleExcelUpload(file) {
     const { parsed, resolution, fileName } = body;
     const productList = parsed?.productNames || [];
     const directUrls = parsed?.directUrls || [];
-    if (productList.length) state.tdkProductNames = productList.join("\n");
+    state.tdkProductNames = productList.join("\n");
+    state.tdkImportUrls = directUrls;
+    acceptResolution(resolution);
+    state.tdkUploadSummary = fileName;
     if (resolution) {
-      state.tdkResolution = resolution;
-      state.tdkUrls = mergeUrls(state.tdkUrls, [...directUrls, ...(resolution.resolvedUrls || [])]);
-      state.resolvedSignature = currentLookupSignature();
-      state.tdkUploadSummary = `已导入「${fileName}」（${parsed.totalRows} 项），成功匹配 ${resolution.matchedCount} 个产品 URL`;
       setStatus(
         resolution.unmatchedCount
-          ? `Excel 导入完成：已自动获取 ${resolution.matchedCount} 个 URL，另有 ${resolution.unmatchedCount} 个未精确匹配（可在下方候选一键选用）。`
-          : `Excel 导入完成：已全部自动获取 ${resolution.matchedCount} 个产品 URL，可直接开始生成 TDK（无需回读验证）。`,
+          ? `已匹配 ${resolution.matchedCount} 个产品，另有 ${resolution.unmatchedCount} 个待处理。`
+          : `已匹配 ${resolution.matchedCount} 个产品，可以开始生成 TDK。`,
         resolution.unmatchedCount ? "warn" : "ok"
       );
     } else {
-      if (directUrls.length) state.tdkUrls = mergeUrls(state.tdkUrls, directUrls);
-      state.tdkUploadSummary = `已导入「${fileName}」（${parsed.totalRows} 项）`;
-      setStatus(`已导入 ${parsed.totalRows} 项产品信息，可点击「自动获取产品 URL」或直接开始生成。`, "ok");
+      setStatus(productList.length ? "已导入产品名称，选择站点后即可生成。" : "已导入产品链接，可以开始生成 TDK。", "ok");
     }
   } catch (error) {
     setStatus(error.message, "warn");
@@ -180,13 +200,14 @@ function updateDraft(event) {
   }
   const field = fields[input.id];
   if (field) state.tdkConfigDraft[field] = input.type === "number" ? Number(input.value) : input.value;
-  if (input.id === "tdk-site") {
-    state.tdkSiteCode = input.value;
-    state.resolvedSignature = "";
-  }
-  if (input.id === "tdk-product-names") {
-    state.tdkProductNames = input.value;
-    state.resolvedSignature = "";
+  const lookupField = input.id === "tdk-site" ? "tdkSiteCode" : input.id === "tdk-product-names" ? "tdkProductNames" : "";
+  if (lookupField && state[lookupField] !== input.value) {
+    state[lookupField] = input.value;
+    if (state.tdkResolution || lookupField === "tdk-site") {
+      acceptResolution();
+      setStatus("");
+      render();
+    }
   }
   if (input.id === "tdk-urls") state.tdkUrls = input.value;
   if (input.id === "tdk-extra") state.tdkExtra = input.value;
@@ -207,19 +228,22 @@ panel.addEventListener("click", async (event) => {
   if (action === "tdk-clear-inputs") {
     state.tdkProductNames = "";
     state.tdkUrls = "";
-    state.tdkResolution = null;
+    state.tdkImportUrls = [];
+    acceptResolution();
     state.tdkUploadSummary = "";
-    state.resolvedSignature = "";
-    setStatus("已清空产品名与 URL。");
+    setStatus("");
     render();
     return;
   }
 
   if (action === "tdk-pick-candidate") {
-    const url = button.dataset.url;
+    const index = Number(button.dataset.index);
+    const item = state.tdkResolution?.items[index];
+    const url = item?.candidates[Number(button.dataset.candidate)]?.url;
     if (url) {
-      state.tdkUrls = mergeUrls(state.tdkUrls, [url]);
-      setStatus(`已添加候选链接：${url}`, "ok");
+      if (state.tdkCandidateUrls.get(index) === url) state.tdkCandidateUrls.delete(index);
+      else state.tdkCandidateUrls.set(index, url);
+      setStatus("");
       render();
     }
     return;
@@ -228,10 +252,12 @@ panel.addEventListener("click", async (event) => {
   if (action === "tdk-resolve-products") {
     if (!state.tdkSiteCode) {
       setStatus("请先选择目标站点。", "warn");
+      document.getElementById("tdk-site").focus();
       return;
     }
     if (!state.tdkProductNames.trim()) {
       setStatus("请先输入至少一个产品名称，或上传产品 Excel。", "warn");
+      document.getElementById("tdk-product-names").focus();
       return;
     }
     clearTimeout(timer);
@@ -239,18 +265,11 @@ panel.addEventListener("click", async (event) => {
     setStatus("正在从所选站点自动获取产品 URL…");
     render();
     try {
-      const body = await requestJson("/resolve-products", {
-        siteCode: state.tdkSiteCode,
-        productNames: state.tdkProductNames
-      });
-      const res = body.resolution;
-      state.tdkResolution = res;
-      state.tdkUrls = mergeUrls(state.tdkUrls, res.resolvedUrls || []);
-      state.resolvedSignature = currentLookupSignature();
+      const res = await findProductLinks();
       setStatus(
         res.unmatchedCount
-          ? `已获取 ${res.matchedCount}/${res.total} 个产品 URL，${res.unmatchedCount} 个未精确匹配（可点候选按钮补充）。`
-          : `已成功获取全部 ${res.matchedCount} 个产品 URL，点击「开始生成 TDK」即可生成（无需回读验证）。`,
+          ? `已匹配 ${res.matchedCount}/${res.total} 个产品。其余产品可从下方候选中补选。`
+          : `已匹配 ${res.matchedCount} 个产品，可以开始生成 TDK。`,
         res.unmatchedCount ? "warn" : "ok"
       );
     } catch (error) {
@@ -268,17 +287,30 @@ panel.addEventListener("click", async (event) => {
   let data;
   let success;
   let index;
+  let resolveBeforeRun = false;
   if (action === "tdk-run") {
+    const hasNames = Boolean(state.tdkProductNames.trim());
+    if (hasNames && !state.tdkSiteCode) {
+      setStatus("请先选择产品所属的站点。", "warn");
+      document.getElementById("tdk-site").focus();
+      return;
+    }
+    const autoUrls = [...(state.tdkResolution?.resolvedUrls || []), ...state.tdkCandidateUrls.values()];
+    const urls = mergeUrls(state.tdkUrls, [...state.tdkImportUrls, ...autoUrls]);
+    if (!hasNames && !urls) {
+      setStatus("请输入产品名称、导入 Excel 或粘贴产品链接。", "warn");
+      document.getElementById("tdk-product-names").focus();
+      return;
+    }
     path = "/run";
-    const needsAutoResolve = Boolean(state.tdkProductNames.trim() && state.tdkSiteCode && state.resolvedSignature !== currentLookupSignature());
+    resolveBeforeRun = hasNames && !autoUrls.length;
     data = {
-      urls: state.tdkUrls,
-      ...(needsAutoResolve ? { productNames: state.tdkProductNames, siteCode: state.tdkSiteCode } : {}),
+      urls,
       extraContext: state.tdkExtra,
       ...state.tdk.config,
       ...state.tdkConfigDraft
     };
-    success = "已启动 TDK 生成任务（完成后无需回读验证）。";
+    success = "已开始生成 TDK，完成后可下载 Excel。";
   } else if (action === "tdk-save-config") {
     path = "/config";
     data = { ...state.tdk.config, ...state.tdkConfigDraft };
@@ -299,16 +331,20 @@ panel.addEventListener("click", async (event) => {
   if (action === "tdk-run") setStatus("正在准备产品 URL 并启动 TDK 生成任务…");
   render();
   try {
+    if (resolveBeforeRun) {
+      const resolution = await findProductLinks();
+      data.urls = mergeUrls(data.urls, resolution.resolvedUrls);
+      if (!data.urls) throw new Error("所选站点暂未匹配到产品。可以选用下方候选链接或修改产品名称。");
+    }
     const body = await requestJson(path, data);
     if (action === "tdk-save-config") state.tdkConfigDraft = {};
     if (index !== undefined) state.reviewDrafts.delete(index);
-    if (body.resolution) {
-      state.tdkResolution = body.resolution;
-      state.tdkUrls = mergeUrls(state.tdkUrls, body.resolution.resolvedUrls || []);
-      state.resolvedSignature = currentLookupSignature();
-    }
     accept(body.tdk);
-    setStatus(success, "ok");
+    if (action === "tdk-run" && pendingMatches()) {
+      setStatus(`已开始为 ${body.job.total} 个链接生成 TDK，${pendingMatches()} 个未匹配的产品已跳过。`, "warn");
+    } else {
+      setStatus(success, "ok");
+    }
   } catch (error) {
     setStatus(error.message, "warn");
   } finally {

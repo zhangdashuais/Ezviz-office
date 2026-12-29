@@ -3,7 +3,10 @@ function registerGa4Routes(app, { feature }) {
     try {
       res.json({ ok: true, result: await fn(req) });
     } catch (error) {
-      res.status(400).json({ ok: false, error: error?.message || String(error) });
+      res.status(400).json({
+        ok: false, error: error?.message || String(error),
+        code: error?.code === "GOOGLE_AUTH_EXPIRED" ? error.code : undefined
+      });
     }
   };
 

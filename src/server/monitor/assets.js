@@ -36,6 +36,22 @@ const names = [
   "HeartPulse",
   "SearchCheck",
   "Sparkles",
+  "House",
+  "Image",
+  "Video",
+  "Stamp",
+  "Code",
+  "Images",
+  "Languages",
+  "FileUp",
+  "FileText",
+  "Package",
+  "MapPin",
+  "NotebookPen",
+  "Tags",
+  "Search",
+  "History",
+  "Files",
 ];
 
 function symbol(name) {

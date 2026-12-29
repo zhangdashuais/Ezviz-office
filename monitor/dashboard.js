@@ -103,6 +103,7 @@ export function alertDetail(item) {
 const ALERT_TYPE_ORDER = [
   "plan",
   "health",
+  "products",
   "analytics",
   "quota",
   "system",
@@ -111,6 +112,7 @@ const ALERT_TYPE_ORDER = [
 const ALERT_TYPE_TILES = {
   plan: "teal",
   health: "emerald",
+  products: "teal",
   analytics: "indigo",
   quota: "amber",
   system: "rose",
@@ -405,6 +407,7 @@ function taskRows(state) {
   const planBusy = running(state);
   const healthActive = health?.running || busy.has("health");
   const analyticsActive = analytics?.running || busy.has("analytics");
+  const expired = state.google?.expired || (!state.google?.loaded && analytics?.lastResult?.authStatus === "expired");
   const systemActive = busy.has("system");
 
   const row = (id, glyph, tileClass, title, note, status, runBtn) => `<div class="task-row">
@@ -457,21 +460,33 @@ function taskRows(state) {
       action("health", healthActive ? "巡检中" : "立即运行", "Play", "btn compact", healthActive || !health),
     )}
     ${row(
+      "products", "SearchCheck", "teal", "产品详情页 TDK",
+      health?.lastResult?.products
+        ? `已查 ${health.lastResult.products.length} 页 · ${health.lastResult.stats.productIssueCount} 页异常`
+        : "首页轮换抽查和重点关注清单",
+      healthActive ? pill("巡检中", "blue") : pill("随站点巡检"), "",
+    )}
+    ${row(
+      "google", "Gauge", "indigo", "GA4 / GSC 看板",
+      "近 7 天的会话、浏览量与搜索表现",
+      expired ? pill("请重新授权", "amber") : pill(analytics?.auth?.connected ? "已配置授权" : "待授权"), "",
+    )}
+    ${row(
       "analytics",
       "TrendingDown",
       "indigo",
       "GA4 / GSC 预警",
-      analytics?.lastResult
+      analytics?.lastResult?.note ? "上次分析数据不完整" : analytics?.lastResult
         ? analytics.lastResult.authStatus === "disconnected"
           ? "待连接 Google 授权"
           : `GA4 异常 ${analytics.lastResult.stats?.ga4IssueCount || 0} · GSC 异常 ${analytics.lastResult.stats?.gscIssueCount || 0}`
         : "近 7 天对比前 7 天",
       analyticsActive
         ? pill("分析中", "blue")
-        : analytics?.lastResult?.stats?.issueCount
+        : expired ? pill("请重新授权", "amber") : analytics?.lastResult?.stats?.issueCount
           ? pill(`${analytics.lastResult.stats.issueCount} 项预警`, "amber")
           : analytics?.auth?.connected
-            ? pill("已连接", "green")
+            ? pill("已配置授权", "green")
             : pill("未授权"),
       action("analytics", analyticsActive ? "分析中" : "立即运行", "Play", "btn compact", analyticsActive || !analytics),
     )}

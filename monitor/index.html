@@ -9,9 +9,12 @@
   <link rel="stylesheet" href="/assets/console-shell.css?v=4">
   <link rel="stylesheet" href="/assets/console-toolbar.css?v=2">
   <link rel="stylesheet" href="./base.css?v=console-toolbar-1">
-  <link rel="stylesheet" href="./dashboard.css?v=console-toolbar-1">
+  <link rel="stylesheet" href="./dashboard.css?v=google-tdk-1">
   <link rel="stylesheet" href="./folds.css?v=console-toolbar-1">
-  <script type="module" src="./app.js?v=console-toolbar-1"></script>
+  <link rel="stylesheet" href="/assets/cozy-console.css?v=1">
+  <link rel="stylesheet" href="./cozy.css?v=1">
+  <script defer src="/src/module-weather-reminder.js?v=cozy-2h-1"></script>
+  <script type="module" src="./app.js?v=cozy-monitor-1"></script>
 </head>
 <body class="console-layout monitor-layout has-console-toolbar">
   <header class="top-navbar" role="banner">
@@ -45,10 +48,13 @@
     </div>
     <div id="consoleToolbar" class="navbar-utilities"></div>
     <div class="navbar-right">
+      <button type="button" id="navbarWeather" class="navbar-weather" aria-label="杭州天气提醒" aria-controls="navbarWeatherPanel" aria-expanded="false">
+        <span id="navbarWeatherIcon" class="weather-symbol" aria-hidden="true">☁</span>
+        <span>杭州</span><span id="navbarWeatherCondition" hidden></span><strong id="navbarWeatherTemperature">天气</strong>
+      </button>
       <div id="connection" class="navbar-status-pill" role="status">
         <span class="status-pulse-dot" aria-hidden="true"></span><span>正在连接</span>
       </div>
-      <a class="navbar-ext-link" href="/google-data.html" aria-label="GA4 / GSC 看板"><span class="navbar-ext-text">GA4 / GSC 看板</span><span aria-hidden="true">↗</span></a>
     </div>
   </header>
   <div class="app-shell">
@@ -56,6 +62,7 @@
     <aside class="sidebar" id="monitorSidebar">
       <nav class="sidebar-panel" aria-label="监测中心导航">
         <div class="sidebar-section-head">
+          <svg class="monitor-side-art" viewBox="0 0 120 86" aria-hidden="true"><use href="/assets/home-illustrations.svg#clock"/></svg>
           <span class="sidebar-section-badge">监测中心</span>
         </div>
         <div id="nav"></div>
@@ -64,17 +71,55 @@
         </div>
       </nav>
     </aside>
-    <main class="content-area monitor-content">
-      <header class="console-page-header topbar">
-        <div class="monitor-page-heading">
-          <div class="console-breadcrumb">EZVIZ 工作台 / 监测中心</div>
-          <h1 id="title" class="page-title">监测总览</h1>
+    <div class="main-container">
+      <section id="navbarWeatherPanel" class="navbar-weather-panel" aria-labelledby="navbarWeatherTitle" hidden>
+        <div class="navbar-weather-head">
+          <img class="navbar-weather-mascot" src="/assets/weather-helper-mascot.jpg" alt="" width="38" height="38">
+          <div>
+            <h2 id="navbarWeatherTitle">杭州天气</h2>
+            <p id="navbarWeatherCurrent" class="navbar-weather-meta" hidden></p>
+          </div>
         </div>
-        <button class="btn compact" id="fold-all" data-action="fold-all" hidden>展开全部</button>
-      </header>
-      <div id="errors" role="alert"></div>
-      <div id="content"><div class="empty">正在连接监测服务…</div></div>
-    </main>
+        <p id="navbarWeatherStatus" class="navbar-weather-meta" role="status">正在获取天气…</p>
+        <ul id="navbarWeatherForecast" class="navbar-weather-forecast" hidden></ul>
+        <a href="https://www.weather.com.cn/weather/101210101.shtml" target="_blank" rel="noopener noreferrer">中国天气网 ↗</a>
+        <button type="button" id="navbarWeatherClose" aria-label="收起天气详情">
+          <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="/monitor/icons.svg#X"/></svg>
+        </button>
+      </section>
+      <main class="content-area monitor-content">
+        <header class="console-page-header topbar">
+          <div class="monitor-page-heading">
+            <div class="console-breadcrumb">EZVIZ 工作台 / 监测中心</div>
+            <h1 id="title" class="page-title">监测总览</h1>
+          </div>
+          <button class="btn compact" id="fold-all" data-action="fold-all" hidden>展开全部</button>
+        </header>
+        <aside id="cozyHealingBar" class="cozy-healing-bar" aria-label="工作问候与天气提醒">
+          <img class="cozy-window-art" src="/assets/cozy-window-corgi.webp" alt="" width="1500" height="750">
+          <div class="cozy-healing-body">
+            <div class="cozy-healing-top">
+              <h2 id="cozyGreetingTitle" class="cozy-healing-greeting">你好呀，欢迎回来</h2>
+              <button id="cozyToggleBtn" type="button" class="cozy-pill-btn subtle" aria-controls="cozyHealingDetails" aria-expanded="true">收起问候</button>
+            </div>
+            <div id="cozyHealingDetails" class="cozy-healing-details">
+              <p id="cozyHealingTip" class="cozy-healing-tip" aria-live="polite">先喝口水，给今天留一点从容。</p>
+              <div class="cozy-healing-actions">
+                <button id="cozyWeatherChip" type="button" class="cozy-weather-chip" aria-controls="navbarWeatherPanel" aria-expanded="false">
+                  <span id="cozyWeatherIcon" class="weather-symbol" aria-hidden="true">☁</span>
+                  <span id="cozyWeatherLabel">杭州天气</span>
+                </button>
+                <button id="cozyNextQuoteBtn" type="button" class="cozy-pill-btn" title="请 Gemini 写一张新便签">换张便签 <span aria-hidden="true">↻</span></button>
+                <span id="cozyNoteSource" class="cozy-note-source" role="status"></span>
+              </div>
+              <p id="cozyWeatherBrief" class="cozy-healing-sub" hidden></p>
+            </div>
+          </div>
+        </aside>
+        <div id="errors" role="alert"></div>
+        <div id="content"><div class="empty">正在连接监测服务…</div></div>
+      </main>
+    </div>
   </div>
   <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
   <div id="notice" role="status" hidden></div>

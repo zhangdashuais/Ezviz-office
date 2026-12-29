@@ -146,9 +146,9 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 
 ## 项目功能助手
 
-从工作台右下角的 **项目功能助手** 弹窗提问。`POST /api/project-assistant/ask` 读取 `docs/project-feature-guide.md`，通过本机 `agy` 调用 Gemini，返回菜单路径、所需资料和操作步骤。弹窗内可直接下载 Markdown 原文。
+从工作台右下角的「问 Neno」打开对话。`POST /api/project-assistant/ask` 读取 `docs/project-feature-guide.md`，通过本机 `agy` 调用 Gemini 生成客服式答复。请求可附上最近对话以支持追问。对话框内可下载 Markdown 原文。
 
-工作台右上角通过 `GET /api/weather-reminder` 展示杭州天气。服务端读取中国天气网的实况和预报，再用本机 `agy` 生成中文提醒。结果缓存 30 分钟。
+工作台与监测中心通过 `GET /api/weather-reminder` 共用杭州天气与 Gemini 便签。服务端按 30 分钟更新中国天气网实况与预报，便签由本机 `agy` 撰写，生成后缓存 2 小时。前端按 `nextWeatherAt` 和 `nextNoteAt` 中较早的时间请求更新。手动调用 `POST /api/weather-reminder/note` 成功后重新计时。服务重启会清空内存缓存。
 
 ## 本地 i18n 语言转换
 

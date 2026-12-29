@@ -1,0 +1,187 @@
+/* The landing page shares the note, weather drawer and navigation with the tools. */
+#homeDate { display: none; }
+.workspace-home-nav { margin: 0 12px 12px; }
+.workspace-home-nav svg,
+#tab-home :is(.home-search, .home-tool, .home-recent) svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#pageTitle:focus { outline: none; }
+#tools .nav-item[hidden], #tab-home [hidden] { display: none; }
+
+@media (min-width: 761px) {
+  body.workspace-console:has(#tab-home.active) #appSidebar { display: none; }
+}
+.workspace-console:has(#tab-home.active) .content-area {
+  background:
+    radial-gradient(ellipse at 86% 0%, #ffdeb059, transparent 52%),
+    radial-gradient(ellipse at 8% 100%, #e4ebd781, transparent 48%),
+    #fbf6ee;
+}
+.content-area:has(#tab-home.active) > * { max-width: 1200px; }
+.content-area:has(#tab-home.active) .console-page-header { margin-bottom: 16px; }
+.content-area:has(#tab-home.active) .workspace-page-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+}
+.content-area:has(#tab-home.active) #pageBreadcrumb { display: none; }
+.content-area:has(#tab-home.active) #pageTitle { color: #624836; font-size: 18px; }
+.content-area:has(#tab-home.active) #homeDate { display: inline; font-size: 13px; color: #886c55; }
+.content-area:has(#tab-home.active) .cozy-healing-bar:not(.is-collapsed) {
+  padding-block: clamp(21px, 3vh, 36px);
+}
+.content-area:has(#tab-home.active) .cozy-healing-body { width: min(61%, 580px); }
+
+.home-tools-head, .home-tools-head h2, .home-search,
+.home-recent, .home-recent > span, #homeRecentLinks, .home-tool, .home-group-heading {
+  display: flex;
+  align-items: center;
+}
+.home-tools-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 26px 0 15px;
+}
+.home-tools-head h2 { gap: 8px; color: #573d2d; font-size: 20px; line-height: 1.4; }
+.home-search {
+  gap: 10px;
+  width: min(100%, 260px);
+  padding: 0 14px;
+  color: #926f53;
+  background: #fffdf9;
+  border: 1px solid #e7d7c2;
+  border-radius: 30px;
+}
+.home-search:focus-within { border-color: #a77752; box-shadow: 0 0 0 3px #ae734719; }
+#homeSearch {
+  appearance: none;
+  min-width: 0;
+  flex: 1;
+  background: none;
+  padding: 10px 0;
+  line-height: 1.5;
+  font: inherit;
+  font-size: 14px;
+  color: #573d2d;
+  box-shadow: none;
+  border: none;
+}
+#homeSearch::placeholder { color: #907964; }
+.home-shelves {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(12px, 1.5vw, 20px);
+}
+.home-group {
+  --wash: #fce8d6;
+  --ink: #a55231;
+  min-width: 0;
+  border: 1px solid #eedfce;
+  box-shadow: 0 6px 18px #9563380b;
+  background: #fffdf9;
+  border-radius: 21px;
+  padding: 0 10px 12px;
+}
+.home-books { --wash: #faedc9; --ink: #946119; }
+.home-globe { --wash: #e6edd9; --ink: #587042; }
+.home-clock { --wash: #f9e3df; --ink: #a35651; }
+.home-group-heading {
+  overflow: hidden;
+  border-radius: 20px 20px 12px 12px;
+  background: linear-gradient(115deg, var(--wash), #fffaf488), var(--wash);
+  margin: 0 -10px 9px;
+  padding: 4px 9px 4px 20px;
+  min-height: 88px;
+  justify-content: space-between;
+}
+.home-group-heading h3 {
+  color: var(--ink);
+  font-size: clamp(16px, 1.2vw, 18px);
+  line-height: 1.45;
+  margin: 0;
+}
+.home-group-heading svg {
+  width: min(46%, 112px);
+  flex: none;
+  aspect-ratio: 120 / 86;
+  transform-origin: 50% 90%;
+  transition: transform .35s ease;
+}
+.home-tool {
+  gap: 11px;
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 11px 9px;
+  line-height: 1.5;
+  text-decoration: none;
+  text-align: left;
+  color: #533f33;
+  background: transparent;
+  border-radius: 11px;
+  overflow-wrap: anywhere;
+  transition: background .17s ease, color .17s ease;
+}
+.home-tool svg:first-child { color: var(--ink); }
+.home-tool svg:last-child {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: #b9a792;
+  transition: transform .18s ease;
+}
+.home-tool:is(:hover, :focus-visible) { color: var(--ink); background: var(--wash); }
+.home-tool:is(:hover, :focus-visible) svg:last-child { color: inherit; transform: translateX(2px); }
+.home-tool:focus-visible, .home-last:focus-visible, .workspace-home-nav:focus-visible {
+  outline: 2px solid var(--ink, #795841);
+  outline-offset: 1px;
+}
+.home-empty { text-align: center; font-size: 14px; padding: 36px 14px; color: #816452; }
+.home-recent, .home-recent > span, #homeRecentLinks { gap: 8px; flex-wrap: wrap; }
+.home-recent { margin: 21px 0; gap: 10px 16px; color: #795f4d; font-size: 13px; }
+.home-last {
+  font: inherit;
+  color: #624a38;
+  border: 1px solid #e9d9c7;
+  border-radius: 32px;
+  text-decoration: none;
+  padding: 7px 13px;
+  background: #fffdf8ba;
+}
+.home-last:hover { background: #ffeed8; border-color: #dfbb92; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home-group:hover .home-group-heading svg { transform: rotate(-4deg) translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-tool:is(:hover, :focus-visible) svg:last-child { transform: none; }
+}
+@media (max-width: 1040px) {
+  .home-shelves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-group-heading { min-height: 74px; }
+  .home-group-heading svg { max-width: 92px; }
+}
+@media (max-width: 760px) {
+  .content-area:has(#tab-home.active) .cozy-healing-body { width: 100%; }
+  .content-area:has(#tab-home.active) .cozy-healing-bar:not(.is-collapsed) { padding-block: 16px; }
+  .home-tools-head h2 { font-size: 18px; }
+  .home-tool { gap: 8px; }
+}
+@media (max-width: 550px) {
+  .home-search { width: 100%; }
+  .home-shelves { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .home-group-heading { min-height: 0; }
+  .home-group-heading svg { max-width: 84px; }
+  .home-tool { min-height: 46px; padding-inline: 12px; gap: 12px; }
+  .home-tools-head { margin-top: 18px; }
+  .home-recent { margin-bottom: 54px; }
+}

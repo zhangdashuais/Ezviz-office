@@ -10,6 +10,7 @@
   const scrim = byId("workspaceScrim");
   const breadcrumb = byId("pageBreadcrumb");
   const pageTitle = byId("pageTitle");
+  const homeNav = toolsNav?.querySelector('[data-target="tab-home"]');
   const backToTools = byId("backToTools");
   const groups = toolsNav ? [...toolsNav.querySelectorAll(".nav-group")] : [];
 
@@ -59,7 +60,7 @@
       if (breadcrumb) breadcrumb.textContent = `EZVIZ 工作台 / 监测中心`;
     } else {
       selectedTool?.classList.add("active");
-      const targetId = selectedTool?.dataset.target || "tab-inline";
+      const targetId = selectedTool?.dataset.target || "tab-home";
       const titleText = (selectedTool?.textContent || "运营工具箱").trim();
       activateTab(targetId);
       if (pageTitle) pageTitle.textContent = titleText;
@@ -89,7 +90,7 @@
     }
   });
 
-  if (workspace) workspace.onclick = () => show(false);
+  if (workspace) workspace.onclick = () => homeNav ? homeNav.click() : show(false);
   if (backToTools) backToTools.onclick = () => show(false);
 
   document.querySelectorAll(".monitor-shortcut[data-jump-target]").forEach(button => {
@@ -147,6 +148,7 @@
       selectedTool?.classList.remove("active");
       selectedTool = item;
       show(false);
+      if (item === homeNav) pageTitle?.focus({ preventScroll: true });
       const select = byId("revisionSyncOperation");
       if (item.dataset.operation && select && !select.closest("[inert]")) {
         select.value = item.dataset.operation;
@@ -176,6 +178,8 @@
     show(true, "tab-monitor");
   } else if (params.get("tool") === "tdk") {
     toolsNav?.querySelector('[data-target="tab-tdk-config"]')?.click();
+  } else if (params.get("tool") === "inline") {
+    toolsNav?.querySelector('[data-target="tab-inline"]')?.click();
   }
 
   if (search) {

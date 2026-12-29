@@ -20,6 +20,8 @@
   const popoverRestoreBtn = $("monitorPopoverRestoreBtn");
   const popoverOpenBtn = $("monitorPopoverOpenBtn");
   const toastStack = $("monitorToastStack");
+  const noticeToggle = $("monitorNoticeToggle");
+  const noticeCount = $("monitorNoticeCount");
   const navbarStatusPill = $("navbarStatusPill");
   const navbarMonitorStatusText = $("navbarMonitorStatusText");
   const sidebarLaunchingBadge = $("sidebarLaunchingBadge");
@@ -97,9 +99,9 @@
 
   function loadToastCollapsed() {
     try {
-      return window.localStorage?.getItem(TOAST_COLLAPSED_STORAGE_KEY) === "1";
+      return window.localStorage?.getItem(TOAST_COLLAPSED_STORAGE_KEY) !== "0";
     } catch {
-      return false;
+      return true;
     }
   }
 
@@ -314,6 +316,7 @@
 
   function openHoverPopover() {
     if (!hoverPopover) return;
+    if (document.querySelector("#navbarWeatherPanel:not([hidden]), #projectAssistantPanel:not([hidden]), #monitorToastStack:not([hidden])")) return;
     if (hoverCloseTimer) {
       window.clearTimeout(hoverCloseTimer);
       hoverCloseTimer = null;
@@ -404,51 +407,21 @@
       }
     }
 
-    if (!visibleToastIds.length) {
+    const totalVisible = visibleToastIds.length;
+    noticeToggle.hidden = totalVisible === 0;
+    if (noticeCount.textContent !== String(totalVisible)) noticeCount.textContent = String(totalVisible);
+    noticeToggle.setAttribute("aria-expanded", String(totalVisible > 0 && !toastCollapsed));
+    toastStack.hidden = !totalVisible || toastCollapsed;
+    if (toastStack.hidden) {
       toastStack.innerHTML = "";
       return;
     }
 
-    const totalVisible = visibleToastIds.length;
     const checkedAt = formatShortTime(currentMonitor?.lastFinishedAt);
-    const firstEntry = activeById.get(visibleToastIds[0]);
-
-    if (toastCollapsed) {
-      const firstItem = firstEntry?.item;
-      const previewText = firstItem
-        ? `${firstItem.sheetTitle} · ${firstItem.product}（第 ${firstItem.rowNumber} 行）${totalVisible > 1 ? ` 等 ${totalVisible} 条未读` : ""}`
-        : `共 ${totalVisible} 条未读监测提醒`;
-      toastStack.innerHTML = `
-        <div class="monitor-toast-collapsed" role="status">
-          <div class="monitor-toast-collapsed-top">
-            <button type="button" class="monitor-toast-collapsed-trigger" data-action="toggle-toast-collapse" aria-expanded="false">
-              <span class="monitor-toast-dot" aria-hidden="true"></span>
-              <span class="monitor-toast-source">监测中心提醒</span>
-              <span class="monitor-popover-count">${totalVisible}</span>
-            </button>
-            <div class="monitor-toast-header-actions">
-              <button type="button" class="monitor-inline-link" data-action="toggle-toast-collapse">展开 ▾</button>
-              <button type="button" class="monitor-inline-link" data-action="open-alert-center">查看</button>
-              <button type="button" class="monitor-inline-link danger" data-action="dismiss-all">全部删除</button>
-            </div>
-          </div>
-          <button type="button" class="monitor-toast-collapsed-preview" data-action="toggle-toast-collapse">
-            ${escapeHtml(previewText)}
-          </button>
-        </div>
-      `;
-      return;
-    }
-
     const headerBarHtml = `
       <div class="monitor-toast-header-bar">
-        <div class="monitor-toast-header-title">
-          <span class="monitor-toast-dot" aria-hidden="true"></span>
-          <span>监测中心提醒</span>
-          <span class="monitor-popover-count">${totalVisible}</span>
-        </div>
+        <strong>上线计划异常 · ${escapeHtml(checkedAt)}</strong>
         <div class="monitor-toast-header-actions">
-          <button type="button" class="monitor-inline-link" data-action="toggle-toast-collapse" aria-expanded="true">收起 ▴</button>
           <button type="button" class="monitor-inline-link" data-action="open-alert-center">全部查看</button>
           <button type="button" class="monitor-inline-link danger" data-action="dismiss-all">全部删除</button>
         </div>
@@ -462,13 +435,7 @@
       const launchLabel = item.launchTimeBlank ? "未填写" : item.launchTime;
       const pageLabel = item.pageStatusDisplay || item.pageStatus || "未上线";
       return `
-        <div class="monitor-toast" role="status" data-alert-id="${escapeHtml(id)}">
-          <div class="monitor-toast-head">
-            <span class="monitor-toast-dot" aria-hidden="true"></span>
-            <span class="monitor-toast-source">监测中心 · 上线计划异常</span>
-            <span class="monitor-toast-time">${escapeHtml(checkedAt)}</span>
-            <button type="button" class="monitor-dismiss-btn" data-action="dismiss-alert" data-alert-id="${escapeHtml(id)}" title="删除此条消息" aria-label="删除此条消息">×</button>
-          </div>
+        <div class="monitor-toast" data-alert-id="${escapeHtml(id)}">
           <div class="monitor-toast-body">
             <div class="monitor-toast-title">
               <span class="diff-badge is-error">${escapeHtml(item.sheetTitle)}</span>
@@ -476,7 +443,7 @@
               <span class="monitor-popover-row">第 ${escapeHtml(item.rowNumber)} 行</span>
             </div>
             <div class="monitor-toast-desc">
-              翻译已返还（${escapeHtml(item.translationReturned)}），但状态为 <strong>${escapeHtml(pageLabel)}</strong> · Launch: ${escapeHtml(launchLabel)}
+              翻译已返还（${escapeHtml(item.translationReturned)}），当前状态为 <strong>${escapeHtml(pageLabel)}</strong> · 计划上线 ${escapeHtml(launchLabel)}
             </div>
           </div>
           <div class="monitor-toast-actions">
@@ -766,13 +733,29 @@
       event.preventDefault();
       event.stopPropagation();
       openMonitorCenter("tab-monitor-alerts");
-    } else if (action === "toggle-toast-collapse") {
-      event.preventDefault();
-      event.stopPropagation();
-      saveToastCollapsed(!toastCollapsed);
-      renderToastStack();
     }
   }
+
+  noticeToggle?.addEventListener("click", () => {
+    if (toastCollapsed) toastStack.dispatchEvent(new Event("workspace-panel-open", { bubbles: true }));
+    saveToastCollapsed(!toastCollapsed);
+    renderToastStack();
+  });
+  function closeNoticesOnEscape(event) {
+    if (event.key !== "Escape" || event.defaultPrevented || toastStack.hidden) return;
+    event.preventDefault();
+    saveToastCollapsed(true);
+    renderToastStack();
+    noticeToggle.focus({ preventScroll: true });
+  }
+  noticeToggle?.addEventListener("keydown", closeNoticesOnEscape);
+  toastStack?.addEventListener("keydown", closeNoticesOnEscape);
+  document.addEventListener("workspace-panel-open", (event) => {
+    closeHoverPopover();
+    if (event.target === toastStack || toastCollapsed) return;
+    toastCollapsed = true;
+    renderToastStack();
+  });
 
   hoverPopover?.addEventListener("click", handleNotificationAction);
   toastStack?.addEventListener("click", handleNotificationAction);

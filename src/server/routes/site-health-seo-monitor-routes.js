@@ -17,6 +17,14 @@ function registerSiteHealthSeoRoutes(app, { monitor, outputDir }) {
     }
   });
 
+  app.post(`${base}/products`, (req, res) => {
+    try {
+      res.json({ ok: true, monitor: monitor.setProductWatchlist(req.body?.urls) });
+    } catch (error) {
+      res.status(error.statusCode || 400).json({ ok: false, error: error.message });
+    }
+  });
+
   app.post(`${base}/schedule`, (req, res) => {
     const enabled = req.body?.enabled;
     if (typeof enabled !== "boolean") {
