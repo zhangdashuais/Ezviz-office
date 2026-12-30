@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="assets/style.css?v=cozy-console-1">
   <link rel="stylesheet" href="assets/tdk-generator.css?v=cozy-window-1">
   <link rel="stylesheet" href="assets/workspace-home.css?v=3">
+  <link rel="stylesheet" href="assets/workflow-tools.css">
 </head>
 <body class="console-layout has-console-toolbar workspace-console">
   <header class="top-navbar" role="banner">
@@ -107,9 +108,9 @@
             <div class="nav-item" data-target="tab-product-availability">产品上线站点搜索</div>
             <div class="nav-item" data-target="tab-product-empty-link">产品空链接创建</div>
             <div class="nav-item" data-target="tab-global-revision">全球站点修订</div>
+            <div class="nav-item" data-target="tab-dtc">DTC Banner 上架</div>
             <div class="nav-item" data-target="tab-wtb-tools">WTB 购买链接</div>
             <div class="nav-item" data-target="tab-tdk-config">TDK 配置</div>
-            <div class="nav-item" data-target="tab-template-organizer">模板智能整理</div>
           </div>
         </div>
       </nav>
@@ -914,21 +915,29 @@
       <div id="tab-product-empty-link" class="tab-content">
         <div class="card">
           <h3>国际站产品空链接创建</h3>
-          <p class="desc">以国际站已有产品为配置参考，通过 Manual Add 的原生新增接口批量创建产品。保留分类、类型、品牌、相册、规格、价格与库存；PC 和移动端详情仅写入占位 HTML，并固定取消勾选 Searchable。必须先预览，重名产品不会重复创建。</p>
-          <div class="form-grid">
-            <label for="emptyLinkReferenceProduct">参考产品名称</label>
-            <input id="emptyLinkReferenceProduct" type="text" placeholder="例如 HB9c Dual 3K Kit">
-            <label for="emptyLinkProductNames">新产品名称（可多个）</label>
-            <textarea id="emptyLinkProductNames" rows="7" placeholder="每行一个产品，也支持逗号或分号分隔"></textarea>
-            <label for="emptyLinkDetailHtml">详情占位 HTML</label>
-            <textarea id="emptyLinkDetailHtml" rows="3"><p>1<p></textarea>
+          <p class="desc">沿用参考产品的基础配置，批量创建不可搜索的产品页。已存在的产品会自动跳过。</p>
+          <div class="empty-fields">
+            <div>
+              <label for="emptyLinkReferenceProduct">参考产品名称</label>
+              <input id="emptyLinkReferenceProduct" type="text" placeholder="例如 HB9c Dual 3K Kit">
+              <p>沿用分类、类型、品牌、相册、规格、价格和库存。</p>
+              <details>
+                <summary>详情占位 HTML</summary>
+                <label for="emptyLinkDetailHtml">PC 和移动端共用</label>
+                <textarea id="emptyLinkDetailHtml" rows="2"><p>1<p></textarea>
+              </details>
+            </div>
+            <div>
+              <label for="emptyLinkProductNames">新产品名称 <span id="emptyCount">0 个产品</span></label>
+              <textarea id="emptyLinkProductNames" rows="4" placeholder="每行一个产品，也可用逗号或分号分隔"></textarea>
+            </div>
           </div>
-          <div class="row">
-            <button id="emptyLinkPreview" type="button">预览空链接（不创建）</button>
+          <div class="empty-actions">
+            <button id="emptyLinkPreview" type="button">预览空链接</button>
             <button id="emptyLinkSubmit" type="button" disabled>确认并创建</button>
+            <div id="emptyLinkStatus" role="status">预览仅检查配置和重名，不会创建产品。</div>
           </div>
         </div>
-        <div id="emptyLinkStatus" class="status">填写参考产品和新产品名称后先执行预览。</div>
         <div class="card">
           <h3>预览与执行结果</h3>
           <textarea id="emptyLinkOutput" rows="18" readonly placeholder="参考配置、重名检查、创建结果和前台链接会显示在这里..."></textarea>
@@ -1186,45 +1195,41 @@
         </div>
       </template>
 
-      <div id="tab-template-organizer" class="tab-content">
+      <div id="tab-dtc" class="tab-content">
         <div class="card">
-          <h3>模板智能整理</h3>
-          <p class="desc">上传原始资料，由 Gemini 提取字段，生成可下载的 WTB 信息、TDK 配置或 TDK 产品清单。</p>
-          <form id="templateOrganizerForm">
-            <div class="form-grid">
-              <label for="templateOrganizerType">目标模板</label>
-              <select id="templateOrganizerType" name="template">
-                <option value="auto">自动识别</option>
-                <option value="wtb">WTB 信息</option>
-                <option value="tdk">TDK 配置</option>
-                <option value="tdk-products">TDK 产品清单</option>
-              </select>
-              <label for="templateOrganizerFile">原始资料</label>
-              <input id="templateOrganizerFile" name="file" type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,.md,.pdf" aria-describedby="templateOrganizerHelp" required>
-            </div>
-            <p class="desc" id="templateOrganizerHelp">支持 Excel、CSV、TSV、TXT、Markdown 和文字版 PDF，最大 8 MiB。点击整理后，可读取的内容会发送给 Gemini。</p>
-            <div class="row">
-              <button id="templateOrganizerSubmit" type="submit">用 Gemini 整理</button>
-            </div>
-          </form>
-          <div id="templateOrganizerStatus" class="status" role="status" hidden></div>
-        </div>
-        <div id="templateOrganizerResults" class="card" hidden>
-          <h3>核对整理结果</h3>
-          <div id="templateOrganizerPreview" class="monitor-table-scroll" hidden>
-            <table class="monitor-table" aria-label="整理结果预览">
-              <thead></thead>
-              <tbody></tbody>
-            </table>
-          </div>
-          <div id="templateOrganizerIssues" hidden>
-            <h4>待核对</h4>
-            <ul></ul>
+          <h3>DTC Banner 上架</h3>
+          <p class="desc">按国家目录匹配 banner-pc 和 banner-mobile，缺少移动图时复用 PC 图。支持 JPG、PNG、GIF、WebP，单张不超过 10 MB。预检只读取本地素材。</p>
+          <div class="form-grid" id="dtcFields">
+            <label for="dtcRoot">本地素材根目录</label>
+            <input id="dtcRoot" type="text" placeholder="例如 E:\DTC，内含 de、fr、es、it、nl 文件夹">
+            <label for="dtcStart">上线时间（UTC）</label>
+            <input id="dtcStart" type="datetime-local" step="1">
+            <label for="dtcEnd">下线时间（UTC）</label>
+            <input id="dtcEnd" type="datetime-local" step="1">
+            <label for="dtcColor">文字颜色</label>
+            <select id="dtcColor"><option value="White">白色</option><option value="Black">黑色</option></select>
+            <label for="dtcCountry">投放站点</label>
+            <select id="dtcCountry"><option value="de">德国</option><option value="fr">法国</option><option value="es">西班牙</option><option value="it">意大利</option><option value="nl">荷兰</option><option value="all">五国（仅预检通过的站点）</option></select>
           </div>
           <div class="row">
-            <button id="templateOrganizerDownload" type="button" hidden>下载整理后的 Excel</button>
+            <button id="dtcPlan" type="button">预检素材</button>
+            <button id="dtcInspect" type="button">读取新版首页（只读）</button>
+            <button id="dtcPublish" type="button" disabled>发布到轮播首位</button>
           </div>
+          <p class="desc">链接固定为各站 Hot Sale 活动页。发布会同时上线该首页模板中的其他草稿，请先确认后台没有待审核改动。</p>
         </div>
+        <div class="card">
+          <h3>Banner UTM 修复</h3>
+          <p class="desc">选择上方单个站点，按前台实际轮播顺序检查站内链接。隐藏轮播和外链保持原样，无需填写素材或时间。</p>
+          <div class="row">
+            <button id="dtcUtmPreview" type="button">预览 UTM 修复</button>
+            <button id="dtcUtmApply" type="button" disabled>修复并发布首页</button>
+          </div>
+          <div id="dtcUtmStatus" role="status"></div>
+          <pre id="dtcUtmChanges" hidden></pre>
+        </div>
+        <div id="dtcStatus" class="status" role="status">请填写投放信息并预检。</div>
+        <textarea id="dtcOutput" readonly rows="14" aria-label="DTC 检查与发布结果"></textarea>
       </div>
 
       <div id="tab-wtb-tools" class="tab-content">
@@ -1248,6 +1253,7 @@
           <p class="desc">支持模板字段 Product / Product Page URL / Channel / Purchasing Link，并兼容“产品名称 / 购买平台 / 购买链接”。配置工作表都会读取，“填写说明”页会自动忽略。</p>
           <div class="row">
             <a class="button" id="wtbTemplateDownload" href="templates/WTB信息模板.xlsx" download>下载 WTB 信息模板</a>
+              <button type="button" data-organize="wtb">用 Gemini 整理原始资料</button>
           </div>
           <div class="form-grid">
             <label>产品名称</label>
@@ -1284,6 +1290,7 @@
             <p class="desc">用于批量配置所选国家站点的 Title、Keyword 和 Discription。校验通过后会复用对应商城后台登录态，直接调用 TDK 接口逐行新增配置。</p>
             <div class="row">
               <a class="button" id="tdkTemplateDownload" href="templates/TDK配置模板.xlsx" download>下载 TDK 信息模板</a>
+              <button type="button" data-organize="tdk">用 Gemini 整理原始资料</button>
             </div>
           </div>
 
@@ -1312,6 +1319,40 @@
     </main>
   </div>
   </div>
+
+  <dialog id="organizerDialog" aria-labelledby="organizerTitle">
+    <div class="organizer-heading">
+      <h3 id="organizerTitle"></h3>
+      <button type="button" id="organizerClose" aria-label="关闭">×</button>
+    </div>
+    <form id="templateOrganizerForm">
+      <input type="hidden" name="template" id="templateOrganizerType">
+      <label for="templateOrganizerFile">原始资料</label>
+      <input id="templateOrganizerFile" name="file" type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,.md,.pdf" aria-describedby="templateOrganizerHelp" required>
+      <p class="desc" id="templateOrganizerHelp">支持 Excel、CSV、TSV、TXT、Markdown 和文字版 PDF，最大 8 MiB。点击整理后，可读取的内容会发送给 Gemini。</p>
+      <div class="row">
+        <button id="templateOrganizerSubmit" type="submit">用 Gemini 整理</button>
+      </div>
+    </form>
+    <div id="templateOrganizerStatus" class="status" role="status" hidden></div>
+    <div id="templateOrganizerResults" hidden>
+      <h3>核对整理结果</h3>
+      <div id="templateOrganizerPreview" class="monitor-table-scroll" hidden>
+        <table class="monitor-table" aria-label="整理结果预览">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="templateOrganizerIssues" hidden>
+        <h4>待核对</h4>
+        <ul></ul>
+      </div>
+      <div class="row">
+        <button id="organizerApply" type="button" hidden>使用整理结果</button>
+        <button id="templateOrganizerDownload" type="button" hidden>下载整理后的 Excel</button>
+      </div>
+    </div>
+  </dialog>
 
   <div class="project-assistant-widget">
     <button type="button" id="projectAssistantLauncher" class="project-assistant-launcher" aria-haspopup="dialog" aria-controls="projectAssistantPanel" aria-expanded="false">
@@ -1354,8 +1395,8 @@
     </section>
   </div>
 
-  <script src="src/ui.js?v=scheme1-prefill-1"></script>
-  <script src="src/workspace-home.js?v=scheme1-1"></script>
+  <script src="src/ui.js?v=dtc1"></script>
+  <script src="src/workspace-home.js?v=workflow2"></script>
   <script type="module" src="src/module-console-toolbar.js"></script>
   <script src="src/css-scope.js?v=20261214-1"></script>
   <script src="src/inline-output.js?v=20261221-1"></script>
@@ -1378,7 +1419,7 @@
   <script src="src/module-text.js?v=20261102-2"></script>
   <script src="src/module-ecadmin-video.js?v=20261027-1"></script>
   <script src="src/product-publishing-input-rules.js?v=20261214-1"></script>
-  <script src="src/module-product-empty-link.js?v=20261008-1"></script>
+  <script src="src/module-product-empty-link.js?v=workflow2"></script>
   <script src="src/module-product-availability.js?v=20261015-1"></script>
   <script src="src/module-regional-revision-sheet.js"></script>
   <script src="src/module-project-assistant.js?v=zhangdashuai-1"></script>
@@ -1388,9 +1429,10 @@
   <script src="src/module-product-revision-datasheet.js"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
   <script src="src/module-tdk-config.js?v=20261213-6"></script>
-  <script type="module" src="src/module-tdk-generator.js?v=scheme1-prefill-1"></script>
+  <script type="module" src="src/module-tdk-generator.js?v=workflow2"></script>
+  <script src="src/module-dtc.js?v=utm1"></script>
   <script src="src/module-wtb.js?v=scheme1-prefill-1"></script>
-  <script src="src/module-template-organizer.js"></script>
+  <script src="src/module-template-organizer.js?v=workflow2"></script>
   <script src="src/module-launching-plan-monitor.js?v=workspace-panels-1"></script>
   <script src="src/module-category-live-sync.js?v=live-plan-1"></script>
 </body>

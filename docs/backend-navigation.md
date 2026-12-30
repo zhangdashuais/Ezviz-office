@@ -211,3 +211,9 @@ HTML 文本节点中的换行、缩进和连续空格会压缩为单个空格后
 - 机器可读配置：[src/server/config/category-combination-plan.json](../src/server/config/category-combination-plan.json)
 
 产品修订新增三个默认关闭的可选参数：`redOnlyLanguage=1`（仅修订 Datasheet 字段 Key 列、英文原文列或当前目标语种列标红的行）、`redOnlySpec=1`（仅修订 Spec Excel 标红行并保留原尺寸图及未标红行）和 `skipReadbackVerification=1`（跳过保存/上传后回读核验以节省耗时与 token）；Spec 解析同步检测 `#VALUE!` 等公式错误并在结果 warnings 中告警，非英文站点沿用复制源标语时也会显式提醒核对语种。
+
+## DTC Banner 新版首页
+
+入口为 /inline-packager.html?tool=dtc。使用 Website 站点凭据和 homepage 导航路由，直接进入新版区域后台，按页面实际请求确定 API 域名。德法西意荷已只读核对 web.index.index6。POST /website-theme/get-list 选唯一启用模板，get-detail 定位唯一 swipeBanner。modify 仅传 themeNo、regionId、componentId 和 componentData，回读一致后 publish 传 themeNo，再回读。发布范围是整个模板。
+
+UTM 修复按官网首页实际渲染顺序与后台 URL、PC 图片匹配。站内链接只更新 utm_source、utm_medium 和 utm_campaign，预览失效、匹配不唯一或无需变更时不发布。

@@ -28,7 +28,7 @@ Ezviz Office 是本地运营工作台，用于准备产品页面和资料、配�
 | 产品空链接创建 | 输入国际站参考产品名、新产品名和详情占位 HTML，先预览再创建。结果包含已创建商品的前台链接。同名商品会被跳过。 |
 | WTB 购买链接 | 选择一个国家站点，下载模板或上传含产品名、产品页 URL、平台和购买链接的 Excel。校验后提交，并检查后台回读及前台购买链接。 |
 | TDK 配置 | 可选择目标站点并输入多个产品名或上传产品 Excel，自动匹配站点产品 URL（也支持手动粘贴 URL），通过已登录的 Antigravity CLI 生成 Title、Keywords 和 Description 并导出审核工作簿，完成后无需回读验证。商城提交模式使用单一目标站点和待提交 Excel，预检通过后按行提交，同样不做回读验证。 |
-| 模板智能整理 | 也可从首页「文档与页面」进入。上传一份 Excel、CSV、TSV、TXT、Markdown 或文字版 PDF（最大 8 MiB），自动识别或指定 WTB 信息、TDK 配置、TDK 产品清单。点击「用 Gemini 整理」后核对字段和缺项，下载可直接用于对应工具的 Excel。扫描版 PDF 需先 OCR。此功能只生成工作簿。 |
+| 模板智能整理 | 在 WTB 购买链接、TDK 智能生成的产品清单或商城 TDK 提交中点击「用 Gemini 整理原始资料」。模板随入口确定。支持 Excel、CSV、TSV、TXT、Markdown 和文字版 PDF（最大 8 MiB）。核对来源和缺项后可下载 Excel 或将有效行带入当前表单，仍需按原流程校验和提交。 |
 
 模板整理复用本机已登录的 Antigravity CLI。调用 `POST /api/template-organizer/organize` 时，使用 multipart 的 `file` 字段上传文件，可在 `template` 选择 `auto`（默认）、`wtb`、`tdk` 或 `tdk-products`。结果含 `columns`、`rows` 和 `issues`，有可用行时另含 `rowSources`、`fileName` 和 `workbookBase64`。内容过多时需按工作表或页码拆分。整理规则见 `.agents/skills/ezviz-template-organizer/SKILL.md`。
 

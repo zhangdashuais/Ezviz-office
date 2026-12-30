@@ -24,13 +24,13 @@
       ["tab-spec-upload", "FileText", "规格 参数表"],
       ["tab-ump-upload", "FileUp", "UMP Datasheet 下载中心 上传 替换 新增"],
       ["tab-tdk-config", "Tags", "SEO 批量生成 商城提交"],
-      ["tab-template-organizer", "FileText", "Gemini Excel 信息模板 整理"]
     ]],
     ["globe", "产品与站点", [
       ["tab-product-revision-sync", "Files", "资料发布 批量修订"],
       ["tab-product-availability", "MapPin", "查找站点 产品查询"],
       ["tab-product-empty-link", "Link2", "创建链接"],
       ["tab-global-revision", "NotebookPen", "区域修订"],
+      ["tab-dtc", "GalleryHorizontal", "DTC Banner 轮播 上架"],
       ["tab-wtb-tools", "ShoppingBag", "购买渠道"]
     ]],
     ["clock", "监测中心", [

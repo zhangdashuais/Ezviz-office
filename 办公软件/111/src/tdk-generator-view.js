@@ -137,6 +137,7 @@ export function renderTdkGenerator(state) {
         <div class="tdk-excel-row">
           <input id="tdk-product-excel" type="file" accept=".xlsx,.xls,.csv" aria-describedby="tdk-import-help" ${locked ? "disabled" : ""}>
           <a class="btn compact" href="/api/tdk-generator/products-template" download>${icon("Download", 14)}下载模板</a>
+          <button type="button" class="btn compact" data-organize="tdk-products" ${locked ? "disabled" : ""}>用 Gemini 整理原始资料</button>
         </div>
         <p id="tdk-import-help" class="tdk-field-hint">${uploading ? "正在导入产品清单…" : "首列填产品名，支持 .xlsx、.xls 或 .csv。"}</p>
       </div>

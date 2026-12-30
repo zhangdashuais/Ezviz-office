@@ -439,6 +439,7 @@ const productEmptyLinkFeature = createProductEmptyLinkFeature({
   productExistsInCurrentSite: productManagement.existsInCurrentSite
 });
 registerTdkRoutes(app, { upload, tdkManagement, logLine, runWithShopLock: browserAuth.runWithShopLock });
+require("./src/server/routes/dtc-routes").registerDtcRoutes(app, {browserAuth, credentialDomainForSite, readCampaignConfig, getCampaignSites});
 registerWtbRoutes(app, { upload, wtbFeature, logLine, runWithShopLock: browserAuth.runWithShopLock });
 registerLanguagePackageRoutes(app, { upload, languagePackageFeature, logLine });
 const ecadminDownloadCenter = createEcadminDownloadCenter({

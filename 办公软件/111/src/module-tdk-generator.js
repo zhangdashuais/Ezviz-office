@@ -1,4 +1,4 @@
-import { renderTdkGenerator } from "./tdk-generator-view.js?v=cozy-window-1";
+import { renderTdkGenerator } from "./tdk-generator-view.js?v=workflow2";
 
 const panel = document.getElementById("officeTdkGenerator");
 const tab = document.getElementById("tab-tdk-config");

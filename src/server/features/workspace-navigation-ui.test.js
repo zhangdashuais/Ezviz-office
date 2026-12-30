@@ -42,10 +42,25 @@ test("the workbench and monitoring navigation exclude the retired marketing and 
 test("WTB and the independent reporting and monitoring pages remain accessible", () => {
   assert.equal($('#tools [data-target="tab-wtb-tools"]').length, 1);
   assert.equal($("#tab-wtb-tools #wtbSiteSelect, #tab-wtb-tools #wtbBuildPlanBtn, #tab-wtb-tools #wtbSubmitBtn").length, 3);
-  assert.equal($('script[src="src/module-wtb.js"]').length, 1);
+  assert.equal($('script[src="src/module-wtb.js"],script[src^="src/module-wtb.js?"]').length, 1);
   assert.equal($('#monitorNav [data-monitor-target="tab-monitor"]').length, 1);
   assert.equal($('#monitorNav [data-monitor-target="tab-monitor-alerts"]').length, 1);
   assert.equal($('.navbar-right a[href*="google-data"]').length, 0);
   assert.equal($('#monitorNav a[href="/monitor/#google"]').length, 1);
   assert.equal($('#monitorNav a[href="/monitor/#products"]').length, 1);
+});
+
+test("DTC Banner has a dedicated tab and requires preflight", () => {
+  assert.equal($('#tools [data-target="tab-dtc"]').length, 1);
+  assert.equal($("#tab-dtc #dtcPlan, #tab-dtc #dtcInspect, #tab-dtc #dtcPublish[disabled]").length, 3);
+  assert.equal($('script[src^="src/module-dtc.js?"]').length, 1);
+  assert.equal($("#dtcUtmPreview, #dtcUtmApply[disabled]").length, 2);
+});
+
+test("template organizer opens from the three workflows only", () => {
+  assert.equal($("#tab-template-organizer, [data-target=tab-template-organizer]").length, 0);
+  assert.equal($("#tab-wtb-tools [data-organize=wtb], #officeTdkPublish [data-organize=tdk]").length, 2);
+  assert.equal($("#organizerDialog #organizerApply").length, 1);
+  const view = fs.readFileSync(path.join(root, "办公软件/111/src/tdk-generator-view.js"), "utf8");
+  assert.match(view, /data-organize="tdk-products"/);
 });

@@ -9,6 +9,11 @@
   if (!referenceInput || !productsInput || !detailInput || !previewButton
     || !submitButton || !statusElement || !outputElement) return;
 
+  productsInput.addEventListener("input", () => {
+    const names = productsInput.value.split(/[\n,;，；]+/).map(s => s.trim().normalize("NFKC").toLowerCase()).filter(Boolean);
+    document.getElementById("emptyCount").textContent = new Set(names).size + " 个产品";
+  });
+
   let preview = null;
   let previewSignature = "";
 

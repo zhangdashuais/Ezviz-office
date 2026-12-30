@@ -123,3 +123,9 @@ Detail 内容操作递归处理 `vm.pcView` 的字符串值，适用于 Overview
 7. 重新打开编辑页回读。
 8. 检查前台；区分后台成功与前台缓存/候选 URL 问题。
 9. 临时测试恢复原值并再次回读。
+
+## DTC Banner
+
+POST /api/dtc/plan 预检 assetRootPath、onlineAtUtc、offlineAtUtc 和 color。POST /api/dtc/inspect 传 siteCode，只读新版首页。POST /api/dtc/publish 传预检参数、单站 siteCode 和对应 token，上传并保存轮播、发布整份首页模板。仅在用户明确要求正式上架时执行写入，先确认其他草稿可以发布。操作后复核目标站前台。
+
+POST /api/dtc/utm-preview 只读核对单站前台顺序与后台链接，返回 changes 和 token。明确授权修复后才可向 /api/dtc/utm-repair 提交同一 siteCode 和 token。前台或后台变化时须重新预览。发布后按前台回读状态判断是否需要稍后复查。
