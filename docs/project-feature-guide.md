@@ -54,7 +54,7 @@ Ezviz Office 是本地运营工作台，用于准备产品页面和资料、配�
 - **云端 Windy Lite（Google Cloud Run）**：24 小时无人值守定时运行 Google 表格与长耗时巡检，包括「分类页 Live 同步」「语言包已返还但未 Live」「运维提需与 Banner / Popup 核对回填」「官网产品与分类页巡查」「WTB 购买链接抽查」和「GA4 / GSC 异常预警」，结果保存在私有 Cloud Storage 结果桶（`windy-city-494410-v3-ezviz-monitor-results`）。
 - **本机监测中心（聚焦必须进商城/UMP 后台修改的模块 + 本机状态）**：
   - **Windy 云端待办（`#cloud`）**：直读云端结果桶（免过 IAP 浏览器登录），每 10 分钟或手动同步云端全部任务状态与告警，并接入「告警中心」和 Windows 桌面通知。默认已关闭本机重复的「上线计划 / Live 回填」与「GA4/GSC 定时预警」调度，避免与云端重复写表（在「上线计划（本地备查）」与「GA4 / GSC 预警」仍支持按需手动补跑）。
-  - **一键带参跳工作台修复**：无论是云端汇总的待办还是本机扫出的告警（产品详情页 TDK、站点 SEO、WTB 坏链、Datasheet 异常、翻译已返还未上架），点击告警旁的「去改 TDK」「去修 WTB」「去传 UMP」「去上架产品」「去修订站点」按钮，都会自动跳转到工作台对应工具并预填站点、产品名或链接；**仅预填表单，绝不跳过预览自动提交后台**。
+  - **一键带参跳工作台修复与按需 AI 归因解读**：无论是云端汇总的待办还是本机扫出的告警（产品详情页 TDK、站点 SEO、WTB 坏链、Datasheet 异常、翻译已返还未上架），点击告警旁的「去改 TDK」「去修 WTB」「去传 UMP」「去上架产品」「去修订站点」按钮，都会自动跳转到工作台对应工具并预填站点、产品名或链接；**仅预填表单，绝不跳过预览自动提交后台**。对于 GA4 / GSC 流量与出站异常告警，在「告警中心」「Windy 云端待办」「GA4 / GSC 预警」中点击 **「AI 归因」** 才会按需拉取近 14 天逐日明细（并自动下钻尖峰日来源国家/路径或站点渠道）并调用一次轻量 Gemini CLI 输出归因结论（结果缓存 15 分钟，不点 0 额度消耗）。
   - **产品详情页 TDK（`#products`）与站点 SEO（`#health`）**：在「产品详情页 TDK」保存最多 50 个重点关注产品链接，与「站点与 SEO」共用定时巡检，每次还从启用站点首页轮换抽查最多 5 页。展开明细可直接查看 Title、Description、Keywords、变化字段并点击「去改 TDK」。
   - **GA4 / GSC 看板（`#google`）与免过期授权**：查看近 7 天访问与搜索表现。支持直接导入 GCP Service Account JSON 密钥；若 GCP 组织策略禁止创建静态 JSON 密钥（`iam.disableServiceAccountKeyCreation`），点击「个人 OAuth 重新授权」同样已包含 GA4、GSC、Google 表格与 Windy 云端结果桶只读权限（`devstorage.read_only`），将 GCP OAuth 同意屏幕由 `Testing` 改为 `In production` 即可消除 7 天过期。云端 Windy Lite 则直接采用无密钥服务账号代签运行，无需静态 JSON 密钥。
   - **AI 额度与服务自检（`#quota` / `#system`）**：监测本机 Codex / Gemini / Claude 剩余额度、Google 凭证与各任务心跳健康。

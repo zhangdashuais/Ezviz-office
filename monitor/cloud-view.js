@@ -106,6 +106,7 @@ export function cloudPage(state) {
         visibleAlerts.map((item) => {
           const sev = item.severity === "high" ? pill("高", "red") : item.severity === "low" ? pill("低", "") : pill("中", "amber");
           const actions = [
+            item.kind === "analytics" ? action("ai-diagnose", "AI 归因", "Sparkles", "btn compact", false, `data-cloud-id="${esc(item.id)}"`) : "",
             item.fixAction ? `<a class="btn compact primary" href="${esc(item.fixAction.href)}">${icon("Wrench", 14)}${esc(item.fixAction.label)}</a>` : "",
             item.url ? external(item.url, "查看源页", "btn compact") : ""
           ].filter(Boolean).join(" ");

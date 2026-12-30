@@ -625,3 +625,67 @@ dialog:has(.sheet-preview) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+dialog:has(.ai-diag) {
+  width: min(740px, 95vw);
+}
+.ai-diag-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ai-diag-headline {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.55;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  margin: 0 0 12px;
+}
+.ai-diag-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  margin: 6px 0 8px;
+}
+.ai-diag-sec {
+  margin-bottom: 12px;
+}
+.ai-diag-sec h3 {
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+.ai-diag-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.ai-diag-list li + li {
+  margin-top: 4px;
+}
+.ai-diag-evidence {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--bg);
+}
+.ai-diag-evidence summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.ai-diag-evidence h4 {
+  font-size: 13px;
+  margin: 12px 0 6px;
+  color: var(--soft);
+}
+.ai-diag-evidence table {
+  font-size: 12.5px;
+}

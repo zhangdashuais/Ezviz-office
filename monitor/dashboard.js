@@ -96,6 +96,7 @@ export function alertDetail(item) {
   return `<div class="alert-detail">
     ${alertGlyph(item)}<div><strong>${esc(item.title)} ${pill(item.tag)}</strong><p>${esc(item.detail)}</p></div></div>
     <div class="actions">
+      ${item.canDiagnose ? action("ai-diagnose", "AI 归因", "Sparkles", "btn", false, `data-alert-index="${item.index}"`) : ""}
       ${item.fixAction ? `<a class="btn primary" href="${esc(item.fixAction.href)}">${icon("Wrench", 15)}${esc(item.fixAction.label)}</a>` : ""}
       ${item.url ? external(item.url, item.link, "btn") : ""}
       ${Object.hasOwn(pages, item.page) ? `<a class="btn" href="#${esc(alertRoute(item))}">查看详情${icon("ArrowRight", 15)}</a>` : ""}

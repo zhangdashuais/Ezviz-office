@@ -156,9 +156,10 @@ export function analyticsPage(state) {
     ${block("异常预警明细", issues.length
       ? table(
           ["级别", "来源", "范围", "问题与详情", "操作"],
-          issues.map((i) => {
+          issues.map((i, idx) => {
             const fix = buildLocalFixAction("analytics", i);
             const ops = [
+              action("ai-diagnose", "AI 归因", "Sparkles", "btn compact", false, `data-analytics-index="${idx}"`),
               fix ? `<a class="btn compact primary" href="${esc(fix.href)}">${icon("Wrench", 14)}${esc(fix.label)}</a>` : "",
               i.url ? external(i.url, "查看页面", "btn compact") : ""
             ].filter(Boolean).join(" ");

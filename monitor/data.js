@@ -2,6 +2,7 @@ import { buildLocalFixAction } from "./workbench-links.js";
 
 export const api = {
   sheets: "/api/monitor/alert-sheets",
+  aiDiagnosis: "/api/monitor/ai-diagnosis",
   cloud: "/api/monitor/windy-cloud",
   live: "/api/monitor/category-live-sync",
   plan: "/api/monitor/launching-plan",
@@ -101,6 +102,10 @@ export function collectAlerts(state) {
     alerts.push({
       id: item.id,
       page: "cloud",
+      cloudKind: item.kind || "",
+      site: item.site || "",
+      siteCode: item.siteCode || "",
+      canDiagnose: item.kind === "analytics",
       severity: item.severity || "medium",
       title: item.title,
       tag: [item.taskTitle, item.site].filter(Boolean).join(" · "),
@@ -141,6 +146,9 @@ export function collectAlerts(state) {
     alerts.push({
       id: item.id,
       page: "analytics",
+      canDiagnose: true,
+      site: item.scope || "",
+      siteCode: /^[a-z]{2,5}$/i.test(String(item.scope || "")) ? String(item.scope).toLowerCase() : "",
       severity: item.severity,
       title: item.label,
       tag: String(item.source || "GA4").toUpperCase(),

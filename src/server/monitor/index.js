@@ -10,11 +10,13 @@ const { createSiteHealthSeoMonitor } = require("../features/site-health-seo-moni
 const { createGa4GscAnomalyMonitor } = require("../features/ga4-gsc-anomaly-monitor");
 const { createSystemHealthMonitor } = require("../features/system-health-monitor");
 const { createWindyCloudSync } = require("../features/windy-cloud-sync");
+const { createAlertAiDiagnosis } = require("../features/alert-ai-diagnosis");
 const { createTdkGenerator } = require("../features/tdk-generator");
 const { registerSiteHealthSeoRoutes } = require("../routes/site-health-seo-monitor-routes");
 const { registerGa4GscAnomalyRoutes } = require("../routes/ga4-gsc-anomaly-routes");
 const { registerSystemHealthRoutes } = require("../routes/system-health-routes");
 const { registerWindyCloudSyncRoutes } = require("../routes/windy-cloud-sync-routes");
+const { registerAlertAiDiagnosisRoutes } = require("../routes/alert-ai-diagnosis-routes");
 const { registerTdkGeneratorRoutes } = require("../routes/tdk-generator-routes");
 const { registerDesktopNotificationRoutes } = require("../routes/desktop-notification-routes");
 const shared = require("../features/shared-launching-sheet");
@@ -49,6 +51,7 @@ function registerMonitorCenter(app, {
     statePath: path.join(runtime, "windy-cloud-sync-state.json"),
     configPath: path.join(runtime, "windy-cloud-sync-config.json")
   });
+  const aiDiagnosis = createAlertAiDiagnosis({ ga4Feature });
   const system = createSystemHealthMonitor({
     rootDir: root, ga4Feature, quotaMonitor: quota, monitors: { plan, live, health, analytics, windyCloud }
   });
@@ -77,6 +80,7 @@ function registerMonitorCenter(app, {
   registerGa4GscAnomalyRoutes(app, { monitor: analytics, outputDir: output("ga4-gsc-anomaly") });
   registerSystemHealthRoutes(app, { monitor: system });
   registerWindyCloudSyncRoutes(app, { windyCloud });
+  registerAlertAiDiagnosisRoutes(app, { diagnosis: aiDiagnosis });
   registerTdkGeneratorRoutes(app, { generator, outputDir: output("tdk-generator"), upload });
   registerDesktopNotificationRoutes(app, { notifier });
   const alertAccount = path.join(credentialsDir, "alert-sheets-service-account.json");

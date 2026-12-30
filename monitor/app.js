@@ -1,4 +1,4 @@
-import { pages, navigation, icon, escape as esc, action, warning, time } from "./ui.js";
+import { pages, navigation, icon, escape as esc, action, warning, time, pill, table } from "./ui.js";
 import { api, sources, request, collectAlerts, archiveKey, read } from "./data.js";
 import { overview, alertsPage, alertDetail, planPage, quotaPage } from "./dashboard.js";
 import { cloudPage } from "./cloud-view.js";
@@ -204,6 +204,175 @@ async function run(key, url, data, message) {
 }
 
 let inspected = null;
+let lastDiagnosed = null;
+
+function formatAiList(items) {
+  if (!Array.isArray(items) || !items.length) return "";
+  return `<ul class="ai-diag-list">${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+}
+
+function renderAiDiagnosisBody(result, fixAction) {
+  const diag = result?.diagnosis || {};
+  const ev = result?.evidence || {};
+  const verdictTone =
+    diag.verdict === "false_positive" ? "green" :
+    diag.verdict === "real_drop" ? "red" : "amber";
+  const daily = Array.isArray(ev.dailySeries) ? ev.dailySeries : [];
+  let dailyMarkup = "";
+  if (daily.length) {
+    const sample = daily[0];
+    if ("outboundClick" in sample) {
+      dailyMarkup = table(
+        ["日期", "outbound_click", "Manual Outbound", "Product Buy", "Sessions"],
+        daily.map((r) => [
+          ev.spikeDay?.date === r.date ? `<strong>${esc(r.date)} ⚡</strong>` : esc(r.date),
+          esc(Number(r.outboundClick || 0).toLocaleString("en-US")),
+          esc(Number(r.manualOutbound || 0).toLocaleString("en-US")),
+          esc(Number(r.productBuy || 0).toLocaleString("en-US")),
+          esc(Number(r.sessions || 0).toLocaleString("en-US")),
+        ]),
+      );
+    } else {
+      dailyMarkup = table(
+        ["日期", "Sessions", "页面浏览量 (PV)"],
+        daily.map((r) => [
+          ev.spikeDay?.date === r.date ? `<strong>${esc(r.date)} ⚡</strong>` : esc(r.date),
+          esc(Number(r.sessions || 0).toLocaleString("en-US")),
+          esc(Number(r.pageViews || 0).toLocaleString("en-US")),
+        ]),
+      );
+    }
+  }
+  const spikeMarkup = ev.spikeBreakdown?.length
+    ? table(
+        ["国家/地区", "访问路径", "事件次数"],
+        ev.spikeBreakdown.map((r) => [esc(r.country), `<code>${esc(r.pagePath)}</code>`, esc(Number(r.eventCount || 0).toLocaleString("en-US"))]),
+      )
+    : "";
+  const channelMarkup = ev.topChannels?.length
+    ? table(
+        ["渠道", "前 7 天", "近 7 天", "变化"],
+        ev.topChannels.map((r) => [esc(r.channel), esc(String(r.prev)), esc(String(r.cur)), pill((r.diff >= 0 ? "+" : "") + r.diff, r.diff < 0 ? "red" : "green")]),
+      )
+    : "";
+  const pagesMarkup = ev.topPages?.length
+    ? table(
+        ["路径", "PV（前→近）", "PV 变化"],
+        ev.topPages.map((r) => [`<code>${esc(r.pagePath)}</code>`, esc(`${r.prevPv} → ${r.curPv}`), pill((r.pvDiff >= 0 ? "+" : "") + r.pvDiff, r.pvDiff < 0 ? "red" : "green")]),
+      )
+    : "";
+  const hasDrilldown = Boolean(dailyMarkup || spikeMarkup || channelMarkup || pagesMarkup);
+
+  return `<div class="ai-diag">
+    <div class="ai-diag-head">
+      ${pill(diag.verdictLabel || diag.verdict || "归因完成", verdictTone)}
+      ${result.cached ? pill("15 分钟缓存 · 0 额度", "blue") : pill("本次实时 Gemini 归因")}
+      ${diag.dateWindow ? `<span class="muted">${esc(diag.dateWindow)}</span>` : ""}
+    </div>
+    <p class="ai-diag-headline">${esc(diag.headline)}</p>
+    ${diag.rootCauses?.length ? `<section class="ai-diag-sec"><h3>核心原因</h3>${formatAiList(diag.rootCauses)}</section>` : ""}
+    ${diag.evidenceHighlights?.length ? `<section class="ai-diag-sec"><h3>关键数据证据</h3>${formatAiList(diag.evidenceHighlights)}</section>` : ""}
+    ${diag.recommendedActions?.length ? `<section class="ai-diag-sec"><h3>建议动作</h3>${formatAiList(diag.recommendedActions)}</section>` : ""}
+    ${ev.notes?.length ? warning(ev.notes.join("；")) : ""}
+    ${hasDrilldown ? `<details class="ai-diag-evidence">
+      <summary>展开实测 14 天逐日与来源下钻数据</summary>
+      ${spikeMarkup ? `<h4>尖峰日（${esc(ev.spikeDay?.date || "")}）Top 来源</h4>${spikeMarkup}` : ""}
+      ${channelMarkup ? `<h4>渠道对比（前 7 天 vs 近 7 天）</h4>${channelMarkup}` : ""}
+      ${pagesMarkup ? `<h4>变动最大页面 Top 8</h4>${pagesMarkup}` : ""}
+      ${dailyMarkup ? `<h4>近 14 天逐日趋势</h4>${dailyMarkup}` : ""}
+    </details>` : ""}
+    <div class="actions" style="margin-top:14px;">
+      ${action("ai-diagnose-refresh", "重新分析", "RefreshCw", "btn")}
+      ${fixAction && diag.needsBackendFix !== false ? `<a class="btn primary" href="${esc(fixAction.href)}">${icon("Wrench", 15)}${esc(fixAction.label)}</a>` : ""}
+      ${action("close", "关闭", null, fixAction && diag.needsBackendFix !== false ? "btn" : "btn primary")}
+    </div>
+  </div>`;
+}
+
+async function runAiDiagnosis(alertPayload, fixAction = null, force = false) {
+  lastDiagnosed = { alert: alertPayload, fixAction };
+  const title = `AI 归因解读 · ${alertPayload.title || "异常分析"}`;
+  modal(
+    title,
+    `<div class="ai-diag"><p class="ai-diag-loading" role="status">${icon("Sparkles", 16)} 正在拉取近 14 天 GA4/GSC 逐日明细并请 Gemini 归因分析（预计 5~15 秒）…</p><p class="muted">仅按需触发 1 次轻量调用，结果会自动缓存 15 分钟。</p></div>`,
+  );
+  const loading = $(".ai-diag-loading");
+  try {
+    const response = await request(api.aiDiagnosis, { alert: alertPayload, force });
+    if (!dialog.open || !loading?.isConnected) return;
+    modal(title, renderAiDiagnosisBody(response.result, fixAction));
+  } catch (error) {
+    if (!dialog.open || !loading?.isConnected) {
+      notice(error.message);
+      return;
+    }
+    modal(
+      title,
+      `<div class="ai-diag">${warning(error.message)}<div class="actions" style="margin-top:12px;">${action("ai-diagnose-refresh", "重试分析", "RefreshCw", "btn primary")}${action("close", "关闭")}</div></div>`,
+    );
+  }
+}
+
+function resolveDiagnoseTarget(button) {
+  if (button.dataset.alertIndex != null) {
+    const item = state.alerts[Number(button.dataset.alertIndex)];
+    if (!item) return null;
+    return {
+      alert: {
+        id: item.id,
+        page: item.page,
+        cloudKind: item.cloudKind || "",
+        severity: item.severity || "",
+        title: item.title,
+        detail: item.detail,
+        tag: item.tag,
+        site: item.site || "",
+        siteCode: item.siteCode || "",
+        url: item.url || "",
+      },
+      fixAction: item.fixAction || null,
+    };
+  }
+  if (button.dataset.cloudId) {
+    const item = (state.cloud?.lastResult?.alerts || []).find((x) => x.id === button.dataset.cloudId);
+    if (!item) return null;
+    return {
+      alert: {
+        id: item.id,
+        page: "cloud",
+        cloudKind: item.kind || "analytics",
+        severity: item.severity || "",
+        title: item.title,
+        detail: item.detail || "",
+        tag: item.taskTitle || "",
+        site: item.site || "",
+        siteCode: item.siteCode || "",
+        url: item.url || "",
+      },
+      fixAction: item.fixAction || null,
+    };
+  }
+  if (button.dataset.analyticsIndex != null) {
+    const item = (state.analytics?.lastResult?.issues || [])[Number(button.dataset.analyticsIndex)];
+    if (!item) return null;
+    return {
+      alert: {
+        id: item.id,
+        page: "analytics",
+        severity: item.severity || "",
+        title: item.label,
+        detail: item.reason || "",
+        tag: String(item.source || "GA4").toUpperCase(),
+        site: item.scope || "",
+        siteCode: /^[a-z]{2,5}$/i.test(String(item.scope || "")) ? String(item.scope).toLowerCase() : "",
+        url: item.url || "",
+      },
+      fixAction: null,
+    };
+  }
+  return null;
+}
+
 function modal(title, content) {
   dialog.innerHTML = `<div class="block-head"><h2 id="dialog-title">${esc(title)}</h2>
     ${action("close", "", "X", "icon-btn", false, 'aria-label="关闭"')}</div>${content}`;
@@ -426,6 +595,13 @@ const handlers = {
   "health-schedule": () => run("health-schedule", api.health + "/schedule", { enabled: !state.health?.enabled }, "站点与 SEO 定时设置已更新"),
   analytics: () => run("analytics", api.analytics + "/run", { dropThresholdPct: state.dropThreshold }, "GA4 / GSC 异常分析完成"),
   "analytics-schedule": () => run("analytics-schedule", api.analytics + "/schedule", { enabled: !state.analytics?.enabled }, "GA4 / GSC 定时设置已更新"),
+  "ai-diagnose": (button) => {
+    const target = resolveDiagnoseTarget(button);
+    if (target) runAiDiagnosis(target.alert, target.fixAction, false);
+  },
+  "ai-diagnose-refresh": () => {
+    if (lastDiagnosed?.alert) runAiDiagnosis(lastDiagnosed.alert, lastDiagnosed.fixAction, true);
+  },
   "system-check": () => run("system", api.system + "/check", { testGoogleToken: true }, "服务心跳与凭证自检完成"),
 };
 
