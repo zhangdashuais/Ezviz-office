@@ -9,7 +9,6 @@
   const tableWrap = $("launchingPlanTableWrap");
   const sheetsWrap = $("launchingPlanSheetsWrap");
   const sheetLink = $("launchingPlanSheetLink");
-  const alertBadge = $("monitorAlertBadge");
   const monitorBtn = $("monitor");
   const monitorNavWrap = $("monitorNavWrap");
   const hoverPopover = $("monitorHoverPopover");
@@ -145,18 +144,9 @@
     if (type) statusEl.classList.add(type);
   }
 
-  function updateBadge(unreadCount, totalCount) {
+  function updateBadge(unreadCount) {
     const count = Number(unreadCount) || 0;
     const badgeText = count > 99 ? "99+" : String(count);
-    const title = count > 0
-      ? `监测中心有 ${count} 条未处理提醒（共 ${totalCount} 条异常）`
-      : "";
-
-    if (alertBadge) {
-      alertBadge.hidden = count <= 0;
-      alertBadge.textContent = badgeText;
-      alertBadge.title = title;
-    }
     if (sidebarLaunchingBadge) {
       sidebarLaunchingBadge.hidden = count <= 0;
       sidebarLaunchingBadge.textContent = badgeText;

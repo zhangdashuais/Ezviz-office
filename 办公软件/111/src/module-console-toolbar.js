@@ -3,7 +3,7 @@ import { archiveKey, collectAlerts, read, request, sources } from "/monitor/data
 
 const state = {};
 const toolbar = createConsoleToolbar(document.getElementById("consoleToolbar"), { onSync: () => sync(true) });
-const summarySources = ["quota", "plan", "health", "analytics", "system"];
+const summarySources = ["cloud", "quota", "plan", "health", "analytics", "system"];
 let syncing = false;
 let lastSync = 0;
 let priorMinute = -1;
@@ -11,7 +11,12 @@ let priorMinute = -1;
 function renderSummary() {
   toolbar.setQuota(state.quota);
   const archived = new Set(read(archiveKey, []));
-  toolbar.setAlertCount(collectAlerts({ ...state, archived }).filter((alert) => !alert.archived).length);
+  const count = collectAlerts({ ...state, archived }).filter((alert) => !alert.archived).length;
+  toolbar.setAlertCount(count);
+  const badge = document.getElementById("monitorAlertBadge");
+  badge.hidden = !count;
+  badge.textContent = count > 99 ? "99+" : String(count);
+  badge.title = count + " 条待处理告警";
 }
 
 async function sync(manual = false) {

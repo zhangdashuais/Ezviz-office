@@ -43,6 +43,17 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
   const statusElement = byId("revisionSyncStatus");
   const visualReportElement = byId("revisionSyncVisualReport");
   const outputElement = byId("revisionSyncOutput");
+  const briefHost = byId("revisionSyncBrief");
+  const showBrief = window.operationBrief?.controller();
+  function summarizeResult(result, submitted) {
+    // Optional reporting must never change the result or block confirmation.
+    try {
+      const name = operationSelect.selectedOptions?.[0]?.textContent || "产品资料操作";
+      showBrief?.(briefHost, window.productReport(result, submitted, name));
+    } catch {
+      if (briefHost) briefHost.textContent = "暂时无法整理摘要，请查看下方原始结果。";
+    }
+  }
   const reviewDownloadButton = byId("revisionSyncReviewDownload");
   const folderInput = byId("revisionSyncFolder");
   const europeDriveCheckbox = byId("revisionSyncEuropeDrive");
@@ -174,13 +185,16 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     visualReportElement.hidden = true;
   }
 
-  function invalidatePreview(keepOverwriteChoice = false) {
+  function invalidatePreview(keepOverwriteChoice = false, keepReview = false) {
+    if (validatedPreview) showBrief?.(briefHost, null);
     validatedPreview = null;
     updateSyncActions();
     validatedSignature = "";
     submitButton.disabled = true;
-    reviewRows = [];
-    if (reviewDownloadButton) reviewDownloadButton.hidden = true;
+    if (keepReview !== true) {
+      reviewRows = [];
+      if (reviewDownloadButton) reviewDownloadButton.hidden = true;
+    }
     if (keepOverwriteChoice !== true) {
       forceTranslationOverwriteInput.checked = false;
     }
@@ -226,7 +240,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     if (!reviewRows.length) return;
     const pending = reviewRows.filter((row) => row.status.startsWith("待人工校对"));
     const lines = ["", `已有译文人工校对清单：待校对 ${pending.length} 条，内容一致 ${reviewRows.length - pending.length} 条。`,
-      "已有译文均未被自动覆盖；可下载完整 CSV（包含一致项）。"];
+      "清单内的已有译文已保留，可下载完整 CSV（包含一致项）。"];
     pending.forEach((row) => lines.push(
       `- ${row.site} | ${row.productName} | ${row.language} | ${row.key} | ${row.location} | Datasheet 第 ${row.datasheetRow} 行`,
       `  后台英文：${JSON.stringify(row.source)}；Datasheet 英文：${JSON.stringify(row.datasheetSource)}`,
@@ -847,6 +861,10 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
   }
 
   function showRequestError(prefix, error) {
+    const report = window.operationBrief?.compact(prefix + "失败", [String(error.message || error).slice(0, 1200)]);
+    showBrief?.(briefHost, { label: prefix + "失败 · 排查原因", body: {
+      kind: "product", phase: prefix === "预览" ? "preview" : "submitted", title: prefix + "失败", text: report.text
+    } });
     const message = error.message || error;
     clearVisualReport();
     outputElement.value = [`${prefix}失败：${message}`, ...(error.logs || [])].join("\n");
@@ -975,7 +993,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       if (item.languagePackage) {
         lines.push(
           `  · 语言包：${item.languagePackage.changedCellCount + item.languagePackage.appendedFieldCount
-            ? `${publishing ? "将填入" : "将更新"} ${item.languagePackage.changedCellCount + item.languagePackage.appendedFieldCount} 个${publishing ? "空译文" : "单元格"}`
+            ? `预计变更 ${item.languagePackage.changedCellCount + item.languagePackage.appendedFieldCount} 项`
             : "相同"} | ${item.languagePackage.translationHeader} | `
           + `匹配字段 ${item.languagePackage.matchedFieldCount}，`
           + `空译文跳过 ${item.languagePackage.skippedBlankCount}`
@@ -1101,7 +1119,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
             lines.push(`      Product Description：${siteResult.desiredProductDescription}`);
           }
           if (siteResult.languagePackage) lines.push(
-            `      语言包：${result.forceTranslationOverwrite ? "将更新" : "填入"} `
+            `      语言包：预计变更 `
             + `${siteResult.languagePackage.changedCellCount + siteResult.languagePackage.appendedFieldCount} 个；`
             + (result.forceTranslationOverwrite
               ? "已有译文按 Datasheet 候选值覆盖"
@@ -1139,7 +1157,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     ];
     (result.languagePackageResults || []).forEach((item) => lines.push(
       `语言包 | ${item.site.name} (${item.site.siteCode}) | ${item.status} | `
-      + `填入 ${item.changedCellCount || 0} 个，已有译文保留 ${item.preservedExistingCount || 0} 个：`
+      + `变更 ${item.changedCellCount ?? "未知"} 项，已有译文保留 ${item.preservedExistingCount ?? "未知"} 个：`
       + (item.preservedExisting || []).slice(0, 20).map((entry) => entry.key).join("、")
     ));
     result.results.forEach((item) => {
@@ -1246,6 +1264,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
   }
 
   function updateModeUi() {
+    showBrief?.(briefHost, null);
     invalidatePreview();
     const batch = isBatchPublishing();
     const delist = isDelisting();
@@ -1487,6 +1506,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
 
   previewButton.addEventListener("click", async () => {
     invalidatePreview(true);
+    showBrief?.(briefHost, null);
     executeButton.disabled = previewButton.disabled = true;
     forceTranslationOverwriteInput.disabled = true;
     bindProductSupportInput.disabled = true;
@@ -1503,6 +1523,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
         return;
       }
       renderProductResult(data, false);
+      summarizeResult(data.result, false);
       validatedPreview = data.result;
       validatedSignature = request.signature;
       updateSyncActions();
@@ -1637,6 +1658,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     operationCard.inert = mainCard.inert = targetsCard.inert = true;
     executeButton.disabled = previewButton.disabled = true;
     submitButton.disabled = true;
+    showBrief?.(briefHost, null);
     setStatus("正在逐产品、逐站点执行并回读验证，请勿关闭页面...");
     try {
       const data = await postForm(productEndpoint(action), request.form);
@@ -1655,10 +1677,11 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
         `执行完成：失败 ${data.result.failedCount}，跳过 ${data.result.skippedCount || 0}，警告 ${warningCount}。`,
         data.result.failedCount || warningCount ? "warn" : "ok"
       );
-      invalidatePreview();
+      invalidatePreview(false, true);
+      summarizeResult(data.result, true);
     } catch (error) {
-      showRequestError("执行", error);
       invalidatePreview();
+      showRequestError("执行", error);
     } finally {
       operationCard.inert = mainCard.inert = targetsCard.inert = false;
       executeButton.disabled = previewButton.disabled = false;

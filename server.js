@@ -41,6 +41,8 @@ const { createRegionalRevisionAppsScript } = require("./src/server/features/regi
 const { registerRegionalRevisionSheetRoutes } = require("./src/server/routes/regional-revision-sheet-routes");
 const { createProjectAssistant } = require("./src/server/features/project-assistant");
 const { registerProjectAssistantRoutes } = require("./src/server/routes/project-assistant-routes");
+const { createOperationSummary } = require("./src/server/features/operation-summary");
+const { registerOperationSummaryRoutes } = require("./src/server/routes/operation-summary-routes");
 const { registerTemplateOrganizerRoutes } = require("./src/server/routes/template-organizer-routes");
 const { createTemplateOrganizer } = require("./src/server/features/template-organizer");
 const { createWeatherReminder } = require("./src/server/features/weather-reminder");
@@ -193,6 +195,7 @@ registerProjectAssistantRoutes(app, {
   assistant: createProjectAssistant({ guidePath: projectGuidePath }),
   guidePath: projectGuidePath
 });
+registerOperationSummaryRoutes(app, { operationSummary: createOperationSummary() });
 registerTemplateOrganizerRoutes(app, {
   organize: createTemplateOrganizer({
     skillPath: path.join(ROOT, ".agents", "skills", "ezviz-template-organizer", "SKILL.md")

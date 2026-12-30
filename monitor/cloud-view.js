@@ -32,20 +32,20 @@ export function cloudHero(state) {
     <div class="hero-head"><h2>Windy Lite 云端待办</h2><span>${icon("Cloud", 14)}${esc(statusText)}</span></div>
     <p>${
       !cloud?.authConnected
-        ? "Google 表格 / 官网轮查 / WTB / GA4 预警由云端 24h 运行；配置 Service Account 后本机自动汇总待改后台清单。"
+        ? "连接 Google 服务账号后，可汇总表格、官网、WTB 和 GA4 的云端预警。"
         : cloud?.lastError
           ? "上次云端同步失败，以下展示最近一次缓存结果"
           : result
-            ? `最近同步 ${time(result.syncedAt, true)} · 直读私有结果桶（免过 IAP 登录）`
+            ? `最近同步 ${time(result.syncedAt, true)}`
             : "点击「立即同步云端」拉取 Windy Lite 全部定时任务最新结果"
     }</p>
     <div class="metrics">
       ${metric("云端已运行任务", result?.activeTaskCount)}
       ${metric("云端待处理告警", result?.alertCount, result?.alertCount ? "amber" : "green")}
-      ${metric("可一键改后台", result?.actionableCount, result?.actionableCount ? "red" : "green")}
+      ${metric("可前往修复", result?.actionableCount, result?.actionableCount ? "red" : "green")}
     </div>
     <div class="actions">
-      ${action("cloud-sync", syncing ? "同步中" : "立即同步云端", "RefreshCw", "btn primary", syncing || !cloud)}
+      ${cloud && !cloud.authConnected ? '<a class="btn primary" href="#google">连接 Google 服务账号</a>' : action("cloud-sync", syncing ? "同步中" : "立即同步云端", "RefreshCw", "btn primary", syncing || !cloud)}
       ${cloud?.panelUrl ? external(cloud.panelUrl, "打开 Windy Lite", "btn") : ""}
       ${isOverview ? `<a class="btn subtle" href="#cloud">查看云端明细 ${icon("ArrowRight", 15)}</a>` : ""}
     </div>

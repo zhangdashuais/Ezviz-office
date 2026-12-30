@@ -10,6 +10,30 @@
   const history = [];
   let pending = false;
   let retryButton;
+  let mode = "help";
+  const drafts = { help: "", note: "" };
+  const noteTip = byId("assistantNoteTip");
+  const modes = form.querySelectorAll("[data-mode]");
+  for (const button of modes) {
+    button.addEventListener("click", () => {
+      if (mode === button.dataset.mode) return;
+      drafts[mode] = input.value;
+      mode = button.dataset.mode;
+      const note = mode === "note";
+      for (const control of modes) control.setAttribute("aria-pressed", String(control === button));
+      form.querySelector(".assistant-prompts").hidden = note;
+      form.querySelector(".assistant-composer-meta span").textContent = note ? "Ctrl + Enter 总结" : "Enter 发送 · Shift + Enter 换行";
+      input.removeAttribute("maxlength");
+      if (!note) input.maxLength = 1500;
+      input.rows = note ? 4 : 2;
+      input.placeholder = note ? "粘贴异常说明、操作记录或长文…" : "发消息给张大帅…";
+      input.value = drafts[mode];
+      noteTip.hidden = !note;
+      sendButton.textContent = note ? "总结" : "发送";
+      updateSendButton();
+      input.focus();
+    });
+  }
 
   function scrollToLatest() {
     log.scrollTop = log.scrollHeight;
@@ -24,7 +48,12 @@
   }
 
   function updateSendButton() {
-    sendButton.disabled = pending || !input.value.trim();
+    const size = input.value.trim().length;
+    if (mode === "note") {
+      noteTip.textContent = size > 9000 ? "超出 " + (size - 9000) + " 字符，请分段总结。" :
+        "仅发送本次内容给 Gemini，请删去敏感信息 · " + size + "/9000";
+    }
+    sendButton.disabled = pending || !size || (mode === "note" && size > 9000);
   }
 
   function addMessage(author, text) {
@@ -53,20 +82,45 @@
     ].filter(Boolean).join("\n\n");
   }
 
-  async function sendQuestion(question, retryBubble) {
+  async function sendQuestion(question, retryBubble, source = mode) {
+    const note = source === "note";
     if (pending || !question) return;
     pending = true;
     updateSendButton();
     retryButton?.remove();
     retryButton = null;
-    if (!retryBubble) addMessage("你", question);
+    if (!retryBubble) addMessage("你", note ? "总结长文 · " + question.length + " 字符\n" + question.slice(0, 80) + (question.length > 80 ? "…" : "") : question);
     const bubble = retryBubble || addMessage("张大帅", "");
     bubble.classList.remove("is-error");
     bubble.classList.add("is-pending");
-    bubble.textContent = "我正在查找相关操作说明…";
+    bubble.textContent = note ? "Gemini 正在梳理结论和待办…" : "我正在查找相关操作说明…";
     scrollToLatest();
 
     try {
+      if (note) {
+        const result = await window.operationBrief.request({ kind: "note", phase: "current", title: "长文说明", text: question });
+        const text = window.operationBrief.format(result.summary);
+        bubble.textContent = text;
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "assistant-retry";
+        copy.textContent = "复制结论";
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            copy.textContent = "已复制";
+          } catch {
+            const range = document.createRange();
+            range.selectNodeContents(bubble.firstChild);
+            window.getSelection().removeAllRanges();
+            window.getSelection().addRange(range);
+            copy.textContent = "已选中，请手动复制";
+          }
+        };
+        bubble.append(copy);
+        scrollToLatest();
+        return;
+      }
       const response = await fetch("/api/project-assistant/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -92,7 +146,7 @@
       retryButton.addEventListener("click", () => {
         if (pending) return;
         input.focus({ preventScroll: true });
-        sendQuestion(question, bubble);
+        sendQuestion(question, bubble, source);
       });
       bubble.append(retryButton);
       if (follow) scrollToLatest();
@@ -124,6 +178,7 @@
 
   input.addEventListener("input", updateSendButton);
   input.addEventListener("keydown", (event) => {
+    if (mode === "note" && !event.ctrlKey && !event.metaKey) return;
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     if (!sendButton.disabled) form.requestSubmit();
@@ -132,8 +187,8 @@
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const question = input.value.trim();
-    if (pending || !question) return;
-    input.value = "";
+    if (pending || !question || sendButton.disabled) return;
+    if (mode !== "note") input.value = "";
     input.focus({ preventScroll: true });
     sendQuestion(question);
   });

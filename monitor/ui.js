@@ -68,7 +68,7 @@ const navigationGroups = [
   ["概览", ["overview", "alerts"]],
   ["云端监测联动", ["cloud"]],
   ["后台整改监测", ["products", "health", "google", "analytics"]],
-  ["本机与备查", ["plan", "system"]],
+  ["本机与备查", ["plan", "quota", "system"]],
 ];
 
 export function navigation(page, count) {

@@ -182,3 +182,30 @@
   .home-tools-head { margin-top: 18px; }
   .home-recent { margin-bottom: 54px; }
 }
+
+/* Leave the greeting on the dashboard and put the active form first elsewhere. */
+.content-area:not(:has(#tab-home.active)) > .cozy-healing-bar { display: none; }
+.home-actions, #homeSummarize { display: flex; align-items: center; gap: 8px; }
+.home-actions { flex-wrap: nowrap; max-width: 100%; }
+.home-actions > * { flex: none; }
+.home-actions .home-search { width: 252px; }
+#tab-home .home-tool { padding-block: 9px; }
+#homeRecentLinks { min-width: 0; }
+#homeSummarize { color: #435d38; background: #eff3e8; border-color: #d1dfbf; font-size: 13px; min-height: 40px; }
+#homeSummarize:hover { background: #e1ead5; }
+#homeSummarize svg { stroke: currentColor; fill: none; stroke-width: 1.8; }
+.home-search kbd { font-size: 13px; line-height: 1.5; padding: 1px 6px; border: 1px solid #e6d8c7; border-radius: 5px; }
+.home-search:focus-within kbd { visibility: hidden; }
+#homeMatches { font-size: 13px; margin-bottom: 14px; color: #61513d; }
+.home-tool.is-match { background: var(--wash); color: var(--ink); box-shadow: inset 0 0 0 1px currentColor; }
+.home-recent { margin: 0 0 14px; }
+.home-tools-head { margin-top: 16px; }
+.home-group-heading { min-height: 72px; }
+.home-group-heading svg { max-width: 94px; }
+@media (max-width: 740px) {
+  .home-actions { width: 100%; flex-wrap: wrap; }
+  .home-search { flex: 1 1 165px; min-width: 0; }
+  .home-search kbd { display: none; }
+  #homeSummarize { padding-inline: 10px; }
+  #tab-home { padding-bottom: 58px; }
+}

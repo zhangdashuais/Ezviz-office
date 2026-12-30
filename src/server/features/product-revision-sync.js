@@ -8,6 +8,7 @@ const cheerio = require("cheerio");
 const { isStatusRow } = require("../../../办公软件/111/src/language-column-filter-rules");
 const { publishingSheetName } = require("../../../办公软件/111/src/product-publishing-input-rules");
 const {
+  translationChangeCounts,
   parseLanguageDatasheet,
   resolveDatasheetLanguage,
   readLanguagePackage,
@@ -1588,6 +1589,7 @@ function createProductRevisionSyncFeature(deps) {
       safe: plan.safe,
       requestedCount: plan.requestedCount,
       matchedFieldCount: plan.matchedFieldCount,
+      changeCounts: translationChangeCounts(plan),
       changedCellCount: plan.changedCellCount,
       unchangedCellCount: plan.unchangedCellCount,
       skippedBlankCount: plan.skippedBlankCount,
@@ -2679,6 +2681,7 @@ function createProductRevisionSyncFeature(deps) {
         }
 
         let changedCellCount = 0;
+        const changeCounts = { filled: 0, replaced: 0, normalized: 0, added: 0 };
         let preservedExistingCount = 0;
         const preservedExisting = [];
         const verificationInputs = [];
@@ -2692,7 +2695,9 @@ function createProductRevisionSyncFeature(deps) {
             warnings.push(...languagePackageInputWarnings(plan, entry.productName, true));
             changedCellCount += plan.changedCellCount + plan.newFields.length;
             preservedExistingCount += plan.preservedExistingCount;
-            preservedExisting.push(...summarizeLanguagePackagePlan(plan).preservedExisting
+            const summary = summarizeLanguagePackagePlan(plan);
+            for (const key of Object.keys(changeCounts)) changeCounts[key] += summary.changeCounts[key];
+            preservedExisting.push(...summary.preservedExisting
               .map((item) => ({ ...item, productName: entry.productName,
                 language: entry.translationHeader })));
             verificationInputs.push(entry);
@@ -2744,7 +2749,7 @@ function createProductRevisionSyncFeature(deps) {
         logLine(logs, generated
           ? `${target.site.name} 批量语言包已一次上传并回读核验通过；预检警告 ${warnings.length} 个。`
           : `${target.site.name} 语言包没有需要${forceOverwriteExisting ? "覆盖" : "填空"}的译文；预检警告 ${warnings.length} 个。`);
-        results.push({ status: "completed", site: target.site, changedCellCount,
+        results.push({ status: "completed", site: target.site, changedCellCount, changeCounts,
           preservedExistingCount, preservedExisting, warnings });
       } catch (error) {
         if (error?.code === "TASK_CANCELLED") throw error;

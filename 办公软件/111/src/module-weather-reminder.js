@@ -19,7 +19,8 @@
   const cozyToggleBtn = byId("cozyToggleBtn");
   const cozyDetails = byId("cozyHealingDetails");
 
-  const COLLAPSE_KEY = "ezviz.cozyBarCollapsed";
+  const monitorPage = document.body.classList.contains("monitor-layout");
+  const COLLAPSE_KEY = monitorPage ? "ezviz.monitorBarCollapsed" : "ezviz.cozyBarCollapsed";
   const NOTE_CHANGED_KEY = "ezviz.cozyNoteChangedAt";
   const RETRY_MS = 10 * 60_000;
   let loading = false;
@@ -266,7 +267,7 @@
 
   updateGreeting();
   try {
-    applyCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1");
+    applyCollapsed((localStorage.getItem(COLLAPSE_KEY) ?? (monitorPage ? "1" : "0")) === "1");
   } catch {}
   refresh();
   function resume() {

@@ -150,7 +150,7 @@
       show(false);
       if (item === homeNav) pageTitle?.focus({ preventScroll: true });
       const select = byId("revisionSyncOperation");
-      if (item.dataset.operation && select && !select.closest("[inert]")) {
+      if (item.dataset.operation && select && !select.value && !select.closest("[inert]")) {
         select.value = item.dataset.operation;
         select.dispatchEvent(new Event("change"));
       }
@@ -213,16 +213,37 @@
   }
 
   if (search) {
+    const fold = text => text.toLowerCase().replace(/[\s/·-]+/g, "");
+    search.onkeydown = event => {
+      if (event.isComposing) return;
+      if (event.key === "Escape" && search.value) {
+        event.stopPropagation();
+        event.preventDefault();
+        search.value = "";
+        search.oninput();
+      }
+      if (event.key === "Enter" && search.value.trim()) {
+        const match = toolsNav.querySelector(".nav-group .nav-item:not([hidden])");
+        if (match) {
+          match.click();
+          pageTitle?.focus({ preventScroll: true });
+        }
+      }
+    };
     search.oninput = () => {
-      const query = search.value.trim().toLowerCase();
+      const query = search.value.trim().split(/\s+/).map(fold).filter(Boolean);
       for (const group of groups) {
         for (const item of group.querySelectorAll(".nav-item")) {
-          item.hidden = !item.textContent.toLowerCase().includes(query);
+          const text = item.dataset.searchTerms || fold(item.textContent);
+          item.hidden = !query.every(word => text.includes(word));
         }
         group.hidden = !group.querySelector(".nav-item:not([hidden])");
-        if (query) {
-          group.classList.remove("collapsed");
-          group.querySelector(".nav-label")?.setAttribute("aria-expanded", "true");
+        if (query.length || group.dataset.beforeSearch != null) {
+          group.dataset.beforeSearch ??= String(group.classList.contains("collapsed"));
+          const collapsed = !query.length && group.dataset.beforeSearch === "true";
+          group.classList.toggle("collapsed", collapsed);
+          group.querySelector(".nav-label")?.setAttribute("aria-expanded", String(!collapsed));
+          if (!query.length) delete group.dataset.beforeSearch;
         }
       }
       const noTools = byId("noTools");

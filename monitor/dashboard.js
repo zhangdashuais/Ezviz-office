@@ -76,12 +76,12 @@ function recentAlerts(state) {
   const active = state.alerts.filter((alert) => !alert.archived);
   const groups = groupAlertsByType(active);
   return `<section class="card recent">
-    <div class="block-head"><h2>待处理告警 <span class="count">${active.length}</span></h2>${more("alerts", "查看全部")}</div>
+    <div class="block-head"><h2>待处理告警 <span class="count">${active.length}</span></h2><a href="#alerts" class="link" data-alert-scope="">查看全部 ${icon("ArrowRight", 15)}</a></div>
     <div class="alert-list">${
       groups
         .map(
           (group) => `
-      <a class="alert-row" href="#${esc(group.hasPage ? group.type : "alerts")}">
+      <a class="alert-row" href="#alerts" data-alert-scope="${esc(group.type)}">
         <span class="tile ${group.tileClass}">${icon(group.glyph, 17)}</span>
         <span class="alert-cat"><strong>${esc(group.label)}</strong><small>${esc(alertSummary(group.type, group.items))}</small></span>
         <b class="tag">${group.items.length} 条</b>${icon("ChevronRight", 15)}
@@ -94,7 +94,7 @@ function recentAlerts(state) {
 
 export function alertDetail(item) {
   return `<div class="alert-detail">
-    ${alertGlyph(item)}<div><strong>${esc(item.title)} ${pill(item.tag)}</strong><p>${esc(item.detail)}</p></div></div>
+    ${alertGlyph(item)}<div><strong>${esc(item.title)} ${item.severity === "high" ? pill("高优先级", "red") : ""} ${item.tag ? pill(item.tag) : ""}</strong><p>${esc(item.detail)}</p></div></div>
     <div class="actions">
       ${item.canDiagnose ? action("ai-diagnose", "AI 归因", "Sparkles", "btn", false, `data-alert-index="${item.index}"`) : ""}
       ${item.fixAction ? `<a class="btn primary" href="${esc(item.fixAction.href)}">${icon("Wrench", 15)}${esc(item.fixAction.label)}</a>` : ""}
@@ -151,81 +151,103 @@ export function groupAlertsByType(alerts = []) {
     .map(([type, items]) => ({ ...alertTypeMeta(type), items }));
 }
 
+// Display and batch operations must agree, even if a sync removes the last
+// result for the chosen category. Never widen an empty filter to "all".
+function alertScope(state) {
+  const terms = (state.alertQuery || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = state.alerts.filter((item) => {
+    if (item.archived !== state.showArchived) return false;
+    if (!terms.length) return true;
+    const text = [item.title, item.tag, item.detail, item.site, item.siteCode, item.url, item.severity === "high" ? "高优先级" : "",
+      alertTypeMeta(item.page).label].join(" ").toLowerCase();
+    return terms.every((word) => text.includes(word));
+  });
+  const visible = state.alertType ? matches.filter((item) => (item.page || "other") === state.alertType) : matches;
+  return { matches, visible };
+}
+
+export function filteredAlerts(state) {
+  return alertScope(state).visible;
+}
+
 export function alertsPage(state) {
-  const current = state.alerts.filter((item) => item.archived === state.showArchived);
+  const { matches, visible } = alertScope(state);
   const active = state.alerts.filter((x) => !x.archived).length;
-  const allGroups = groupAlertsByType(current);
-  const selectedType =
-    state.alertType && allGroups.some((group) => group.type === state.alertType) ? state.alertType : "";
+  const allGroups = groupAlertsByType(matches);
+  const selectedType = state.alertType;
+  if (selectedType && !allGroups.some((group) => group.type === selectedType)) {
+    allGroups.push({ ...alertTypeMeta(selectedType), items: [] });
+  }
   const visibleGroups = selectedType ? allGroups.filter((group) => group.type === selectedType) : allGroups;
-  const visibleCount = visibleGroups.reduce((sum, group) => sum + group.items.length, 0);
+  const filtered = selectedType || state.alertQuery?.trim();
+  const selected = new Set(visible.filter((item) => state.selectedAlerts?.has(item.id)).map((item) => item.id));
+  state.selectedAlerts = selected;
   const collapsed = state.collapsedAlertGroups;
 
-  const filterBar = allGroups.length
+  const filterBar = allGroups.length || filtered
     ? `<div class="alert-type-filters" role="group" aria-label="按告警类型筛选">
-      <button type="button" class="type-chip ${selectedType ? "" : "selected"}" data-action="alert-type" data-type="">
-        全部 <span>${current.length}</span>
+      <button type="button" class="type-chip ${selectedType ? "" : "selected"}" data-action="alert-type" data-type="" id="alert-type-all" aria-pressed="${!selectedType}">
+        全部 <span>${matches.length}</span>
       </button>
       ${allGroups
         .map(
-          (group) => `<button type="button" class="type-chip ${selectedType === group.type ? "selected" : ""}" data-action="alert-type" data-type="${esc(group.type)}">
+          (group) => `<button type="button" class="type-chip ${selectedType === group.type ? "selected" : ""}" data-action="alert-type" data-type="${esc(group.type)}" id="alert-type-${esc(group.type)}" aria-pressed="${selectedType === group.type}">
             ${icon(group.glyph, 14)}${esc(group.label)} <span>${group.items.length}</span>
           </button>`,
         )
         .join("")}
+      ${filtered ? action("reset-alerts", "清除筛选", "X", "link") : ""}
     </div>`
     : "";
 
   const groupMarkup = visibleGroups
     .map((group) => {
       const isOpen = !collapsed?.has(group.type);
-      const groupActionLabel = state.showArchived ? "本类恢复" : "本类已处理";
+      const picked = group.items.filter((item) => selected.has(item.id)).length;
+      const allSelected = picked === group.items.length;
+      const high = group.items.filter((item) => item.severity === "high").length;
       return `<details class="alert-group" id="alert-group-${esc(group.type)}" data-type="${esc(group.type)}" ${isOpen ? "open" : ""}>
         <summary class="alert-group-head">
           <span class="tile ${group.tileClass}">${icon(group.glyph, 17)}</span>
           <strong>${esc(group.label)}</strong>
-          <span class="count">${group.items.length}</span>
+          <span class="count">${picked ? `已选 ${picked}/` : ""}${group.items.length}</span>
+          ${high ? pill(`高优先级 ${high}`, "red") : ""}
           <span class="alert-group-ops">
-            ${action("archive-type", groupActionLabel, state.showArchived ? "RotateCcw" : "Check", "btn compact", false, `data-type="${esc(group.type)}"`)}
+            ${action("select-alert-type", allSelected ? "取消本组选中" : "全选本组", null, "btn compact", false, `id="select-group-${esc(group.type)}" data-type="${esc(group.type)}"`)}
             ${group.hasPage ? `<a class="btn compact subtle" href="#${esc(group.type)}">查看模块${icon("ArrowRight", 14)}</a>` : ""}
           </span>
           <span class="alert-group-chevron">${icon("ChevronRight", 16)}</span>
         </summary>
         <div class="alert-group-body">
-          ${group.items.map((item) => `<article class="inbox-row">${alertDetail(item)}</article>`).join("")}
+          ${group.items.map((item) => `<article class="inbox-row">
+            <label class="alert-pick"><input type="checkbox" data-alert-pick="${item.index}" id="alert-pick-${esc(item.id)}" aria-label="选择 ${esc(item.title)}" ${selected.has(item.id) ? "checked" : ""}></label>
+            ${alertDetail(item)}
+          </article>`).join("")}
         </div>
       </details>`;
     })
     .join("");
 
-  const bulkLabel = selectedType
-    ? state.showArchived
-      ? "当前分类恢复"
-      : "当前分类标为已处理"
-    : state.showArchived
-      ? "全部恢复"
-      : "全部标为已处理";
-
-  return block(
-    "告警记录",
-    `<div class="tabs">
-    ${action("active", `待处理（${active}）`, null, state.showArchived ? "" : "selected")}
-    ${action("archived", `已处理（${state.alerts.length - active}）`, null, state.showArchived ? "selected" : "")}</div>
+  const emptyMessage = filtered ? "没有符合筛选条件的告警" : state.showArchived ? "暂无已处理记录" : "当前没有待处理告警";
+  // Only groups fold on this page. Keep filters and selection reachable at any height.
+  return `<section class="card block alert-center" aria-label="告警记录">
+    <div class="alert-controls">
+      <div class="tabs" role="group" aria-label="处理状态">
+        ${action("active", `待处理（${active}）`, null, state.showArchived ? "" : "selected", false, `id="alerts-active" aria-pressed="${!state.showArchived}"`)}
+        ${action("archived", `已处理（${state.alerts.length - active}）`, null, state.showArchived ? "selected" : "", false, `id="alerts-archived" aria-pressed="${state.showArchived}"`)}
+      </div>
+      <label class="alert-search">${icon("Search", 16)}<input id="alert-search" type="search" autocomplete="off" aria-label="搜索告警" placeholder="搜索站点、标题或告警内容" value="${esc(state.alertQuery)}"></label>
+      ${action("settings", state.notifications?.enabled ? "桌面通知已开" : "桌面通知已关", "Bell", "btn compact")}
+    </div>
     ${filterBar}
-    ${
-      visibleGroups.length
-        ? `<div class="alert-groups">${groupMarkup}</div>`
-        : empty(state.showArchived ? "暂无已处理提醒" : "当前没有待处理告警")
-    }`,
-    action("settings", state.notifications?.enabled ? "桌面通知：已开" : "桌面通知：已关", "Bell", "btn") +
-      action(
-        "archive-all",
-        bulkLabel,
-        state.showArchived ? "RotateCcw" : "Check",
-        "btn",
-        !visibleCount,
-      ),
-  );
+    ${visible.length ? '<div id="alertBrief"></div>' : ""}
+    <div class="alert-batch">
+      ${visible.length ? `<label><input type="checkbox" id="select-visible-alerts" ${visible.every((item) => selected.has(item.id)) ? "checked" : ""}>全选</label>` : ""}
+      <span role="status">共 ${visible.length} 条${selected.size ? ` · 已选 ${selected.size} 条` : ""}</span>
+      ${visible.length ? action("archive-selected", state.showArchived ? "恢复所选" : "标为已处理", state.showArchived ? "RotateCcw" : "Check", "btn compact primary", !selected.size) : ""}
+    </div>
+    ${visible.length ? `<div class="alert-groups">${groupMarkup}</div>` : empty(emptyMessage)}
+  </section>`;
 }
 
 function livePanel(state) {
@@ -433,7 +455,7 @@ function taskRows(state) {
     : plan?.enabled
       ? pill("本地定时开启", "green")
       : pill("云端托管 · 手动备查");
-  return `<section><div class="section-heading"><h2>监测任务（方案 1 · 后台整改闭环）</h2></div><div class="card">
+  return `<section><div class="section-heading"><h2>监测任务</h2></div><div class="card">
     ${row(
       "cloud",
       "Cloud",
@@ -450,7 +472,7 @@ function taskRows(state) {
           ? pill("同步异常", "red")
           : cloud?.lastResult?.actionableCount
             ? pill(`${cloud.lastResult.actionableCount} 条待改后台`, "amber")
-            : pill("24h 云端托管", "green"),
+            : !cloud?.authConnected ? pill("待连接", "amber") : cloud.lastResult ? pill("已同步", "green") : pill("待同步"),
       action("cloud-sync", cloudSyncing ? "同步中" : "同步云端", "RefreshCw", "btn compact", cloudSyncing || !cloud),
     )}
     ${row(
@@ -464,7 +486,7 @@ function taskRows(state) {
       "health",
       "ShieldCheck",
       "emerald",
-      "35+ 站点 / SSL / SEO",
+      "站点与 SEO",
       health?.lastResult?.stats
         ? `可用 ${health.lastResult.stats.healthySites}/${health.lastResult.stats.totalSites} · SSL 异常 ${health.lastResult.stats.sslExpiringCount} · SEO ${health.lastResult.stats.seoIssueCount}`
         : "点击进入全站体检",
@@ -480,15 +502,15 @@ function taskRows(state) {
     ${row(
       "google", "Gauge", "indigo", "GA4 / GSC 看板",
       analytics?.auth?.authMode === "service-account"
-        ? `Service Account 免过期直连（${analytics.auth.serviceAccountEmail || "已配置"}）`
-        : "近 7 天的会话、浏览量与搜索表现（支持 Service Account 永不过期）",
-      expired ? pill("请重新授权", "amber") : analytics?.auth?.authMode === "service-account" ? pill("免过期已连", "green") : pill(analytics?.auth?.connected ? "已配置授权" : "待授权"), "",
+        ? `服务账号已连接，可查询近 7 天的流量和搜索表现`
+        : "近 7 天的会话、浏览量与搜索表现",
+      expired ? pill("请重新授权", "amber") : analytics?.auth?.authMode === "service-account" ? pill("已连接", "green") : pill(analytics?.auth?.connected ? "已配置授权" : "待授权"), "",
     )}
     ${row(
       "analytics",
       "TrendingDown",
       "indigo",
-      "GA4 / GSC 预警（按需）",
+      "GA4 / GSC 预警",
       analytics?.lastResult?.note ? "上次分析数据不完整" : analytics?.lastResult
         ? analytics.lastResult.authStatus === "disconnected"
           ? "待连接 Google 授权"
@@ -499,7 +521,7 @@ function taskRows(state) {
         : expired ? pill("请重新授权", "amber") : analytics?.lastResult?.stats?.issueCount
           ? pill(`${analytics.lastResult.stats.issueCount} 项预警`, "amber")
           : analytics?.auth?.connected
-            ? pill("云端托管 · 可手动跑", "green")
+            ? pill("可手动分析", "green")
             : pill("未授权"),
       action("analytics", analyticsActive ? "分析中" : "立即运行", "Play", "btn compact", analyticsActive || !analytics),
     )}
@@ -545,5 +567,5 @@ function taskRows(state) {
 }
 
 export function overview(state) {
-  return `<div class="overview-top">${cloudHero(state)}${recentAlerts(state)}</div>${taskRows(state)}`;
+  return `<div id="alertBrief"></div><div class="overview-top">${cloudHero(state)}${recentAlerts(state)}</div>${taskRows(state)}`;
 }

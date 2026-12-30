@@ -1,0 +1,69 @@
+/* Batch image upload */
+#tab-asset-upload .asset-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+#tab-asset-upload .asset-sources button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 20px 12px;
+  border: 1px dashed #cba993;
+  background: #fcf6ee;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+#tab-asset-upload .asset-sources button:enabled:hover,
+#tab-asset-upload .asset-secondary:enabled:hover,
+#assetList button:hover { background: #f7e9da; }
+#tab-asset-upload .asset-secondary {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-main);
+}
+#tab-asset-upload button:disabled { opacity: .72; }
+#tab-asset-upload .asset-actions { margin-bottom: 0; gap: 8px; }
+#assetUploadStatus { margin: 12px 0; overflow-wrap: anywhere; }
+#assetUploadStatus.status:not(.ok,.warn) { padding: 4px 0; }
+#assetProgress {
+  width: 100%;
+  height: 8px;
+  margin: 0 0 16px;
+  display: block;
+  accent-color: var(--accent);
+}
+#assetQueue .asset-head { margin-bottom: 12px; gap: 8px 16px; }
+#assetQueue h3 { margin: 0; }
+#assetQueue label { margin-left: auto; cursor: pointer; }
+#assetQueue input { accent-color: var(--accent); }
+#assetTotals { font-size: 13px; color: var(--text-muted); }
+#assetList { list-style: none; max-height: 46vh; overflow: auto; }
+#assetList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+#assetList.asset-show-failed li:not([data-state="failed"]),
+#assetList.asset-busy button { display: none; }
+#assetList strong, #assetList small { display: block; overflow-wrap: anywhere; }
+#assetList strong { color: var(--text-main); font-weight: 600; }
+#assetList small { margin-top: 4px; line-height: 1.4; font-size: 12px; }
+#assetList [data-state="success"] span { color: #1f6a46; }
+#assetList [data-state="failed"] { color: #a02c37; }
+#assetList button {
+  padding: 8px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+}
+#assetReport { margin-top: 12px; }
+#assetReport summary { color: var(--text-muted); cursor: pointer; font-size: 13px; }
+#assetUploadOutput { min-height: 140px; margin-top: 12px; line-height: 1.6; }

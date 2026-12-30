@@ -6,8 +6,10 @@
   <title>EZVIZ 工作台</title>
   <link rel="stylesheet" href="assets/style.css?v=cozy-console-1">
   <link rel="stylesheet" href="assets/tdk-generator.css?v=cozy-window-1">
-  <link rel="stylesheet" href="assets/workspace-home.css?v=3">
+  <link rel="stylesheet" href="assets/workspace-home.css?v=brief1">
   <link rel="stylesheet" href="assets/workflow-tools.css">
+  <link rel="stylesheet" href="assets/operation-flow.css?v=1">
+  <link rel="stylesheet" href="assets/operation-brief.css?v=1">
 </head>
 <body class="console-layout has-console-toolbar workspace-console">
   <header class="top-navbar" role="banner">
@@ -179,7 +181,7 @@
           </div>
           <button id="monitorNoticeToggle" class="monitor-notice-toggle" type="button" aria-expanded="false" aria-controls="monitorToastStack" hidden>
             <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/monitor/icons.svg#Bell"/></svg>
-            监测提醒
+            上线计划提醒
             <span id="monitorNoticeCount" aria-live="polite" aria-atomic="true"></span>
             <svg class="notice-chevron" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/monitor/icons.svg#ChevronRight"/></svg>
           </button>
@@ -216,11 +218,16 @@
               </svg>
               今天想做点什么？
             </h2>
+            <div class="home-actions">
+            <button type="button" id="homeSummarize" class="home-last"><svg width="15" height="15" aria-hidden="true"><use href="/monitor/icons.svg#Sparkles"/></svg>总结长文</button>
             <label class="home-search">
               <svg width="17" height="17" aria-hidden="true"><use href="/monitor/icons.svg#Search"/></svg>
-              <input id="homeSearch" type="search" placeholder="搜索工具或功能" aria-label="搜索首页工具和监测功能" autocomplete="off">
+              <input id="homeSearch" type="search" placeholder="搜工具、语言包、告警…" aria-label="搜索首页工具和监测功能" autocomplete="off" aria-controls="homeShelves">
+              <kbd aria-hidden="true">/</kbd>
             </label>
+            </div>
           </div>
+          <p id="homeMatches" role="status" hidden></p>
           <div class="home-shelves" id="homeShelves"></div>
           <p class="home-empty" id="homeEmpty" role="status" hidden>没有找到这个功能，换个关键词试试，或问问右下角的张大帅。</p>
           <nav class="home-recent" id="homeRecent" aria-label="最近使用" hidden>
@@ -523,22 +530,42 @@
       <div id="tab-asset-upload" class="tab-content">
         <div class="card">
           <h3>图片 / SVG 上传</h3>
-          <div class="form-grid">
-            <label for="assetUploadFiles">选择文件</label>
-            <input id="assetUploadFiles" type="file" accept="image/*,.svg" multiple>
-            <label for="assetUploadFolder">选择文件夹</label>
-            <input id="assetUploadFolder" type="file" accept="image/*,.svg" webkitdirectory directory multiple>
+          <p class="desc">可多次添加文件或文件夹，支持 PNG、JPG、WEBP、GIF、SVG 和 AVIF。确认上传后会写入文件服务。</p>
+          <div class="asset-sources">
+            <input id="assetUploadFiles" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.avif" multiple hidden>
+            <input id="assetUploadFolder" type="file" webkitdirectory directory multiple hidden>
+            <button id="assetPickFiles" type="button">
+              <svg width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/monitor/icons.svg#Image"/></svg>
+              添加图片
+            </button>
+            <button id="assetPickFolder" type="button">
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>
+              </svg>
+              添加文件夹
+            </button>
           </div>
-          <div class="row" style="margin-top: 16px; margin-bottom: 0;">
-            <button id="assetUploadRunBtn" type="button">上传并生成地址</button>
-            <button id="assetUploadCopyBtn" type="button" disabled>复制地址</button>
-            <button id="assetUploadClearBtn" type="button" disabled>清空结果</button>
+          <div id="assetUploadStatus" class="status" role="status">添加后可先核对清单，再上传生成地址。</div>
+          <progress id="assetProgress" hidden aria-label="本次上传进度"></progress>
+          <div class="row asset-actions">
+            <button id="assetUploadRunBtn" type="button" disabled>上传并生成地址</button>
+            <button id="assetRetryBtn" type="button" hidden>重试失败项</button>
+            <button id="assetStopBtn" class="asset-secondary" type="button" hidden>上传当前文件后停止</button>
+            <button id="assetUploadCopyBtn" class="asset-secondary" type="button" hidden>复制全部地址</button>
+            <button id="assetUploadClearBtn" class="asset-secondary" type="button" hidden>清空列表</button>
           </div>
         </div>
-        <div id="assetUploadStatus" class="status">请选择 PNG、JPG、WEBP、GIF 或 SVG 文件。</div>
-        <div class="card">
-          <h3>上传结果</h3>
-          <textarea id="assetUploadOutput" readonly placeholder="生成的 CDN 地址会显示在这里..."></textarea>
+        <div id="assetQueue" class="card" hidden>
+          <div class="row asset-head">
+            <h3>文件清单</h3>
+            <span id="assetTotals"></span>
+            <label hidden><input id="assetFailedOnly" type="checkbox"> 只看失败</label>
+          </div>
+          <ul id="assetList" aria-label="上传文件与处理结果"></ul>
+          <details id="assetReport" hidden>
+            <summary>查看完整上传结果</summary>
+            <textarea id="assetUploadOutput" readonly aria-label="文件名、地址和失败原因"></textarea>
+          </details>
         </div>
       </div>
 
@@ -1189,6 +1216,7 @@
         <div id="revisionSyncStatus" class="status">正在加载站点...</div>
         <div id="revisionSyncResultCard" class="card">
           <h3>预览与执行结果</h3>
+          <div id="revisionSyncBrief"></div>
           <button id="revisionSyncReviewDownload" type="button" hidden>下载已有译文人工校对清单 CSV</button>
           <div id="revisionSyncVisualReport" class="diff-report" hidden></div>
           <textarea id="revisionSyncOutput" placeholder="源站点图片信息、Detail / Specification / 语言包变更项和回读结果会显示在这里..."></textarea>
@@ -1379,6 +1407,11 @@
         </div>
       </div>
       <form id="projectAssistantForm" class="project-assistant-composer">
+        <div class="assistant-modes" role="group" aria-label="助手模式">
+          <button type="button" data-mode="help" aria-pressed="true">功能问答</button>
+          <button type="button" data-mode="note" aria-pressed="false">Gemini 总结长文</button>
+        </div>
+        <div id="assistantNoteTip" hidden></div>
         <div class="assistant-prompts" role="group" aria-label="常见问题">
           <button type="button" data-question="怎么按站点批量生成 TDK？">批量生成 TDK</button>
           <button type="button" data-question="在哪里查询产品的上线站点？">找产品上线站点</button>
@@ -1395,15 +1428,17 @@
     </section>
   </div>
 
-  <script src="src/ui.js?v=dtc1"></script>
-  <script src="src/workspace-home.js?v=workflow2"></script>
-  <script type="module" src="src/module-console-toolbar.js"></script>
+  <script src="src/operation-brief.js?v=1"></script>
+  <script src="src/product-brief.js?v=1"></script>
+  <script src="src/ui.js?v=brief1"></script>
+  <script src="src/workspace-home.js?v=brief1"></script>
+  <script type="module" src="src/module-console-toolbar.js?v=brief1"></script>
   <script src="src/css-scope.js?v=20261214-1"></script>
   <script src="src/inline-output.js?v=20261221-1"></script>
   <script src="src/module-task-progress.js?v=ump-upload-1"></script>
   <script type="module" src="src/main-default.js?v=20261221-1"></script>
   <script src="src/asset-upload-client.js?v=20261221-1"></script>
-  <script src="src/module-asset-upload.js?v=20261213-2"></script>
+  <script src="src/module-asset-upload.js?v=queue-1"></script>
   <script src="src/module-ai-badge.js?v=20261116-3"></script>
   <script src="src/module-html-ai-badge.js?v=20261116-1"></script>
   <script src="src/module-blog-ai-badge.js?v=20261116-1"></script>
@@ -1422,10 +1457,10 @@
   <script src="src/module-product-empty-link.js?v=workflow2"></script>
   <script src="src/module-product-availability.js?v=20261015-1"></script>
   <script src="src/module-regional-revision-sheet.js"></script>
-  <script src="src/module-project-assistant.js?v=zhangdashuai-1"></script>
-  <script src="src/module-weather-reminder.js?v=cozy-2h-1"></script>
+  <script src="src/module-project-assistant.js?v=brief1"></script>
+  <script src="src/module-weather-reminder.js?v=brief1"></script>
   <script src="src/content-sync-report.js?v=revision-scopes-2"></script>
-  <script src="src/module-product-revision-sync.js?v=scheme1-prefill-1"></script>
+  <script src="src/module-product-revision-sync.js?v=brief1"></script>
   <script src="src/module-product-revision-datasheet.js"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
   <script src="src/module-tdk-config.js?v=20261213-6"></script>
@@ -1433,7 +1468,7 @@
   <script src="src/module-dtc.js?v=utm1"></script>
   <script src="src/module-wtb.js?v=scheme1-prefill-1"></script>
   <script src="src/module-template-organizer.js?v=workflow2"></script>
-  <script src="src/module-launching-plan-monitor.js?v=workspace-panels-1"></script>
+  <script src="src/module-launching-plan-monitor.js?v=brief1"></script>
   <script src="src/module-category-live-sync.js?v=live-plan-1"></script>
 </body>
 </html>

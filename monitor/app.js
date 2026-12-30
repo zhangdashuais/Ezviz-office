@@ -1,6 +1,6 @@
 import { pages, navigation, icon, escape as esc, action, warning, time, pill, table } from "./ui.js";
 import { api, sources, request, collectAlerts, archiveKey, read } from "./data.js";
-import { overview, alertsPage, alertDetail, planPage, quotaPage } from "./dashboard.js";
+import { overview, alertsPage, alertDetail, filteredAlerts, planPage, quotaPage } from "./dashboard.js?v=brief1";
 import { cloudPage } from "./cloud-view.js";
 import { sheetPreview, previewRow } from "./sheet-preview.js";
 import { healthPage, analyticsPage, systemPage } from "./monitors-ext.js";
@@ -52,6 +52,8 @@ const state = {
   alerts: [],
   showArchived: false,
   alertType: "",
+  alertQuery: "",
+  selectedAlerts: new Set(),
   collapsedAlertGroups: new Set(),
   region: "",
   busy: new Set(),
@@ -75,6 +77,36 @@ function notice(message) {
   noticeTimeout = setTimeout(() => (el.hidden = true), 3800);
 }
 
+const showBrief = window.operationBrief.controller();
+
+function renderBrief() {
+  const host = $("#alertBrief");
+  if (!host) return;
+  const inList = state.page === "alerts";
+  const alerts = inList ? filteredAlerts(state) : state.alerts.filter(item => !item.archived);
+  const selected = inList && state.selectedAlerts.size;
+  const items = selected ? alerts.filter(item => state.selectedAlerts.has(item.id)) : alerts;
+  if (!items.length) {
+    host.hidden = true;
+    return;
+  }
+  const groups = new Map();
+  const rows = items.map(item => {
+    const type = pages[item.page]?.[1] || "其他";
+    groups.set(type, (groups.get(type) || 0) + 1);
+    return [item.severity === "high" ? "高优先级" : "", type, item.tag, item.title, item.detail]
+      .filter(Boolean).map(text => String(text).replace(/\s+/g, " ").slice(0, 160)).join(" · ");
+  });
+  const high = items.filter(item => item.severity === "high").length;
+  const scope = selected ? "已选 " : inList && (state.alertType || state.alertQuery.trim()) ? "筛选出 " : "";
+  const label = scope + items.length + " 条" + (inList && state.showArchived ? "已处理" : "待处理") + "告警" +
+    (high ? " · " + high + " 条高优先级" : "");
+  const counts = [...groups].map(([type, count]) => type + " " + count + " 条").join("，");
+  const { text, omitted } = window.operationBrief.compact(label + "\n" + counts,
+    rows.sort((a, b) => Number(b.startsWith("高优先级")) - Number(a.startsWith("高优先级"))));
+  showBrief(host, { label, omitted, body: { kind: "alerts", phase: "current", title: "监测告警", text } });
+}
+
 function render() {
   state.alerts = collectAlerts(state);
   const count = state.alerts.filter((x) => !x.archived).length;
@@ -92,6 +124,9 @@ function render() {
   const selection = focus && document.activeElement.selectionStart != null
     ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   $("#content").innerHTML = views[state.page](state);
+  renderBrief();
+  const selectVisible = $("#select-visible-alerts");
+  if (selectVisible) selectVisible.indeterminate = state.selectedAlerts.size > 0 && !selectVisible.checked;
   const illustration = {
     overview: "books", cloud: "globe", plan: "books", health: "globe", products: "photos",
     google: "globe", analytics: "globe", system: "clock"
@@ -113,6 +148,7 @@ function navigate() {
   setMenu(false);
   dialog.close();
   folds.reset();
+  if (state.page === "alerts" && state.alertType) state.collapsedAlertGroups.delete(state.alertType);
   render();
   $(".monitor-content").scrollTop = 0;
   if (state.page === "google" && (!state.google.loaded || Date.now() - state.google.loaded > 300000)) google.load();
@@ -444,7 +480,7 @@ async function archive(items, undo) {
   if (undo || !ids.size) {
     saveArchive(items, undo);
     dialog.close();
-    notice(undo ? "已恢复本机提醒，原表未改动" : "已在本机处理，原表未改动");
+    notice(undo ? `本机已恢复 ${items.length} 条提醒，原表未改动` : `本机已处理 ${items.length} 条提醒，原表未改动`);
     return;
   }
 
@@ -550,20 +586,20 @@ const handlers = {
     if (state.alertType) state.collapsedAlertGroups.delete(state.alertType);
     render();
   },
-  "archive-type": (button) => {
+  "select-alert-type": (button) => {
     const type = button.dataset.type || "other";
-    const items = state.alerts.filter(
-      (item) => item.archived === state.showArchived && (item.page || "other") === type,
-    );
+    const items = filteredAlerts(state).filter((item) => (item.page || "other") === type);
+    selectAlerts(items, !items.every((item) => state.selectedAlerts.has(item.id)));
+  },
+  "archive-selected": () => {
+    const items = filteredAlerts(state).filter((item) => state.selectedAlerts.has(item.id));
     if (items.length) archive(items, state.showArchived);
   },
-  "archive-all": () => {
-    const current = state.alerts.filter((item) => item.archived === state.showArchived);
-    const hasSelected = state.alertType && current.some((item) => (item.page || "other") === state.alertType);
-    const targets = hasSelected
-      ? current.filter((item) => (item.page || "other") === state.alertType)
-      : current;
-    archive(targets, state.showArchived);
+  "reset-alerts": () => {
+    state.alertType = "";
+    state.alertQuery = "";
+    render();
+    $("#alert-search").focus({ preventScroll: true });
   },
   active: () => {
     state.showArchived = false;
@@ -605,6 +641,14 @@ const handlers = {
   "system-check": () => run("system", api.system + "/check", { testGoogleToken: true }, "服务心跳与凭证自检完成"),
 };
 
+function selectAlerts(items, checked) {
+  for (const item of items) {
+    if (checked) state.selectedAlerts.add(item.id);
+    else state.selectedAlerts.delete(item.id);
+  }
+  render();
+}
+
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
   const link = event.target.closest('a[href^="#"]');
@@ -622,19 +666,36 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (button) {
-    if (button.dataset.action === "archive-type") {
+    if (button.dataset.action === "select-alert-type") {
       event.preventDefault();
       event.stopPropagation();
     }
     handlers[button.dataset.action]?.(button);
   }
   if (link) {
+    if (link.hasAttribute("data-alert-scope")) {
+      state.alertType = link.dataset.alertScope;
+      state.alertQuery = "";
+      state.showArchived = false;
+      state.selectedAlerts.clear();
+    }
     if (groupSummary) event.stopPropagation();
     setMenu(false);
     dialog.close();
   }
 });
-document.addEventListener("input", ({ target }) => {
+function searchAlerts(value) {
+  if (value === state.alertQuery) return;
+  state.alertQuery = value;
+  if (value.trim()) state.collapsedAlertGroups.clear();
+  render();
+}
+
+document.addEventListener("compositionend", ({ target }) => {
+  if (target.id === "alert-search") searchAlerts(target.value);
+});
+document.addEventListener("input", ({ target, isComposing }) => {
+  if (target.id === "alert-search" && !isComposing) searchAlerts(target.value);
   if (target.id === "ga-property") state.google.property = target.value;
   if (target.id === "cloud-bucket") state.cloudBucketDraft = target.value;
   if (target.id === "cloud-panel-url") state.cloudPanelDraft = target.value;
@@ -646,6 +707,8 @@ document.addEventListener("input", ({ target }) => {
   }
 });
 document.addEventListener("change", ({ target }) => {
+  if (target.id === "select-visible-alerts") selectAlerts(filteredAlerts(state), target.checked);
+  if (target.dataset.alertPick != null) selectAlerts([state.alerts[Number(target.dataset.alertPick)]], target.checked);
   if (target.id === "google-sa-file") {
     const file = target.files?.[0];
     target.value = "";

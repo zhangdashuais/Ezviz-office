@@ -487,6 +487,18 @@ function planLanguagePackageUpdates(packageInfo, parsedDatasheet, translationHea
   };
 }
 
+// Count only target translations. Source-language edits are a separate operation.
+function translationChangeCounts(plan) {
+  const counts = { filled: 0, replaced: 0, normalized: 0, added: plan.newFields.length };
+  for (const { current, translation } of plan.updates) {
+    if (!normalize(current)) counts.filled++;
+    else if (normalizeTranslationForComparison(singleLineCellText(current)) ===
+             normalizeTranslationForComparison(singleLineCellText(translation))) counts.normalized++;
+    else counts.replaced++;
+  }
+  return counts;
+}
+
 function assertSafePlan(plan) {
   if (plan.safe) return;
   const parts = [];
@@ -759,14 +771,19 @@ function writeUpdatedLanguagePackageNative(
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(instructionPath, JSON.stringify(instructions), "utf8");
   try {
-    const result = childProcess.spawnSync("powershell.exe", [
+    // PowerShell 7 uses late-bound COM and avoids broken Excel PIA registrations.
+    // Fall back only when pwsh is missing, never replay a failed workbook write.
+    const args = [
       "-NoProfile",
       "-ExecutionPolicy", "Bypass",
       "-File", path.resolve("scripts", "update-language-package-from-plan.ps1"),
       "-InputPath", path.resolve(inputPath),
       "-OutputPath", path.resolve(outputPath),
       "-InstructionPath", path.resolve(instructionPath)
-    ], { encoding: "utf8", windowsHide: true, timeout: 120000 });
+    ];
+    const options = { encoding: "utf8", windowsHide: true, timeout: 120000 };
+    let result = childProcess.spawnSync("pwsh.exe", args, options);
+    if (result.error?.code === "ENOENT") result = childProcess.spawnSync("powershell.exe", args, options);
     if (result.error || result.status !== 0) {
       throw new Error(
         `Excel 原生保存失败：${result.error?.message || result.stderr || result.stdout}`.trim()
@@ -810,6 +827,7 @@ function writeUpdatedLanguagePackageNative(
 }
 
 module.exports = {
+  translationChangeCounts,
   normalize,
   parseLanguageDatasheet,
   yellowPublishingDependency,

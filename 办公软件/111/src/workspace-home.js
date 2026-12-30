@@ -26,11 +26,11 @@
       ["tab-tdk-config", "Tags", "SEO 批量生成 商城提交"],
     ]],
     ["globe", "产品与站点", [
-      ["tab-product-revision-sync", "Files", "资料发布 批量修订"],
+      ["tab-product-revision-sync", "Files", "资料发布 产品上架 下架 批量 单产品 语言包 替换 Datasheet 译文 总结 Gemini"],
       ["tab-product-availability", "MapPin", "查找站点 产品查询"],
       ["tab-product-empty-link", "Link2", "创建链接"],
-      ["tab-global-revision", "NotebookPen", "区域修订"],
-      ["tab-dtc", "GalleryHorizontal", "DTC Banner 轮播 上架"],
+      ["tab-global-revision", "NotebookPen", "区域修订 语言包 替换 Overview Specification 全球同步"],
+      ["tab-dtc", "Image", "DTC Banner 轮播 上架"],
       ["tab-wtb-tools", "ShoppingBag", "购买渠道"]
     ]],
     ["clock", "监测中心", [
@@ -38,8 +38,8 @@
       ["cloud", "Cloud", "Windy 云端待办 表格 官网 WTB", "Windy 云端待办"],
       ["products", "SearchCheck", "SEO 巡检 TDK", "产品详情页 TDK"],
       ["google", "Gauge", "流量 搜索 Google GA4 GSC", "GA4 / GSC 看板"],
-      ["plan", "CalendarDays", "上线计划表 备查", "上线计划（本地备查）"],
-      ["alerts", "Bell", "消息 提醒", "告警中心"]
+      ["plan", "CalendarDays", "上线计划表 备查", "上线计划备查"],
+      ["alerts", "Bell", "消息 提醒 异常 总结 Gemini", "告警中心"]
     ]]
   ];
 
@@ -82,6 +82,7 @@
       const label = monitorTitle || nav?.textContent.trim();
       if (!label) continue;
       const entry = { id, icon, nav, label, terms: fold([title, label, words].join(" ")) };
+      if (nav) nav.dataset.searchTerms = entry.terms;
       const button = shortcut(entry);
       entries.set(id, { ...entry, button });
       section.append(button);
@@ -101,19 +102,55 @@
     try { localStorage.setItem(historyKey, JSON.stringify(history)); } catch {}
   }
 
+  shelves.before(recent);
+  byId("homeSummarize").onclick = () => {
+    if (byId("projectAssistantPanel").hidden) byId("projectAssistantLauncher").click();
+    byId("projectAssistantForm").querySelector('[data-mode="note"]').click();
+    byId("projectAssistantQuestion").focus();
+  };
+
+  const matches = byId("homeMatches");
+  let results = [];
+  let active = 0;
+  function selectResult(index) {
+    results[active]?.classList.remove("is-match");
+    active = index;
+    results[active]?.classList.add("is-match");
+    matches.textContent = results.length ? "匹配 " + results.length + " 项 · 回车打开「" +
+      results[active].textContent.trim() + "」" : "";
+  }
+
   function filterTools() {
     const terms = search.value.trim().toLowerCase().split(/\s+/).map(fold).filter(Boolean);
     for (const { button, terms: text } of entries.values()) {
       button.hidden = !terms.every(term => text.includes(term));
     }
     for (const group of shelves.children) group.hidden = !group.querySelector(".home-tool:not([hidden])");
-    byId("homeEmpty").hidden = Boolean(shelves.querySelector(".home-tool:not([hidden])"));
+    const found = [...shelves.querySelectorAll(".home-tool:not([hidden])")];
+    byId("homeEmpty").hidden = found.length > 0;
+    results[active]?.classList.remove("is-match");
+    results = terms.length ? found : [];
+    matches.hidden = !results.length;
+    selectResult(0);
     renderRecent();
   }
 
   search.addEventListener("input", filterTools);
   search.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.isComposing) shelves.querySelector(".home-tool:not([hidden])")?.click();
+    if (event.isComposing) return;
+    if (event.key === "Enter") results[active]?.click();
+    if (results.length && ["ArrowDown", "ArrowUp"].includes(event.key)) {
+      event.preventDefault();
+      selectResult((active + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
+      results[active].scrollIntoView({ block: "nearest" });
+    }
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "/" || event.ctrlKey || event.altKey || event.metaKey || event.isComposing ||
+        event.target.closest('input, textarea, select, [contenteditable], dialog') || !home.classList.contains("active")) return;
+    event.preventDefault();
+    search.focus();
+    search.select();
   });
   byId("tools").addEventListener("click", event => {
     const id = event.target.closest("[data-target]")?.dataset.target;

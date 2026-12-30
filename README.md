@@ -6,6 +6,12 @@
 
 新电脑获取源码请参阅 [Git 获取与更新说明](docs/git-source-install.md)；安装、配置、验证、回退与排障请参阅 [项目部署说明](项目部署说明.md)。本地服务仅监听 127.0.0.1，使用本机浏览器打开工作台。
 
+## Gemini 运营总结
+
+运营工具箱支持语言包变更统计和长文总结，监测中心支持汇总筛选或选定的告警。更新后需重启 Node 服务以加载 `/api/operation-summary`，使用已登录的本机 Antigravity CLI。统计由本地代码计算，点击总结才请求 Gemini。操作路径和统计口径见[功能说明](docs/project-feature-guide.md#gemini-总结与核对)。
+
+原生 Excel 语言包保存优先使用 PATH 中的 PowerShell 7（`pwsh.exe`），未安装时使用 Windows PowerShell。保存失败不自动重复执行。
+
 ## 监测中心
 
 从工作台顶部进入「监测中心」，也可以直接打开同一端口下的 /monitor/。总览汇总上线计划、AI 额度、站点与 SEO、GA4 / GSC 预警和心跳状态。告警中心支持分组处理和恢复；上线状态写回仍需核对预览并确认。面板设置中可调整浏览器刷新频率、网页提醒和 Windows 桌面通知。
