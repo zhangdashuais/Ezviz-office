@@ -13,9 +13,6 @@
 #pageTitle:focus { outline: none; }
 #tools .nav-item[hidden], #tab-home [hidden] { display: none; }
 
-@media (min-width: 761px) {
-  body.workspace-console:has(#tab-home.active) #appSidebar { display: none; }
-}
 .workspace-console:has(#tab-home.active) .content-area {
   background:
     radial-gradient(ellipse at 86% 0%, #ffdeb059, transparent 52%),

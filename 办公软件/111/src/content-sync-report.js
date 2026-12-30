@@ -24,7 +24,7 @@ window.contentSyncReport = (() => {
     ];
     result.results.forEach((item) => {
       const label = item.status === "ready" ? "有差异，待同步"
-        : item.status === "completed" ? "完成并回读通过"
+        : item.status === "completed" ? (item.readbackSkipped || result.skipReadbackVerification ? "完成（已跳过回读核验）" : "完成并回读通过")
           : item.status === "completed-with-warning" ? "Overview 已回读通过，其他字段需核查"
             : item.status === "saved-unverified" ? "保存请求成功，回读未确认"
           : item.status === "no-change" ? "跳过（内容相同）"
@@ -153,11 +153,35 @@ window.contentSyncReport = (() => {
 
     const cards = entries.map((item) => {
       const meta = statusMeta(item.status);
+      const badgeLabel = item.status === "completed" && (item.readbackSkipped || result.skipReadbackVerification)
+        ? "完成（已跳过回读核验）"
+        : meta.label;
       const diffCount = (item.overviewChanges?.length || 0) + (item.specificationChanges?.length || 0);
-      const openByDefault = meta.open || diffCount > 0 || Boolean(item.customFieldChanges?.length);
+      const openByDefault = meta.open || diffCount > 0 || Boolean(item.customFieldChanges?.length) || Boolean(item.operations?.length);
       const detailParts = [];
       if (item.error) {
         detailParts.push(`<div class="diff-error-msg">${escapeHtml(item.error)}</div>`);
+      }
+      if (item.reason || item.note) {
+        detailParts.push(`<div class="diff-meta-line">${escapeHtml(item.reason || item.note)}</div>`);
+      }
+      if (item.downloadId) {
+        detailParts.push(`<div class="diff-meta-line">UMP Download ID：${escapeHtml(item.downloadId)}</div>`);
+      }
+      if (item.datasheetFileName || item.afterDirect) {
+        const beforeVal = item.beforeDirect || item.currentDirect || "（空）";
+        const afterVal = item.afterDirect || `待上传：${item.datasheetFileName}`;
+        detailParts.push(`<div class="diff-meta-line">Datasheet (direct)：${escapeHtml(beforeVal)} → ${escapeHtml(afterVal)}</div>`);
+      }
+      if (item.coverFileName || item.afterCover) {
+        const beforeVal = item.beforeCover || item.currentCover || "（空）";
+        const afterVal = item.afterCover || `待上传：${item.coverFileName}`;
+        detailParts.push(`<div class="diff-meta-line">图标 (cover)：${escapeHtml(beforeVal)} → ${escapeHtml(afterVal)}</div>`);
+      }
+      if (item.operations?.length) {
+        item.operations.forEach((op) => {
+          detailParts.push(`<div class="diff-meta-line">[${op.type === "delete" ? "删除" : "替换"}] ${escapeHtml(op.summary || op.targetText || "")}</div>`);
+        });
       }
       if (typeof item.currentOverviewLength === "number" && typeof item.desiredOverviewLength === "number" && item.detailChanged) {
         detailParts.push(`<div class="diff-meta-line">Overview 长度：${item.currentOverviewLength} → ${item.desiredOverviewLength} 字符</div>`);
@@ -190,13 +214,13 @@ window.contentSyncReport = (() => {
       if (!bodyHtml) {
         return `<div class="diff-site-row ${meta.cls}">`
           + `<span class="diff-site-title">${escapeHtml(item.title)}</span>`
-          + `<span class="diff-badge ${meta.cls}">${escapeHtml(meta.label)}</span>`
+          + `<span class="diff-badge ${meta.cls}">${escapeHtml(badgeLabel)}</span>`
           + `</div>`;
       }
       return `<details class="diff-site-card ${meta.cls}"${openByDefault ? " open" : ""}>`
         + `<summary>`
         + `<span class="diff-site-title">${escapeHtml(item.title)}</span>`
-        + `<span class="diff-badge ${meta.cls}">${escapeHtml(meta.label + badgeExtra)}</span>`
+        + `<span class="diff-badge ${meta.cls}">${escapeHtml(badgeLabel + badgeExtra)}</span>`
         + `</summary>`
         + `<div class="diff-site-body">${bodyHtml}</div>`
         + `</details>`;

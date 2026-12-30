@@ -1,8 +1,14 @@
+const fs = require("fs");
+const path = require("path");
+if (typeof process.loadEnvFile === "function") {
+  const localEnvPath = path.join(__dirname, ".env");
+  if (fs.existsSync(localEnvPath)) {
+    try { process.loadEnvFile(localEnvPath); } catch {}
+  }
+}
 const { startCleanup } = require("./src/server/features/local-maintenance");
 const express = require("express");
 const multer = require("multer");
-const fs = require("fs");
-const path = require("path");
 
 const { AsyncLocalStorage } = require("async_hooks");
 const { chromium } = require("playwright");
@@ -29,15 +35,18 @@ const { createProductDelistingFeature } = require("./src/server/features/product
 const { createProductEmptyLinkFeature } = require("./src/server/features/product-empty-link");
 const { registerProductRevisionSyncRoutes } = require("./src/server/routes/product-revision-sync-routes");
 const { registerProductRevisionDatasheetRoutes } = require("./src/server/routes/product-revision-datasheet-routes");
+const { registerUmpUploadRoutes } = require("./src/server/routes/ump-upload-routes");
 const { createRegionalRevisionSheet } = require("./src/server/features/regional-revision-sheet");
 const { createRegionalRevisionAppsScript } = require("./src/server/features/regional-revision-apps-script");
 const { registerRegionalRevisionSheetRoutes } = require("./src/server/routes/regional-revision-sheet-routes");
 const { createProjectAssistant } = require("./src/server/features/project-assistant");
 const { registerProjectAssistantRoutes } = require("./src/server/routes/project-assistant-routes");
+const { registerTemplateOrganizerRoutes } = require("./src/server/routes/template-organizer-routes");
+const { createTemplateOrganizer } = require("./src/server/features/template-organizer");
 const { createWeatherReminder } = require("./src/server/features/weather-reminder");
 const { registerWeatherReminderRoutes } = require("./src/server/routes/weather-reminder-routes");
 const { registerProductEmptyLinkRoutes } = require("./src/server/routes/product-empty-link-routes");
-const { createGa4Connection } = require("./src/server/features/ga4-connection");
+const { createGa4Connection, SERVICE_ACCOUNT_FULL_SCOPES } = require("./src/server/features/ga4-connection");
 const { registerMonitorCenter } = require("./src/server/monitor");
 const { registerGa4Routes } = require("./src/server/routes/ga4-routes");
 const {
@@ -184,6 +193,11 @@ registerProjectAssistantRoutes(app, {
   assistant: createProjectAssistant({ guidePath: projectGuidePath }),
   guidePath: projectGuidePath
 });
+registerTemplateOrganizerRoutes(app, {
+  organize: createTemplateOrganizer({
+    skillPath: path.join(ROOT, ".agents", "skills", "ezviz-template-organizer", "SKILL.md")
+  })
+});
 registerWeatherReminderRoutes(app, { weatherReminder: createWeatherReminder() });
 
 function logLine(logs, message) {
@@ -275,12 +289,17 @@ const wtbFeature = createWtbFeature({
 
 const languagePackageFeature = createLanguagePackageFeature({ fs, path, logLine });
 
+const defaultSaPath = fs.existsSync(path.join(CREDENTIAL_ROOT, "google-service-account.json"))
+  ? path.join(CREDENTIAL_ROOT, "google-service-account.json")
+  : path.join(CREDENTIAL_ROOT, "sheets-service-account.json");
 const ga4Feature = createGa4Connection({
   clientPath: path.join(CREDENTIAL_ROOT, "ga4-oauth-client.json"),
   configPath: GA4_CONFIG_PATH,
   tokenPath: path.join(ROOT, "runtime", "ga4-oauth-token.json"),
-  serviceAccountPath: process.env.EZVIZ_GOOGLE_SERVICE_ACCOUNT_PATH || path.join(CREDENTIAL_ROOT, "sheets-service-account.json"),
+  serviceAccountPath: process.env.EZVIZ_GOOGLE_SERVICE_ACCOUNT_PATH || defaultSaPath,
   impersonateServiceAccount: process.env.EZVIZ_GOOGLE_IMPERSONATE_SA || "",
+  serviceAccountScopes: SERVICE_ACCOUNT_FULL_SCOPES,
+  preferServiceAccount: true,
   redirectUri: `http://localhost:${PORT}/api/ga4/oauth/callback`
 });
 
@@ -422,21 +441,29 @@ const productEmptyLinkFeature = createProductEmptyLinkFeature({
 registerTdkRoutes(app, { upload, tdkManagement, logLine, runWithShopLock: browserAuth.runWithShopLock });
 registerWtbRoutes(app, { upload, wtbFeature, logLine, runWithShopLock: browserAuth.runWithShopLock });
 registerLanguagePackageRoutes(app, { upload, languagePackageFeature, logLine });
+const ecadminDownloadCenter = createEcadminDownloadCenter({
+  getContext: browserAuth.getContext,
+  ensureLoggedIn: browserAuth.ensureLoggedIn,
+  profileDir: path.join(ROOT, "runtime", "ecadmin-datasheet-profile"),
+  logLine
+});
 registerProductRevisionSyncRoutes(app, {
   upload,
   feature: productRevisionSyncFeature,
   batchFeature: productPublishingBatchFeature,
   delistingFeature: productDelistingFeature,
+  umpDownloadCenter: ecadminDownloadCenter,
   logLine,
   runWithShopLock: browserAuth.runWithShopLock
 });
 registerProductRevisionDatasheetRoutes(app, {
   uploadRoot: UPLOAD_ROOT,
-  openDownloadCenter: createEcadminDownloadCenter({
-    getContext: browserAuth.getContext,
-    ensureLoggedIn: browserAuth.ensureLoggedIn,
-    profileDir: path.join(ROOT, "runtime", "ecadmin-datasheet-profile")
-  })
+  openDownloadCenter: ecadminDownloadCenter
+});
+registerUmpUploadRoutes(app, {
+  upload,
+  umpDownloadCenter: ecadminDownloadCenter,
+  logLine
 });
 const regionalRevisionAppsScript = createRegionalRevisionAppsScript({
   configPath: path.join(ROOT, "runtime", "regional-revision-apps-script.json"),
@@ -496,5 +523,7 @@ app.listen(PORT, "127.0.0.1", () => {
   startCleanup(ROOT);
   monitorCenter.start();
   console.log(`Office software platform is running at http://localhost:${PORT}/inline-packager.html`);
-  if (process.env.EZVIZ_LAUNCHING_PLAN_MONITOR_ENABLED !== "0") launchingPlanMonitor.start();
+  // 方案 1：Google 表格类定时监测（上线计划 & Live 回填）默认交由云端 Windy Lite 执行，
+  // 本机仅在显式设置 EZVIZ_LAUNCHING_PLAN_MONITOR_ENABLED=1 时才开启本地定时，避免重复写表冲突。
+  if (process.env.EZVIZ_LAUNCHING_PLAN_MONITOR_ENABLED === "1") launchingPlanMonitor.start();
 });

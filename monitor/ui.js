@@ -54,20 +54,21 @@ export const remaining = (date) => {
 export const pages = {
   overview: ["LayoutDashboard", "监测总览"],
   alerts: ["Bell", "告警中心"],
-  plan: ["FileSpreadsheet", "上线计划"],
-  quota: ["Cpu", "AI 额度"],
-  health: ["ShieldCheck", "站点与 SEO"],
+  cloud: ["Cloud", "Windy 云端待办"],
   products: ["SearchCheck", "产品详情页 TDK"],
+  health: ["ShieldCheck", "站点与 SEO"],
   google: ["Gauge", "GA4 / GSC 看板"],
   analytics: ["TrendingDown", "GA4 / GSC 预警"],
+  quota: ["Cpu", "AI 额度"],
+  plan: ["FileSpreadsheet", "上线计划（本地备查）"],
   system: ["HeartPulse", "心跳与凭证"],
 };
 
 const navigationGroups = [
   ["概览", ["overview", "alerts"]],
-  ["计划与额度", ["plan", "quota"]],
-  ["站点与内容", ["health", "products"]],
-  ["数据与自检", ["google", "analytics", "system"]],
+  ["云端监测联动", ["cloud"]],
+  ["后台整改监测", ["products", "health", "google", "analytics"]],
+  ["本机与备查", ["quota", "plan", "system"]],
 ];
 
 export function navigation(page, count) {

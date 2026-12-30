@@ -61,7 +61,22 @@
       if (!response.ok || !payload.ok) throw new Error(payload.error || "站点加载失败");
       sites = payload.sites || [];
       renderWtbSites();
-      setWtbStatus("站点已加载：" + sites.length + " 个。", "ok");
+      const prefill = window.__ezvizWorkbenchPrefill;
+      if (prefill && prefill.tool === "wtb" && !prefill.appliedWtb) {
+        prefill.appliedWtb = true;
+        if (prefill.site && [...el.wtbSiteSelect.options].some((o) => o.value === prefill.site)) {
+          el.wtbSiteSelect.value = prefill.site;
+        }
+        if (prefill.product && el.wtbProductName) {
+          el.wtbProductName.value = prefill.product;
+        }
+        setWtbStatus(
+          `已从监测告警自动预填：${el.wtbSiteSelect.selectedOptions?.[0]?.textContent || prefill.site || ""}${prefill.product ? ` · ${prefill.product}` : ""}，请核对并补充购买链接后生成清单或提交。`,
+          "ok"
+        );
+      } else {
+        setWtbStatus("站点已加载：" + sites.length + " 个。", "ok");
+      }
     } catch (error) {
       setWtbStatus("站点加载失败：" + (error.message || error), "warn");
     }

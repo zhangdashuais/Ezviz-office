@@ -12,6 +12,7 @@ const DEFAULT_APP_NAME = "EZVIZ 监测中心";
 const MAX_HISTORY_ITEMS = 20;
 
 const PAGE_LABELS = {
+  cloud: "Windy 云端待办",
   plan: "上线计划",
   ops: "运维提需",
   quota: "AI 额度",

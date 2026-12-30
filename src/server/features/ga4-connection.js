@@ -12,11 +12,18 @@ const SCOPES = [
   "https://www.googleapis.com/auth/webmasters",
   "https://www.googleapis.com/auth/spreadsheets"
 ];
+const SERVICE_ACCOUNT_FULL_SCOPES = [
+  "https://www.googleapis.com/auth/analytics.readonly",
+  "https://www.googleapis.com/auth/webmasters.readonly",
+  "https://www.googleapis.com/auth/spreadsheets",
+  "https://www.googleapis.com/auth/devstorage.read_only"
+];
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const DATA_API = "https://analyticsdata.googleapis.com/v1beta";
 const GSC_API = "https://www.googleapis.com/webmasters/v3";
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
+const GCS_API = "https://storage.googleapis.com/storage/v1";
 const IAM_CREDENTIALS_API = "https://iamcredentials.googleapis.com/v1";
 const DEFAULT_PRODUCT_TRACKER = {
   spreadsheetId: "1WB-qHIK6_jjH56ubzytJyOerl_HsrYJ08zslkMg3Vig",
@@ -99,6 +106,10 @@ function createGa4Connection(options = {}) {
   const { clientPath, configPath, tokenPath, redirectUri } = options;
   const serviceAccountPath = options.serviceAccountPath || "";
   const impersonateServiceAccount = String(options.impersonateServiceAccount || "").trim();
+  const serviceAccountScopes = Array.isArray(options.serviceAccountScopes) && options.serviceAccountScopes.length
+    ? options.serviceAccountScopes
+    : [SCOPES[3]];
+  const preferServiceAccount = Boolean(options.preferServiceAccount);
   const gcloudAccessToken = options.gcloudAccessToken || defaultGcloudAccessToken;
   const pendingPath = options.pendingPath || path.join(path.dirname(tokenPath), "ga4-oauth-pending.json");
   const pending = new Map();
@@ -138,13 +149,23 @@ function createGa4Connection(options = {}) {
     fs.writeFileSync(file, JSON.stringify(value, null, 2), mode ? { mode } : undefined);
   };
   const savePending = (value) => saveJson(pendingPath, value, 0o600);
-  const saveServiceAccount = (input) => {
+  const saveServiceAccount = (input, optionalPropertyId) => {
     if (!serviceAccountPath) throw new Error("Missing serviceAccountPath configuration.");
     const parsed = typeof input === "string" || Buffer.isBuffer(input) ? JSON.parse(input.toString("utf8")) : input;
     const sa = serviceAccountCredentials(parsed);
     saveJson(serviceAccountPath, parsed, 0o600);
     cachedToken = null;
+    const nextProp = String(optionalPropertyId ?? "").trim();
+    if (nextProp && configPath) {
+      saveJson(configPath, { propertyId: propertyId(nextProp) });
+    }
     return { serviceAccountConfigured: true, serviceAccountEmail: sa.client_email };
+  };
+  const savePropertyId = (rawId) => {
+    if (!configPath) throw new Error("Missing configPath configuration.");
+    const id = propertyId(rawId);
+    saveJson(configPath, { propertyId: id });
+    return { propertyId: id };
   };
 
   async function json(url, options = {}) {
@@ -156,12 +177,24 @@ function createGa4Connection(options = {}) {
         error.code = "GOOGLE_AUTH_EXPIRED";
         throw error;
       }
-      if (response.status === 403 && String(url).startsWith(SHEETS_API)) {
+      if (response.status === 403) {
         const saEmail = activeServiceAccountEmail();
-        if (!hasOAuthRefreshToken() && saEmail) {
-          throw new Error(`Google Sheets 权限不足：请将目标表格共享给服务账号 ${saEmail}（权限选择「编辑者 / Editor」）。`);
+        const usingSa = Boolean(saEmail && (preferServiceAccount || !hasOAuthRefreshToken()));
+        if (String(url).startsWith(SHEETS_API)) {
+          if (usingSa) {
+            throw new Error(`Google Sheets 权限不足：请将目标表格共享给服务账号 ${saEmail}（权限选择「编辑者 / Editor」）。`);
+          }
+          throw new Error("Google Sheets 权限不足。请先在 Google Cloud 启用 Google Sheets API，再到 GA4 / Google 数据页面点击“登录 Google 并连接”重新授权。");
         }
-        throw new Error("Google Sheets 权限不足。请先在 Google Cloud 启用 Google Sheets API，再到 GA4 / Google 数据页面点击“登录 Google 并连接”重新授权。");
+        if (String(url).startsWith(DATA_API) && usingSa) {
+          throw new Error(`GA4 权限不足：请在 GA4「管理 → 媒体资源访问权限管理」中将服务账号 ${saEmail} 添加为「查看者 / Viewer」。`);
+        }
+        if (String(url).startsWith(GSC_API) && usingSa) {
+          throw new Error(`GSC 权限不足：请在 Search Console「设置 → 用户和权限」中将服务账号 ${saEmail} 添加为「受限用户 / Restricted」。`);
+        }
+        if (String(url).startsWith(GCS_API) && usingSa) {
+          throw new Error(`Cloud Storage 权限不足：请给服务账号 ${saEmail} 授予结果桶的「Storage Object Viewer」只读权限。`);
+        }
       }
       throw new Error(data.error_description || data.error?.message || data.error || `Google request failed (${response.status}).`);
     }
@@ -178,21 +211,11 @@ function createGa4Connection(options = {}) {
     return data;
   }
 
-  async function accessToken() {
-    if (cachedToken?.expiresAt > Date.now() + 60000) return cachedToken.value;
-    if (tokenPath && fs.existsSync(tokenPath)) {
-      const token = readJson(tokenPath);
-      if (token.access_token && token.expires_at > Date.now() + 60000) return token.access_token;
-      if (!token.refresh_token) throw new Error("Google authorization expired. Reconnect first.");
-      const refreshed = await tokenRequest({ ...readClient(), refresh_token: token.refresh_token, grant_type: "refresh_token" });
-      const saved = { ...token, ...refreshed, refresh_token: token.refresh_token, expires_at: Date.now() + Number(refreshed.expires_in || 3600) * 1000 };
-      saveJson(tokenPath, saved, 0o600);
-      cachedToken = { value: saved.access_token, expiresAt: saved.expires_at };
-      return saved.access_token;
-    }
+  async function serviceAccountAccessToken(scopesOverride) {
+    const scopes = Array.isArray(scopesOverride) && scopesOverride.length ? scopesOverride : serviceAccountScopes;
     const sa = readServiceAccount();
     if (sa) {
-      const jwt = createServiceAccountJwt(sa, [SCOPES[3]]);
+      const jwt = createServiceAccountJwt(sa, scopes);
       const data = await tokenRequest({
         grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
         assertion: jwt
@@ -210,7 +233,7 @@ function createGa4Connection(options = {}) {
             authorization: `Bearer ${userToken}`,
             "content-type": "application/json"
           },
-          body: JSON.stringify({ scope: [SCOPES[3]], lifetime: "3600s" })
+          body: JSON.stringify({ scope: scopes, lifetime: "3600s" })
         }
       );
       if (!data?.accessToken) throw new Error("IAM Credentials API did not return an accessToken.");
@@ -221,6 +244,35 @@ function createGa4Connection(options = {}) {
       };
       return data.accessToken;
     }
+    return null;
+  }
+
+  async function accessToken() {
+    if (cachedToken?.expiresAt > Date.now() + 60000) return cachedToken.value;
+    if (preferServiceAccount && activeServiceAccountEmail()) {
+      const saToken = await serviceAccountAccessToken();
+      if (saToken) return saToken;
+    }
+    if (tokenPath && fs.existsSync(tokenPath)) {
+      try {
+        const token = readJson(tokenPath);
+        if (token.access_token && token.expires_at > Date.now() + 60000) return token.access_token;
+        if (!token.refresh_token) throw new Error("Google authorization expired. Reconnect first.");
+        const refreshed = await tokenRequest({ ...readClient(), refresh_token: token.refresh_token, grant_type: "refresh_token" });
+        const saved = { ...token, ...refreshed, refresh_token: token.refresh_token, expires_at: Date.now() + Number(refreshed.expires_in || 3600) * 1000 };
+        saveJson(tokenPath, saved, 0o600);
+        cachedToken = { value: saved.access_token, expiresAt: saved.expires_at };
+        return saved.access_token;
+      } catch (error) {
+        if (activeServiceAccountEmail()) {
+          const fallbackToken = await serviceAccountAccessToken();
+          if (fallbackToken) return fallbackToken;
+        }
+        throw error;
+      }
+    }
+    const saToken = await serviceAccountAccessToken();
+    if (saToken) return saToken;
     throw new Error("Google authorization expired. Reconnect first.");
   }
 
@@ -321,8 +373,26 @@ function createGa4Connection(options = {}) {
 
   async function test() {
     const id = propertyId(readJson(configPath).propertyId);
-    const token = readJson(tokenPath);
-    return { propertyId: id, sheetsConnected: String(token.scope || "").split(/\s+/).includes(SCOPES[3]), report: await runReport(id) };
+    const st = status();
+    return { propertyId: id, sheetsConnected: st.sheetsConnected, authMode: st.authMode, report: await runReport(id) };
+  }
+
+  async function listGcsObjects(bucketName, prefix = "") {
+    const bucket = String(bucketName || "").trim();
+    if (!bucket) throw new Error("缺少 GCS 存储桶名称。");
+    const qs = new URLSearchParams();
+    if (prefix) qs.set("prefix", String(prefix));
+    const url = `${GCS_API}/b/${encodeURIComponent(bucket)}/o${qs.toString() ? `?${qs}` : ""}`;
+    const data = await google(url);
+    return Array.isArray(data?.items) ? data.items : [];
+  }
+
+  async function readGcsJsonObject(bucketName, objectName) {
+    const bucket = String(bucketName || "").trim();
+    const object = String(objectName || "").trim();
+    if (!bucket || !object) throw new Error("缺少 GCS 存储桶或对象路径。");
+    const url = `${GCS_API}/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(object)}?alt=media`;
+    return google(url);
   }
 
   async function listSearchConsoleSites() {
@@ -564,7 +634,7 @@ function createGa4Connection(options = {}) {
       configured: hasClient || hasSa,
       connected: hasRefreshToken || hasSa,
       sheetsConnected: oauthSheetsScope || hasSa,
-      authMode: hasRefreshToken ? "oauth" : (hasSa ? "service-account" : "none"),
+      authMode: preferServiceAccount && hasSa ? "service-account" : (hasRefreshToken ? "oauth" : (hasSa ? "service-account" : "none")),
       serviceAccountConfigured: hasSa,
       serviceAccountEmail: saEmail,
       propertyId: id
@@ -589,6 +659,10 @@ function createGa4Connection(options = {}) {
     inspectUrlIndex,
     saveOAuthClient,
     saveServiceAccount,
+    savePropertyId,
+    getAccessToken: accessToken,
+    listGcsObjects,
+    readGcsJsonObject,
     test,
     status,
     listSearchConsoleSites,
@@ -603,4 +677,4 @@ function createGa4Connection(options = {}) {
   };
 }
 
-module.exports = { propertyId, oauthClient, serviceAccountCredentials, createServiceAccountJwt, createGa4Connection, SCOPES, isoDateDaysAgo, DEFAULT_PRODUCT_TRACKER };
+module.exports = { propertyId, oauthClient, serviceAccountCredentials, createServiceAccountJwt, createGa4Connection, SCOPES, SERVICE_ACCOUNT_FULL_SCOPES, isoDateDaysAgo, DEFAULT_PRODUCT_TRACKER };

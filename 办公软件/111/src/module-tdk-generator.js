@@ -85,9 +85,32 @@ function render() {
   }
 }
 
+function applyWorkbenchPrefill(tdk) {
+  const prefill = window.__ezvizWorkbenchPrefill;
+  if (!prefill || prefill.tool !== "tdk" || prefill.appliedTdk) return;
+  prefill.appliedTdk = true;
+  const availableSites = tdk?.sites || state.tdk?.sites || [];
+  if (prefill.site && availableSites.some((s) => s.siteCode === prefill.site)) {
+    state.tdkSiteCode = prefill.site;
+  }
+  if (prefill.product) {
+    state.tdkProductNames = prefill.product;
+  }
+  if (prefill.url) {
+    state.tdkUrls = mergeUrls(state.tdkUrls, [prefill.url]);
+  }
+  const bits = [
+    state.tdkSiteCode ? `站点 ${state.tdkSiteCode}` : "",
+    prefill.product ? `产品 ${prefill.product}` : "",
+    prefill.url ? "已附带目标链接" : ""
+  ].filter(Boolean).join(" · ");
+  if (bits) setStatus(`已从监测告警自动预填（${bits}），请核对后开始生成 TDK，不会自动提交后台。`, "ok");
+}
+
 function accept(tdk) {
   if (tdk.latestJob?.id !== state.tdk?.latestJob?.id) state.reviewDrafts.clear();
   state.tdk = tdk;
+  applyWorkbenchPrefill(tdk);
   if (state.tdkSiteCode && !tdk.sites?.some((site) => site.siteCode === state.tdkSiteCode)) {
     state.tdkSiteCode = "";
     acceptResolution();

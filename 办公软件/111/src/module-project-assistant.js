@@ -29,7 +29,7 @@
 
   function addMessage(author, text) {
     const message = document.createElement("div");
-    message.className = author === "Neno" ? "assistant-message" : "assistant-message assistant-message-user";
+    message.className = author === "张大帅" ? "assistant-message" : "assistant-message assistant-message-user";
     const label = document.createElement("span");
     label.className = "assistant-message-author";
     label.textContent = author;
@@ -60,7 +60,7 @@
     retryButton?.remove();
     retryButton = null;
     if (!retryBubble) addMessage("你", question);
-    const bubble = retryBubble || addMessage("Neno", "");
+    const bubble = retryBubble || addMessage("张大帅", "");
     bubble.classList.remove("is-error");
     bubble.classList.add("is-pending");
     bubble.textContent = "我正在查找相关操作说明…";

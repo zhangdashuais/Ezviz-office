@@ -13,12 +13,13 @@ export function googlePage({ google: g }) {
   const impressions = sum(sc, "impressions");
   const clicks = sum(sc, "clicks");
   const connected = g.auth?.connected && !g.expired;
+  const isSa = g.auth?.authMode === "service-account";
   const status = g.expired ? "授权已失效" : g.error ? "连接异常" : g.busy ? "正在读取" :
-    !connected ? "等待授权" : g.gaError || g.scError ? "部分数据不可用" : "Google 已连接";
-  const hint = g.busy ? "正在读取 Google 数据…" : connected ? "这段时间没有返回数据" : "授权后可查看最近 7 天的数据";
+    !connected ? "等待授权" : g.gaError || g.scError ? "部分数据不可用" : isSa ? "Service Account · 永不过期" : "Google 已连接";
+  const hint = g.busy ? "正在读取 Google 数据…" : connected ? "这段时间没有返回数据" : "上传 Service Account JSON（免过期）或点击连接 Google 后查看近 7 天数据";
   const disabled = g.busy || g.connecting;
   const summary = `<section class="card hero">
-    <div class="hero-head"><h2>近 7 天的访问与搜索</h2>${pill(status, g.expired || g.error ? "amber" : "")}</div>
+    <div class="hero-head"><h2>近 7 天的访问与搜索</h2>${pill(status, g.expired || g.error ? "amber" : isSa ? "green" : "")}</div>
     <p>截至昨天 · ${g.loaded ? "最近读取 " + time(g.loaded, true) : "按日统计"} · ${more("analytics", "查看流量与索引预警")}</p>
     <div class="metrics report-metrics">
       ${metric("GA4 会话", ga.length ? num(sum(ga, 2)) : null)}
@@ -29,15 +30,22 @@ export function googlePage({ google: g }) {
     <div class="actions">${action("google-refresh", g.busy ? "读取中" : "刷新数据", "RefreshCw", "btn primary", disabled)}</div>
   </section>`;
   const controls = `<section class="card block google-settings">
-    <h2>Google 数据源</h2>
+    <h2>Google 数据源（推荐 Service Account 免过期）</h2>
     <div class="fields">
-      <label>GA4 资源 ID<input id="ga-property" inputmode="numeric" placeholder="输入数字 ID" value="${esc(g.property ?? g.auth?.propertyId)}" ${disabled ? "disabled" : ""}></label>
-      ${action("google-connect", g.connecting ? "等待授权" : g.auth?.connected ? "重新授权" : "连接 Google", "Link2", "btn", disabled)}
+      <label>GA4 资源 ID<input id="ga-property" inputmode="numeric" placeholder="例如 311294431" value="${esc(g.property ?? g.auth?.propertyId)}" ${disabled ? "disabled" : ""}></label>
+      ${action("google-save-property", "保存资源 ID", "Check", "btn", disabled)}
+      ${action("google-sa-trigger", "导入 Service Account JSON", "FileUp", "btn primary", disabled)}
+      <input id="google-sa-file" type="file" accept=".json,application/json" hidden>
+      ${action("google-connect", g.connecting ? "等待授权" : g.auth?.connected ? "个人 OAuth 重新授权" : "个人 OAuth 登录", "Link2", "btn", disabled)}
       <label>GSC 站点<select id="gsc-site" ${disabled || !g.sites?.length ? "disabled" : ""}>
         ${g.sites?.length ? g.sites.map(site => `<option value="${esc(site)}" ${g.site === site ? "selected" : ""}>${esc(site)}</option>`).join("") : "<option>等待获取授权站点</option>"}
       </select></label>
     </div>
-    <p class="explain">更换资源 ID 后请重新授权。切换站点仅更新本页 GSC 数据。</p>
+    <p class="explain">${
+      g.auth?.serviceAccountConfigured
+        ? `当前服务账号：<code>${esc(g.auth.serviceAccountEmail)}</code>（同时用于 GA4、GSC、Google 表格和直读 Windy 云端 GCS 桶，不会 7 天过期）。`
+        : "导入一次 GCP Service Account JSON 密钥即可同时免过期读取 GA4、GSC、Google 表格和 Windy 云端结果桶（需在 GA4 加为查看者、GSC 加为受限用户、GCS 桶加为 Storage Object Viewer）。"
+    }</p>
   </section>`;
   return `<div class="overview-top">${summary}${controls}</div>
     ${warning(g.error || (g.expired ? "Google 授权已失效，请点击「重新授权」恢复 GA4 和 GSC 数据读取。" : ""))}
@@ -150,5 +158,43 @@ export function createGooglePanel(state, render, sync) {
     load();
     sync();
   });
-  return { load, connect };
+  async function saveProperty() {
+    const propertyId = (g.property ?? g.auth?.propertyId ?? "").trim();
+    if (!/^\d+$/.test(propertyId)) {
+      g.error = "请先输入数字格式的 GA4 资源 ID。";
+      return refreshView();
+    }
+    g.error = "";
+    try {
+      await request("/api/ga4/property", { propertyId });
+      g.property = undefined;
+      await load();
+      await sync();
+    } catch (error) {
+      g.error = error.message;
+      refreshView();
+    }
+  }
+
+  async function uploadServiceAccount(file) {
+    if (!file) return;
+    g.error = "";
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const propertyId = (g.property ?? g.auth?.propertyId ?? "").trim();
+      await request("/api/ga4/service-account", {
+        serviceAccount: parsed,
+        propertyId: /^\d+$/.test(propertyId) ? propertyId : ""
+      });
+      g.property = undefined;
+      await load();
+      await sync();
+    } catch (error) {
+      g.error = error.message || "Service Account JSON 无效。";
+      refreshView();
+    }
+  }
+
+  return { load, connect, saveProperty, uploadServiceAccount };
 }

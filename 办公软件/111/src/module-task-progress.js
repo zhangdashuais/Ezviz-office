@@ -11,7 +11,8 @@
     { pattern: /^\/api\/product-availability\/search$/, statusId: "availabilityStatus", label: "产品上线站点搜索" },
     { pattern: /^\/api\/product-publishing\/(preview|submit|batch-preview|batch-submit)$/, statusId: "revisionSyncStatus", label: "产品上架" },
     { pattern: /^\/api\/product-delisting\/(preview|submit)$/, statusId: "revisionSyncStatus", label: "产品下架" },
-    { pattern: /^\/api\/product-empty-link\/(preview|submit)$/, statusId: "emptyLinkStatus", label: "产品空链接创建" }
+    { pattern: /^\/api\/product-empty-link\/(preview|submit)$/, statusId: "emptyLinkStatus", label: "产品空链接创建" },
+    { pattern: /^\/api\/ump-upload\/(preview|submit|search|catalog)$/, statusId: "umpUploadStatus", label: "UMP 资料上传" }
   ];
 
   function requestPath(input) {

@@ -30,7 +30,7 @@ test("project assistant sends the current guide and question and reads the struc
   assert.deepEqual(await assistant.ask(" 怎么填区域修订表？ "), expected);
 });
 
-test("Neno uses recent completed turns to answer a follow-up", async () => {
+test("张大帅 uses recent completed turns to answer a follow-up", async () => {
   const history = [
     { question: "较早的提问", reply: "较早的回答" },
     { question: "  如何做 TDK？ ", reply: " 从 TDK 配置进入。 " },

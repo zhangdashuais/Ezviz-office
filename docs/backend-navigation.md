@@ -84,13 +84,13 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 
 “网站翻译表精简”用于处理同一 Excel 中并存的 Datasheet 与 Specification/Spec 工作表。页面自动读取首行语言表头，Datasheet 以单列为一个语言块，Specification 以相邻两列为一个语言块；用户可分别选择目标语言并下载两份文件。输出只保留英文和所选语言，Datasheet 额外保留字段键列，原有模板样式与字体颜色不改写。
 
-后台运营中的“全球站点修订”分为“区域修订表”和“正常修订流程”。正常修订流程包含“修订已上架产品”“多产品相同内容修订”和“修改 Datasheet”。修订已上架产品支持勾选同步 Details、只改 Specification 和只改语言包。一次预览后确认提交，按勾选项目依次处理并汇总各站点结果。
+后台运营中的“全球站点修订”分为“区域修订表”和“正常修订流程”。正常修订流程包含“修订已上架产品”“多产品相同内容修订”和“修改 Datasheet”。修订已上架产品支持多选组合「同步 Details」「只改 Specification（Excel）」「AI 局部改 Specification（小语种自动翻译）」「只改语言包」和默认勾选的「替换 UMP Datasheet（未传文件自动跳过）」，并支持「自动勾选已上线站点」一键调用 `/api/product-availability/search` 匹配官网已上线站点。一次预览后确认提交，按勾选项目依次处理并汇总各站点结果；未上传 `umpDatasheetFile` 与 `umpCoverFile` 时自动跳过 UMP 阶段而不阻塞其他修订项。仅勾选「替换 UMP Datasheet」且已上传文件时，无需勾选国家商城站点即可预览与提交。「AI 局部改 Specification」逐站读取当前 Specification HTML，调用本机 `agy`（Gemini）按站点语言生成 `replace/delete` 局部修改计划，严格校验 `matchCount === 1` 且保留 Overview、规格字段名与 Product Description。「跳过保存后的回读核验（`skipReadbackVerification=1`）」现已覆盖 Details（含直接同步 Overview）、Specification、AI 局部改 Specification、语言包与 UMP Datasheet 替换。商城后台切换站点若首次账号栏暂未渲染，登录流程会自动回首页重试读取一次登录态。
 
 “修改 Datasheet”先调用 `POST /api/product-revision/datasheet-upload`，使用 `multipart/form-data` 的 `file` 字段上传一份 PDF、XLS 或 XLSX，单文件最多 25 MiB。HTTP 201 返回 `result.uploadId`、`result.fileName` 和 `result.size`（字节）。文件暂存在本地 `runtime_uploads/<uploadId>`，进入工作台现有的七天清理流程。
 
 暂存完成后，页面将 `uploadId` 传给 `POST /api/product-revision/datasheet-login`，在专用浏览器打开 ECADMIN 海外支持下载中心。HikLink 单点登录读取本机 `.env` 中的 `ECADMIN_USER` 和 `ECADMIN_PASSWORD`。下载中心列表成功加载后，用户可以在该窗口选择资料记录并换档。登录失败可直接重试，沿用暂存文件。
 
-海外下载中心的编辑页使用 `downloadId` 定位记录。`POST https://ecadmin-api.ys7.com/api/route/euJavaApi/get/support/ecadmin/download_info/get` 读取详情。上传文件和图标共用 `POST https://fs.ezvizlife.com/upload.php`，从 `/common/ovs-file-token` 取得当前会话的上传授权，按附件 `app=service, flag=attach` 或图标 `app=service, flag=img` 传参。附件文件的返回 `uri` 写入 `direct`，图标的返回 `uri` 写入 `cover`。编辑页通过 `POST https://ecadmin-api.ys7.com/api/route/euJavaApi/json/support/ecadmin/download_info/update` 整体保存表单；后续替换应先回读目标记录，保留其余字段，保存后回读 `direct` 与 `cover`。以上接口来自已打开的编辑页及其脚本，实际保存尚未执行。
+海外下载中心的编辑页使用 `downloadId` 定位记录。`POST https://ecadmin-api.ys7.com/api/route/euJavaApi/get/support/ecadmin/download_info/get` 读取详情。上传文件和图标共用 `POST https://fs.ezvizlife.com/upload.php`，从 `/common/ovs-file-token` 取得当前会话的上传授权，按附件 `app=service, flag=attach` 或图标 `app=service, flag=img` 传参。附件文件的返回 `uri` 写入 `direct`，图标的返回 `uri` 写入 `cover`。编辑页通过 `POST https://ecadmin-api.ys7.com/api/route/euJavaApi/json/support/ecadmin/download_info/update` 整体保存表单；新建页（`SupportDownloadInfoCreate`）通过 `POST https://ecadmin-api.ys7.com/api/route/euJavaApi/json/support/ecadmin/download_info/create` 新增记录（文件类型来自 `download_type/gets`，二级分类来自 `download_info/gets_for_level2`，关联产品来自 `product/gets`，新建时图标必填且 ≤ 500 KB）。需保持 UMP 顶部区域为「国内」才能访问海外服务中心下载中心，工具会自动检测并从「欧洲」切回「国内」。产品资料分组新增独立入口「UMP 上传」，对应 `/api/ump-upload/status`、`/api/ump-upload/catalog`、`/api/ump-upload/search`、`/api/ump-upload/preview` 和 `/api/ump-upload/submit`，支持单条与批量的新增/替换/自动判断，`server.js` 启动时会自动加载 `.env` 中的 `ECADMIN_USER` / `ECADMIN_PASSWORD`。
 
 “区域修订表”通过 `POST /api/regional-revision-sheet/preview` 搜索已上线官网并定位 [区域修订表的 Total 页](https://docs.google.com/spreadsheets/d/1wGIErUHty37GbRTcfPAa6CjSk_QG86GeaRFdgQk4exU/edit#gid=0)。确认后，`POST /api/regional-revision-sheet/submit` 在唯一同名行更新，或在末尾新增产品。B 列写产品名，K 列写上线站点代码，填写了日期才更新 E 列的修订邮件发布时间和 F 列的语言包返还截止时间。C 列需求类型由用户在表中填写。搜索失败站点会在预览中列出，已有 K 列中这些站点的代码会保留。写入使用工作台现有的 Google Sheets 授权并回读核验。
 
@@ -146,7 +146,15 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 
 ## 项目功能助手
 
-从工作台右下角的「问 Neno」打开对话。`POST /api/project-assistant/ask` 读取 `docs/project-feature-guide.md`，通过本机 `agy` 调用 Gemini 生成客服式答复。请求可附上最近对话以支持追问。对话框内可下载 Markdown 原文。
+从工作台右下角的「问张大帅」打开对话。`POST /api/project-assistant/ask` 读取 `docs/project-feature-guide.md`，通过本机 `agy` 调用 Gemini 生成客服式答复。请求可附上最近对话以支持追问。对话框内可下载 Markdown 原文。
+
+## 监测中心与 Windy Lite 云端联动
+
+本机监测中心（`/monitor/`）与云端 `Windy Lite`（`Ezviz-office-private` 的 `deploy/windy-lite` 分支）按「云端 24h 采集巡检、本机专注后台整改闭环」分工：
+- `ga4-connection.js` 扩展 Service Account 全权限 scope（`analytics.readonly`、`webmasters.readonly`、`spreadsheets`、`devstorage.read_only`）并优先使用 Service Account，支持通过 `POST /api/ga4/service-account` 与 `POST /api/ga4/property` 免 7 天 OAuth 过期配置，同时提供 GCS 对象列表与 JSON 读取方法。
+- `windy-cloud-sync.js` 与 `/api/monitor/windy-cloud/{status,sync,config}` 直读私有结果桶（默认 `windy-city-494410-v3-ezviz-monitor-results`）下 `live`、`plan`、`ops`、`site`、`wtb`、`analytics` 六类任务的最新运行 JSON，把可整改告警接入监测总览、`#cloud` 页面、告警中心及 Windows 桌面通知。
+- 本机默认停止自动启动重复的 `launching-plan-monitor`（仅当 `EZVIZ_LAUNCHING_PLAN_MONITOR_ENABLED=1` 启用）和本地 `ga4-gsc-anomaly` 定时（仅当 `EZVIZ_GA4_GSC_ANOMALY_ENABLED=1` 启用），避免与云端冲突，手动补跑与本地实时看板继续可用。
+- 所有可操作告警均生成工作台深链（`/inline-packager.html?tool=tdk|wtb|ump|publish|revision&site=...&product=...&url=...`），由 `办公软件/111/src/ui.js` 解析并通过 `window.__ezvizWorkbenchPrefill` 自动预填对应工具表单（仅预填，不自动提交）。
 
 工作台与监测中心通过 `GET /api/weather-reminder` 共用杭州天气与 Gemini 便签。服务端按 30 分钟更新中国天气网实况与预报，便签由本机 `agy` 撰写，生成后缓存 2 小时。前端按 `nextWeatherAt` 和 `nextNoteAt` 中较早的时间请求更新。手动调用 `POST /api/weather-reminder/note` 成功后重新计时。服务重启会清空内存缓存。
 

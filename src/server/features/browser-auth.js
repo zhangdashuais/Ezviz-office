@@ -504,7 +504,14 @@ function createBrowserAuth(deps) {
       throw new Error("商城后台跳转到了非后台页面：" + backendPage.url());
     }
 
-    const authenticatedAccount = await currentShopBackendAccount(backendPage, logs);
+    let authenticatedAccount = await currentShopBackendAccount(backendPage, logs);
+    if (!authenticatedAccount && isShopBackendUrl(backendPage.url())) {
+      logLine(logs, "后台账号栏暂未识别，返回商城后台首页重试读取登录态：" + SHOP_DASHBOARD_URL);
+      await backendPage.goto(SHOP_DASHBOARD_URL, { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
+      await waitForAnySelector(backendPage, SHOP_AUTH_READY_SELECTOR, 5000, 3000);
+      await recoverShopBackendPage(backendPage, payload.credentialDomain, logs, logLine);
+      authenticatedAccount = await currentShopBackendAccount(backendPage, logs);
+    }
     const trustAuthenticatedSubmittedCredentials = trustSubmittedShopCredentials && submittedCredentials;
     if (!shopAccountVerifier.matches(authenticatedAccount, username, identityOptions) && submittedCredentials) {
       if (trustSubmittedShopCredentials) {

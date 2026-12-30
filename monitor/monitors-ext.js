@@ -1,5 +1,6 @@
 import { action, block, empty, escape as esc, external, icon, pill, table, time, warning } from "./ui.js";
 import { api } from "./data.js";
+import { buildLocalFixAction, buildTdkFixAction } from "./workbench-links.js";
 
 const num = (v) => (v == null ? "—" : Number(v).toLocaleString("en-US"));
 const sevPill = (sev) => {
@@ -56,14 +57,21 @@ export function healthPage(state) {
     ${warning(health?.lastError)}
     ${block("异常问题清单", filtered.length
       ? table(
-          ["级别", "分类", "站点", "问题与详情", "地址"],
-          filtered.map((item) => [
-            sevPill(item.severity),
-            pill(catLabels[item.category] || item.category),
-            esc(item.siteName),
-            `<strong>${esc(item.label)}</strong><br><span class="muted">${esc(item.reason)}</span>`,
-            external(item.url, "访问页面")
-          ])
+          ["级别", "分类", "站点", "问题与详情", "操作"],
+          filtered.map((item) => {
+            const fix = buildLocalFixAction("health", item);
+            const ops = [
+              fix ? `<a class="btn compact primary" href="${esc(fix.href)}">${icon("Wrench", 14)}${esc(fix.label)}</a>` : "",
+              external(item.url, "访问页面", "btn compact")
+            ].filter(Boolean).join(" ");
+            return [
+              sevPill(item.severity),
+              pill(catLabels[item.category] || item.category),
+              esc(item.siteName),
+              `<strong>${esc(item.label)}</strong><br><span class="muted">${esc(item.reason)}</span>`,
+              `<div class="actions">${ops}</div>`
+            ];
+          })
         )
       : empty(result ? "当前筛选条件下未发现异常" : "等待首次巡检"),
       filter
@@ -147,14 +155,21 @@ export function analyticsPage(state) {
     ${warning(analytics?.lastError)}
     ${block("异常预警明细", issues.length
       ? table(
-          ["级别", "来源", "范围", "问题与详情", "页面"],
-          issues.map((i) => [
-            sevPill(i.severity),
-            pill(String(i.source || "").toUpperCase()),
-            esc(i.scope),
-            `<strong>${esc(i.label)}</strong><br><span class="muted">${esc(i.reason)}</span>`,
-            i.url ? external(i.url, "查看页面") : "—"
-          ])
+          ["级别", "来源", "范围", "问题与详情", "操作"],
+          issues.map((i) => {
+            const fix = buildLocalFixAction("analytics", i);
+            const ops = [
+              fix ? `<a class="btn compact primary" href="${esc(fix.href)}">${icon("Wrench", 14)}${esc(fix.label)}</a>` : "",
+              i.url ? external(i.url, "查看页面", "btn compact") : ""
+            ].filter(Boolean).join(" ");
+            return [
+              sevPill(i.severity),
+              pill(String(i.source || "").toUpperCase()),
+              esc(i.scope),
+              `<strong>${esc(i.label)}</strong><br><span class="muted">${esc(i.reason)}</span>`,
+              `<div class="actions">${ops || "—"}</div>`
+            ];
+          })
         )
       : empty(result?.note ? "本轮数据不完整，请检查数据源连接和授权。" : result ? "未检测到显著流量或索引异常" : "等待首次分析")
     )}
@@ -184,14 +199,18 @@ export function analyticsPage(state) {
       ])
     )) : ""}
     ${gscPages.length ? block("GSC 搜索曝光/点击大幅下跌页", table(
-      ["页面 URL", "点击（前→近）", "点击跌幅", "曝光（前→近）", "曝光跌幅"],
-      gscPages.map((p) => [
-        external(p.url, p.url.replace(/^https?:\/\/[^/]+/, "") || p.url),
-        esc(`${p.clicksPrevious} → ${p.clicksCurrent}`),
-        pill(`-${p.clickDropPct}%`, p.clickDropPct >= 40 ? "red" : ""),
-        esc(`${p.impressionsPrevious} → ${p.impressionsCurrent}`),
-        pill(`-${p.impressionDropPct}%`, p.impressionDropPct >= 40 ? "red" : "")
-      ])
+      ["页面 URL", "点击（前→近）", "点击跌幅", "曝光（前→近）", "曝光跌幅", "快捷修复"],
+      gscPages.map((p) => {
+        const fix = buildTdkFixAction({ url: p.url, from: "monitor-gsc" });
+        return [
+          external(p.url, p.url.replace(/^https?:\/\/[^/]+/, "") || p.url),
+          esc(`${p.clicksPrevious} → ${p.clicksCurrent}`),
+          pill(`-${p.clickDropPct}%`, p.clickDropPct >= 40 ? "red" : ""),
+          esc(`${p.impressionsPrevious} → ${p.impressionsCurrent}`),
+          pill(`-${p.impressionDropPct}%`, p.impressionDropPct >= 40 ? "red" : ""),
+          `<a class="btn compact primary" href="${esc(fix.href)}">${icon("Wrench", 14)}去优化 TDK</a>`
+        ];
+      })
     )) : ""}`;
 }
 

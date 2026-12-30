@@ -1,6 +1,7 @@
 import { pages, navigation, icon, escape as esc, action, warning, time } from "./ui.js";
 import { api, sources, request, collectAlerts, archiveKey, read } from "./data.js";
 import { overview, alertsPage, alertDetail, planPage, quotaPage } from "./dashboard.js";
+import { cloudPage } from "./cloud-view.js";
 import { sheetPreview, previewRow } from "./sheet-preview.js";
 import { healthPage, analyticsPage, systemPage } from "./monitors-ext.js";
 import { createGooglePanel, googlePage } from "./google.js";
@@ -12,6 +13,7 @@ import { createFolds } from "./folds.js";
 const views = {
   overview,
   alerts: alertsPage,
+  cloud: cloudPage,
   plan: planPage,
   quota: quotaPage,
   health: healthPage,
@@ -32,6 +34,8 @@ function setMenu(open, restoreFocus = false) {
 }
 const state = {
   page: "overview",
+  cloud: null,
+  cloudKind: "",
   live: null,
   plan: null,
   quota: null,
@@ -89,7 +93,7 @@ function render() {
     ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   $("#content").innerHTML = views[state.page](state);
   const illustration = {
-    overview: "books", plan: "books", health: "globe", products: "photos",
+    overview: "books", cloud: "globe", plan: "books", health: "globe", products: "photos",
     google: "globe", analytics: "globe", system: "clock"
   }[state.page];
   if (illustration) {
@@ -176,10 +180,14 @@ async function run(key, url, data, message) {
   render();
   try {
     const response = await request(url, data);
-    const target = key.replace(/-(schedule|products)$/, "");
+    const target = key.replace(/-(schedule|products|sync|config)$/, "");
     const field = sources[target]?.[1];
     if (response[field]) state[target] = response[field];
     if (key === "health-products") state.productDraft = undefined;
+    if (key === "cloud-config") {
+      state.cloudBucketDraft = undefined;
+      state.cloudPanelDraft = undefined;
+    }
     notice(
       response.monitor?.liveWarning ? "监测完成，Live 同步需要检查" :
       key === "quota" && response.quota?.sources?.some((s) => s.error)
@@ -407,6 +415,14 @@ const handlers = {
   },
   "google-refresh": () => google.load(),
   "google-connect": () => google.connect(),
+  "google-save-property": () => google.saveProperty(),
+  "google-sa-trigger": () => $("#google-sa-file")?.click(),
+  "cloud-sync": () => run("cloud-sync", api.cloud + "/sync", {}, "Windy Lite 云端结果同步完成"),
+  "cloud-config": () => {
+    const bucket = ($("#cloud-bucket")?.value || "").trim();
+    const panelUrl = ($("#cloud-panel-url")?.value || "").trim();
+    return run("cloud-config", api.cloud + "/config", { bucket, panelUrl }, "Windy Lite 云端配置已保存");
+  },
   "health-schedule": () => run("health-schedule", api.health + "/schedule", { enabled: !state.health?.enabled }, "站点与 SEO 定时设置已更新"),
   analytics: () => run("analytics", api.analytics + "/run", { dropThresholdPct: state.dropThreshold }, "GA4 / GSC 异常分析完成"),
   "analytics-schedule": () => run("analytics-schedule", api.analytics + "/schedule", { enabled: !state.analytics?.enabled }, "GA4 / GSC 定时设置已更新"),
@@ -444,6 +460,8 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("input", ({ target }) => {
   if (target.id === "ga-property") state.google.property = target.value;
+  if (target.id === "cloud-bucket") state.cloudBucketDraft = target.value;
+  if (target.id === "cloud-panel-url") state.cloudPanelDraft = target.value;
   if (target.id === "product-watchlist") {
     state.productDraft = target.value;
     const unsaved = target.value.trim() !== (state.health?.productWatchlist || []).join("\n");
@@ -452,6 +470,12 @@ document.addEventListener("input", ({ target }) => {
   }
 });
 document.addEventListener("change", ({ target }) => {
+  if (target.id === "google-sa-file") {
+    const file = target.files?.[0];
+    target.value = "";
+    if (file) google.uploadServiceAccount(file);
+  }
+  if (target.id === "cloud-kind") { state.cloudKind = target.value; render(); }
   if (target.id === "gsc-site") google.load(target.value);
   if (target.id === "product-site") { state.productSite = target.value; render(); }
   if (target.id === "product-filter") { state.productFilter = target.value; render(); }

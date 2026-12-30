@@ -49,6 +49,7 @@ function setup(overrides = {}) {
       preview: async () => ({ mode: "product-delisting-preview" }),
       submit: async () => ({ mode: "product-delisting-submit" })
     },
+    umpDownloadCenter: overrides.umpDownloadCenter,
     logLine: (logs, message) => logs.push(message)
   });
   return { routes, calls };
@@ -286,4 +287,71 @@ test("single-product publishing routes accept a single combined Website workbook
   });
   assert.equal(nonCombinedSingle.statusCode, 400);
   assert.match(nonCombinedSingle.body.error, /语言包 Datasheet/);
+});
+
+test("selected revision auto-skips ump-datasheet when no UMP file is uploaded and runs it when provided", async () => {
+  const umpCalls = [];
+  const { routes } = setup({
+    previewContentSync: async () => ({ readyCount: 1, results: [{ status: "ready", site: { siteCode: "de" } }] }),
+    umpDownloadCenter: {
+      previewDatasheetReplacement: async (args) => {
+        umpCalls.push(["preview", args]);
+        return {
+          mode: "ump-datasheet-preview",
+          readyCount: 1,
+          record: { downloadId: "99", title: args.productName },
+          fingerprint: "ump-fp-1",
+          results: [{ status: "ready", downloadId: "99" }]
+        };
+      },
+      submitDatasheetReplacement: async (args) => {
+        umpCalls.push(["submit", args]);
+        return { mode: "ump-datasheet-submit", completedCount: 1, results: [{ status: "completed" }] };
+      }
+    }
+  });
+
+  // 1. Default scopes (content-sync + ump-datasheet) with NO UMP file -> auto-skips UMP cleanly!
+  const skippedUmp = await invoke(routes.get("/api/product-revision/selected-preview"), {
+    body: {
+      productName: "DL20FVS Plus",
+      revisionOperations: JSON.stringify(["content-sync", "ump-datasheet"]),
+      targetsJson: JSON.stringify(["de"])
+    },
+    files: {}
+  });
+  assert.equal(skippedUmp.statusCode, 200);
+  assert.equal(umpCalls.length, 0);
+  assert.equal(skippedUmp.body.result.stages.find((s) => s.id === "ump-datasheet")?.skipped, true);
+  assert.equal(skippedUmp.body.result.readyCount, 1);
+
+  // 2. Only ump-datasheet WITH file and NO mall targets -> previews & submits UMP directly!
+  const onlyUmpPreview = await invoke(routes.get("/api/product-revision/selected-preview"), {
+    body: {
+      productName: "DL20FVS Plus",
+      revisionOperations: JSON.stringify(["ump-datasheet"]),
+      targetsJson: JSON.stringify([])
+    },
+    files: { umpDatasheetFile: [{ path: "dl20.pdf", originalname: "dl20.pdf" }] }
+  });
+  assert.equal(onlyUmpPreview.statusCode, 200);
+  assert.equal(onlyUmpPreview.body.result.readyCount, 1);
+  assert.equal(umpCalls[0][0], "preview");
+
+  const onlyUmpSubmit = await invoke(routes.get("/api/product-revision/selected-submit"), {
+    body: {
+      productName: "DL20FVS Plus",
+      revisionOperations: JSON.stringify(["ump-datasheet"]),
+      targetsJson: JSON.stringify([]),
+      skipReadbackVerification: "1",
+      expectedOperations: JSON.stringify({
+        "ump-datasheet": { downloadId: "99", expectedFingerprint: "ump-fp-1" }
+      })
+    },
+    files: { umpDatasheetFile: [{ path: "dl20.pdf", originalname: "dl20.pdf" }] }
+  });
+  assert.equal(onlyUmpSubmit.statusCode, 200);
+  assert.equal(umpCalls[1][0], "submit");
+  assert.equal(umpCalls[1][1].downloadId, "99");
+  assert.equal(umpCalls[1][1].skipReadbackVerification, "1");
 });

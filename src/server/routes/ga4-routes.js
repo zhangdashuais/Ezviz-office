@@ -16,6 +16,8 @@ function registerGa4Routes(app, { feature }) {
   app.post("/api/gsc/query", send((req) => feature.querySearchConsole(req.body || {})));
 
   app.post("/api/ga4/oauth/client", send((req) => feature.saveOAuthClient(req.body?.client ?? req.body)));
+  app.post("/api/ga4/service-account", send((req) => feature.saveServiceAccount(req.body?.serviceAccount ?? req.body, req.body?.propertyId)));
+  app.post("/api/ga4/property", send((req) => feature.savePropertyId(req.body?.propertyId)));
   app.post("/api/ga4/oauth/start", send((req) => feature.start({ propertyId: req.body?.propertyId, purpose: req.body?.purpose })));
 
   app.get("/api/ga4/oauth/callback", sendHtml(async (req) => {

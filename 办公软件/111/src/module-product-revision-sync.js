@@ -24,7 +24,16 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
   const languageDatasheetInput = byId("revisionSyncLanguageDatasheet");
   const contentSyncAlbumImageInput = byId("revisionContentSyncAlbumImage");
   const contentSyncAlbumImageLabel = byId("revisionContentSyncAlbumImageLabel");
+  const specAiInstructionInput = byId("revisionSpecAiInstruction");
+  const specAiInstructionLabel = byId("revisionSpecAiInstructionLabel");
+  const specAiHelp = byId("revisionSpecAiHelp");
+  const umpDatasheetInput = byId("revisionUmpDatasheetFile");
+  const umpDatasheetLabel = byId("revisionUmpDatasheetFileLabel");
+  const umpCoverInput = byId("revisionUmpCoverFile");
+  const umpCoverLabel = byId("revisionUmpCoverFileLabel");
+  const umpHelp = byId("revisionUmpHelp");
   const targetsElement = byId("revisionSyncTargets");
+  const autoSelectLiveButton = byId("revisionSyncAutoSelectLive");
   const selectMatchedButton = byId("revisionSyncSelectMatched");
   const clearTargetsButton = byId("revisionSyncClearTargets");
   const selectedCountElement = byId("revisionSyncSelectedCount");
@@ -116,9 +125,14 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     ? scopeInputs.filter((input) => input.checked).map((input) => input.value)
     : [];
   const includesDetails = () => revisionOperations().includes("content-sync");
+  const includesSpecAiPatch = () => revisionOperations().includes("spec-ai-patch");
+  const includesUmpDatasheet = () => revisionOperations().includes("ump-datasheet");
+  const hasUmpFiles = () => Boolean(umpDatasheetInput?.files?.length || umpCoverInput?.files?.length);
+  const mallRevisionOperations = () => revisionOperations().filter((op) => op !== "ump-datasheet");
+  const needsMallTargets = () => !isRevision() || mallRevisionOperations().length > 0;
   const needsSpecification = () => isPublishing() || revisionOperations().includes("specification-only");
   const needsLanguagePackage = () => isPublishing() || revisionOperations().includes("language-only");
-  const isContentSync = () => includesDetails() && revisionOperations().length === 1;
+  const isContentSync = () => includesDetails() && mallRevisionOperations().length === 1 && !hasUmpFiles();
 
   function setStatus(message, type) {
     statusElement.textContent = message;
@@ -141,9 +155,15 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     const direct = isContentSync() && !contentSyncAlbumImageInput.files.length;
     executeButton.hidden = !direct || Boolean(validatedPreview);
     submitButton.hidden = direct && !validatedPreview;
-    if (isContentSync()) {
+    if (isRevision() && !needsMallTargets()) {
+      targetsHelp.textContent = hasUmpFiles()
+        ? "仅执行 UMP Datasheet 替换时直接按产品名操作海外支持下载中心，无需勾选国家站点。请先预览确认。"
+        : "未上传 UMP Datasheet 或图标文件；按默认规则此步骤将自动跳过，不修改下载中心。";
+    } else if (isContentSync()) {
       targetsHelp.textContent = !contentSyncAlbumImageInput.files.length
-        ? "直接同步会用国际站同名产品的 Overview 覆盖所选站点，跳过相同或缺失的产品。也可先预览差异再确认。"
+        ? (includesUmpDatasheet()
+            ? "未上传 UMP 文件时将自动跳过 UMP 替换，可直接用国际站 Overview 覆盖所选站点；也可先预览差异再确认。"
+            : "直接同步会用国际站同名产品的 Overview 覆盖所选站点，跳过相同或缺失的产品。也可先预览差异再确认。")
         : "已选择高清图。请先预览 Overview 和相册变更，再确认同步。";
     }
   }
@@ -617,11 +637,14 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
   function inputSignature(targets) {
     const { file, languageDatasheet } = resolvedSingleFiles();
     const contentSyncAlbumImage = contentSyncAlbumImageInput.files?.[0];
+    const umpDatasheet = umpDatasheetInput?.files?.[0];
+    const umpCover = umpCoverInput?.files?.[0];
     return JSON.stringify({
       operation: operationSelect.value,
       revisionOperations: revisionOperations(),
       productName: productNameInput.value.trim(),
       delistProducts: delistProductsInput.value.trim(),
+      specAiInstruction: includesSpecAiPatch() ? String(specAiInstructionInput?.value || "").trim() : "",
       file: file ? [file.name, file.size, file.lastModified] : null,
       languageDatasheet: languageDatasheet
         ? [languageDatasheet.name, languageDatasheet.size, languageDatasheet.lastModified]
@@ -629,6 +652,8 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       contentSyncAlbumImage: contentSyncAlbumImage
         ? [contentSyncAlbumImage.name, contentSyncAlbumImage.size, contentSyncAlbumImage.lastModified]
         : null,
+      umpDatasheet: umpDatasheet ? [umpDatasheet.name, umpDatasheet.size, umpDatasheet.lastModified] : null,
+      umpCover: umpCover ? [umpCover.name, umpCover.size, umpCover.lastModified] : null,
       combinedWorkbookDetection: true,
       forceTranslationOverwrite: forceTranslationOverwriteInput.checked,
       bindProductSupport: bindProductSupportInput.checked,
@@ -659,15 +684,19 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     if (!isBatchPublishing() && needsLanguagePackage() && !languageDatasheet) {
       throw new Error("请上传语言包 Datasheet。");
     }
-    const targets = selectedTargets();
-    if (!targets.length) throw new Error("请至少勾选一个目标站点。");
+    if (isRevision() && includesSpecAiPatch() && !String(specAiInstructionInput?.value || "").trim()) {
+      throw new Error("请填写 Specification 局部修订指令。");
+    }
+    const mallTargetsNeeded = needsMallTargets();
+    const targets = mallTargetsNeeded ? selectedTargets() : [];
+    if (mallTargetsNeeded && !targets.length) throw new Error("请至少勾选一个目标站点。");
     const form = new FormData();
     form.append("targetsJson", JSON.stringify(targets));
     if (isRevision()) form.append("revisionOperations", JSON.stringify(scopes));
     if (isPublishing() && syncLaunchingPlanInput) form.append("syncLaunchingPlan", syncLaunchingPlanInput.checked ? "1" : "0");
     if (isRevision() && needsLanguagePackage() && redOnlyLanguageInput?.checked) form.append("redOnlyLanguage", "1");
     if (isRevision() && needsSpecification() && redOnlySpecInput?.checked) form.append("redOnlySpec", "1");
-    if ((isPublishing() || needsSpecification() || needsLanguagePackage()) && skipReadbackInput?.checked) {
+    if ((isPublishing() || isRevision()) && skipReadbackInput?.checked) {
       form.append("skipReadbackVerification", "1");
     }
     if (isBatchPublishing()) {
@@ -695,6 +724,13 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       form.append("productName", productName);
       const albumImage = contentSyncAlbumImageInput.files?.[0];
       if (includesDetails() && albumImage) form.append("productAlbumImage", albumImage);
+      if (includesSpecAiPatch()) form.append("specAiInstruction", String(specAiInstructionInput?.value || "").trim());
+      if (includesUmpDatasheet()) {
+        const umpDatasheet = umpDatasheetInput?.files?.[0];
+        const umpCover = umpCoverInput?.files?.[0];
+        if (umpDatasheet) form.append("umpDatasheetFile", umpDatasheet);
+        if (umpCover) form.append("umpCoverFile", umpCover);
+      }
       if (needsSpecification()) form.append("specExcel", file);
       if (needsLanguagePackage()) form.append("languageDatasheet", languageDatasheet);
       if (isSinglePublishing()) {
@@ -725,27 +761,87 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     return `/api/product-revision/selected-${action}`;
   }
 
+  function specAiPatchLines(result, submitting) {
+    const lines = [
+      submitting ? "AI 局部改 Specification 执行结果" : "AI 局部改 Specification 预览（尚未保存）",
+      `产品：${result.productName}`,
+      submitting
+        ? `目标 ${result.targetCount}：成功 ${result.completedCount}，待核验 ${result.unverifiedCount || 0}，无变化 ${result.noChangeCount}，跳过 ${result.skippedCount}，失败 ${result.failedCount}`
+        : `目标 ${result.targetCount}：待执行 ${result.readyCount}，无变化 ${result.noChangeCount}，跳过 ${result.skippedCount}，失败 ${result.failedCount}`,
+      ""
+    ];
+    (result.results || []).forEach((item) => {
+      const label = item.status === "ready" ? "待执行"
+        : item.status === "completed" ? (item.readbackSkipped || result.skipReadbackVerification ? "成功（已跳过回读核验）" : "成功并回读通过")
+          : item.status === "saved-unverified" ? "已保存待核验"
+            : item.status === "no-change" ? "无需修改"
+              : item.status === "skipped" ? "跳过" : "失败";
+      lines.push(`- ${item.site.name} (${item.site.siteCode}) | ${label}${item.error ? ` | ${item.error}` : ""}`);
+      if (item.note) lines.push(`  · 说明：${item.note}`);
+      (item.operations || []).forEach((op) => {
+        lines.push(`  · [${op.type === "delete" ? "删除" : "替换"}] ${op.summary || ""}`);
+      });
+      window.contentSyncReport.appendChanges(lines, item.specificationChanges, "Specification");
+    });
+    return lines;
+  }
+
+  function umpDatasheetLines(result, submitting) {
+    const lines = [
+      submitting ? "UMP Datasheet 替换结果" : "UMP Datasheet 替换预览（尚未保存）",
+      `产品：${result.productName || ""}`
+    ];
+    if (result.skipped) {
+      lines.push(`- 已跳过：${result.reason || "未上传 UMP 文件"}`);
+      return lines;
+    }
+    (result.results || []).forEach((item) => {
+      const label = item.status === "ready" ? "待替换"
+        : item.status === "completed" ? (item.readbackSkipped || result.skipReadbackVerification ? "成功（已跳过回读核验）" : "成功并回读通过")
+          : item.status === "skipped" ? "已跳过" : "失败";
+      lines.push(`- ${item.title || "UMP Datasheet"} | ${label}${item.error ? ` | ${item.error}` : ""}`);
+      if (item.downloadId) lines.push(`  · Download ID：${item.downloadId}`);
+      if (item.datasheetFileName || item.afterDirect) {
+        lines.push(`  · Datasheet (direct)：${item.beforeDirect || item.currentDirect || "（空）"} → ${item.afterDirect || `待上传 ${item.datasheetFileName}`}`);
+      }
+      if (item.coverFileName || item.afterCover) {
+        lines.push(`  · 图标 (cover)：${item.beforeCover || item.currentCover || "（空）"} → ${item.afterCover || `待上传 ${item.coverFileName}`}`);
+      }
+    });
+    return lines;
+  }
+
   function renderProductResult(data, submitting) {
     if (data.result.stages) {
       const revisionLines = submitting ? submitLines : previewLines;
-      const lines = data.result.stages.flatMap(({ label, id, result, error, skipped }) => {
+      const lines = data.result.stages.flatMap(({ label, id, result, error, skipped, reason }) => {
         if (error) return [`${label}失败：${error}`, ""];
-        if (skipped) return [`${label}：没有待执行的站点。`, ""];
-        return [
-          ...(id === "content-sync" ? window.contentSyncReport.contentSyncLines(result) : revisionLines(result)),
-          ""
-        ];
+        if (skipped) return [`${label}：${reason || "没有待执行的站点。"}`, ""];
+        if (id === "content-sync") return [...window.contentSyncReport.contentSyncLines(result), ""];
+        if (id === "spec-ai-patch") return [...specAiPatchLines(result, submitting), ""];
+        if (id === "ump-datasheet") return [...umpDatasheetLines(result, submitting), ""];
+        return [...revisionLines(result), ""];
       });
-      const results = data.result.stages.flatMap(({ label, result }) => (result?.results || [])
-        .map((item) => ({ ...item, title: `${label} · ${item.site.name} (${item.site.siteCode})` })));
+      const results = data.result.stages.flatMap(({ label, result, skipped, reason }) => {
+        if (skipped && !result?.results?.length) {
+          return [{ status: "skipped", title: label, reason: reason || "已跳过" }];
+        }
+        return (result?.results || []).map((item) => ({
+          ...item,
+          title: item.site
+            ? `${label} · ${item.site.name} (${item.site.siteCode})`
+            : (item.title || label)
+        }));
+      });
       showLines(lines, data);
       window.contentSyncReport?.renderVisualReport?.(visualReportElement, { results });
       return;
     }
     if (isBatchPublishing()) submitting ? renderBatchSubmit(data) : renderBatchPreview(data);
     else if (isDelisting()) renderDelisting(data);
-    else if (isContentSync()) showLines(window.contentSyncReport.contentSyncLines(data.result), data);
-    else showLines((submitting ? submitLines : previewLines)(data.result), data);
+    else if (data.result.mode?.startsWith("product-content-sync-") || isContentSync()) {
+      showLines(window.contentSyncReport.contentSyncLines(data.result), data);
+    } else showLines((submitting ? submitLines : previewLines)(data.result), data);
     window.contentSyncReport?.renderVisualReport?.(visualReportElement, data.result);
     appendPublishingReviewList(data.result);
   }
@@ -1111,8 +1207,41 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       if (!response.ok || !data.ok) throw new Error(data.error || "站点加载失败");
       sites = (data.sites || []).filter((site) => site.enabled !== false);
       renderTargets();
+      applyWorkbenchPrefill();
     } catch (error) {
       setStatus("站点加载失败：" + (error.message || error), "warn");
+    }
+  }
+
+  function applyWorkbenchPrefill() {
+    const prefill = window.__ezvizWorkbenchPrefill;
+    if (!prefill) return;
+    if (prefill.tool === "publish" && operationSelect.id === "revisionSyncOperation" && !prefill.appliedPublish) {
+      prefill.appliedPublish = true;
+      operationSelect.value = "publish-single";
+      updateModeUi();
+      if (prefill.product) productNameInput.value = prefill.product;
+      setStatus(
+        `已从监测告警自动预填单产品上架信息${prefill.product ? `（${prefill.product}）` : ""}，请上传 Spec + Datasheet 后先预览。`,
+        "ok"
+      );
+    } else if (prefill.tool === "revision" && operationSelect.id === "globalRevisionOperation" && !prefill.appliedRevision) {
+      prefill.appliedRevision = true;
+      operationSelect.value = "revision";
+      updateModeUi();
+      if (prefill.product) productNameInput.value = prefill.product;
+      if (prefill.site) {
+        const row = targetRows().find((tr) => String(tr.dataset.siteCode || "").toLowerCase() === prefill.site);
+        if (row) {
+          const cb = row.querySelector(".revision-target-check");
+          if (cb) cb.checked = true;
+          updateSelectedCount();
+        }
+      }
+      setStatus(
+        `已从监测告警自动预填修订产品${prefill.product ? `「${prefill.product}」` : ""}${prefill.site ? `与目标站点 ${prefill.site}` : ""}，请核对修订项目后预览。`,
+        "ok"
+      );
     }
   }
 
@@ -1126,6 +1255,9 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     const scopes = revisionOperations();
     const specification = needsSpecification();
     const languagePackage = needsLanguagePackage();
+    const specAiPatch = includesSpecAiPatch();
+    const umpDatasheet = includesUmpDatasheet();
+    const mallTargetsNeeded = needsMallTargets();
     if (revisionScopes) revisionScopes.hidden = !revision;
     form.hidden = common || datasheet || (revision && !scopes.length);
     if (commonPartPanel) commonPartPanel.hidden = !common;
@@ -1135,7 +1267,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     syncDescription.textContent = ({
       "publish-batch": "从本地文件夹识别多个产品，只显示 Specification 状态为 OK 的站点，再逐站执行国际站复制、Product Description 翻译、Overview/Specification 和语言包更新；英文站点直接使用 Datasheet 英文原文列。",
       "publish-single": "支持分别上传 Spec 和 Datasheet，也支持直接上传 1 份含 Spec 和 Datasheet 双工作表的欧洲 Website 合并文档（传到任意一个文件框即可自动拆分识别并回填产品名）；只显示 Specification 状态为 OK 的语言列，英文站点直接使用 Datasheet 英文原文列，再逐站预览并上架。",
-      revision: "选择修订项目和目标站点，一次预览、一次确认。同步 Details 时，使用国际站同名产品的 PC Details Overview。",
+      revision: "选择修订项目和目标站点，一次预览、一次确认。默认勾选「替换 UMP Datasheet」，未上传 UMP 文件时自动跳过；支持 Details 跳过回读、AI 多语种局部改 Specification 与一键勾选已上线站点。",
       delist: "关闭 Searchable，并将 Type of listing 设为 No Set Uptime。"
     })[currentMode()];
     folderLabel.hidden = !batch;
@@ -1144,6 +1276,17 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     productNameInput.hidden = batch || delist;
     excelLabel.hidden = excelInput.hidden = batch || !specification;
     languageDatasheetLabel.hidden = languageDatasheetInput.hidden = batch || !languagePackage;
+    if (specAiInstructionLabel && specAiInstructionInput) {
+      specAiInstructionLabel.hidden = specAiInstructionInput.hidden = !(revision && specAiPatch);
+    }
+    if (specAiHelp) specAiHelp.hidden = !(revision && specAiPatch);
+    if (umpDatasheetLabel && umpDatasheetInput) {
+      umpDatasheetLabel.hidden = umpDatasheetInput.hidden = !(revision && umpDatasheet);
+    }
+    if (umpCoverLabel && umpCoverInput) {
+      umpCoverLabel.hidden = umpCoverInput.hidden = !(revision && umpDatasheet);
+    }
+    if (umpHelp) umpHelp.hidden = !(revision && umpDatasheet);
     excelLabel.textContent = isSinglePublishing()
       ? "Specification / 欧洲 Website 合并表"
       : "Specification 翻译 Excel";
@@ -1168,7 +1311,12 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     if (syncLaunchingPlanLabel) syncLaunchingPlanLabel.hidden = !isPublishing();
     if (redOnlyLanguageLabel) redOnlyLanguageLabel.hidden = !(revision && languagePackage);
     if (redOnlySpecLabel) redOnlySpecLabel.hidden = !(revision && specification);
-    if (skipReadbackLabel) skipReadbackLabel.hidden = !(specification || languagePackage);
+    if (skipReadbackLabel) skipReadbackLabel.hidden = !(isPublishing() || (revision && scopes.length > 0));
+    if (autoSelectLiveButton) autoSelectLiveButton.hidden = !(revision && mallTargetsNeeded);
+    selectMatchedButton.hidden = !mallTargetsNeeded;
+    clearTargetsButton.hidden = !mallTargetsNeeded;
+    selectedCountElement.hidden = !mallTargetsNeeded;
+    targetsElement.hidden = !mallTargetsNeeded;
     languageHelp.textContent = revision
       ? [
           specification ? "Specification 项会更新规格内容和 Custom Page Name。" : "",
@@ -1176,12 +1324,16 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
         ].filter(Boolean).join(" ")
       : "上架时下载目标站当前总语言包，英文站点使用 Datasheet 第 2 列英文原文，默认填充空译文并保留已有译文；上传后回读验证。";
     targetsHeading.textContent = delist ? "下架目标站点"
+      : !mallTargetsNeeded ? "UMP 下载中心替换（无需勾选国家商城站点）"
       : isContentSync() ? "Details 同步目标站点"
         : specification && languagePackage ? "目标站点与两份 Excel 的语言列"
-          : specification ? "目标站点与 Specification 语言列" : "目标站点与 Datasheet 译文列";
+          : specification ? "目标站点与 Specification 语言列"
+            : languagePackage ? "目标站点与 Datasheet 译文列" : "目标站点";
     targetsHelp.textContent = delist
       ? "选择需要下架的站点。每个产品、每个站点都会独立预览、保存和回读。"
-      : "选择目标站点，核对所选修订项目对应的语言列。";
+      : !mallTargetsNeeded
+        ? "仅执行 UMP Datasheet 替换时直接按产品名操作海外支持下载中心，无需勾选国家站点。"
+        : "选择目标站点（可点击上方「自动勾选已上线站点」），核对所选修订项目对应的语言列。";
     previewButton.textContent = batch ? "预览批量上架（不复制）"
       : isSinglePublishing() ? "预览单产品上架（不复制）"
         : delist ? "预览下架（不保存）" : "预览修订（不保存）";
@@ -1195,6 +1347,9 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
   scopeInputs.forEach((input) => input.addEventListener("change", updateModeUi));
   productNameInput.addEventListener("input", invalidatePreview);
   contentSyncAlbumImageInput.addEventListener("change", invalidatePreview);
+  specAiInstructionInput?.addEventListener("input", invalidatePreview);
+  umpDatasheetInput?.addEventListener("change", () => invalidatePreview(true));
+  umpCoverInput?.addEventListener("change", () => invalidatePreview(true));
   forceTranslationOverwriteInput.addEventListener("change", () => {
     const shouldRefreshPreview = Boolean(validatedPreview) && isPublishing();
     invalidatePreview(true);
@@ -1279,6 +1434,44 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     }
   });
 
+  autoSelectLiveButton?.addEventListener("click", async () => {
+    const productName = productNameInput.value.trim();
+    if (!productName) {
+      setStatus("请先填写产品名称，再搜索已上线站点。", "warn");
+      productNameInput.focus();
+      return;
+    }
+    autoSelectLiveButton.disabled = true;
+    setStatus(`正在搜索「${productName}」已上线官网站点...`);
+    try {
+      const form = new FormData();
+      form.append("productName", productName);
+      const data = await postForm("/api/product-availability/search", form);
+      const matched = (data.result?.results || []).filter((item) => item.status === "matched");
+      const matchedCodes = new Set(matched.map((item) => String(item.site?.siteCode || "").toLowerCase()));
+      let selected = 0;
+      targetRows().forEach((row) => {
+        const checkbox = row.querySelector(".revision-target-check");
+        if (!checkbox) return;
+        const code = String(row.dataset.siteCode || "").toLowerCase();
+        const shouldCheck = matchedCodes.has(code) && selected < maxTargets;
+        checkbox.checked = shouldCheck;
+        if (shouldCheck) selected += 1;
+      });
+      invalidatePreview(true);
+      updateSelectedCount();
+      const failedCount = Number(data.result?.failedCount || 0);
+      setStatus(
+        `已自动勾选 ${selected} 个已上线站点（官网共命中 ${matched.length} 个${includesDetails() && matchedCodes.has("hq") ? "，已自动排除国际站 hq" : ""}${failedCount ? `，${failedCount} 个站点查询失败` : ""}）。`,
+        selected && !failedCount ? "ok" : "warn"
+      );
+    } catch (error) {
+      setStatus(`搜索已上线站点失败：${error.message || error}`, "warn");
+    } finally {
+      autoSelectLiveButton.disabled = false;
+    }
+  });
+
   selectMatchedButton.addEventListener("click", () => {
     selectAllExecutableTargets();
   });
@@ -1305,7 +1498,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       const request = buildForm();
       setStatus("正在执行只读预览，不会复制或保存产品...");
       const data = await postForm(productEndpoint("preview"), request.form);
-      if (request.signature !== inputSignature(selectedTargets())) {
+      if (request.signature !== inputSignature(needsMallTargets() ? selectedTargets() : [])) {
         setStatus("输入已改变，请重新预览。", "warn");
         return;
       }
@@ -1335,8 +1528,10 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       const request = buildForm();
       const targetCount = selectedTargets().length;
       const productName = productNameInput.value.trim();
+      const skipNote = skipReadbackInput?.checked ? "（已勾选跳过保存后回读核验）" : "";
+      const umpNote = includesUmpDatasheet() ? "；未上传 UMP 文件，将自动跳过 UMP 替换" : "";
       const confirmed = window.confirm(
-        `将直接把国际站「${productName}」的 PC Details → Overview 同步覆盖到 ${targetCount} 个所选站点（跳过相同或不存在的站点），不修改 Specifications 与语言包。确认直接执行？`
+        `将直接把国际站「${productName}」的 PC Details → Overview 同步覆盖到 ${targetCount} 个所选站点（跳过相同或不存在的站点）${skipNote}${umpNote}，不修改 Specifications 与语言包。确认直接执行？`
       );
       if (!confirmed) return;
       return runSubmission(request, "execute");
@@ -1366,14 +1561,27 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
         ));
       } else if (isRevision()) {
         extra.expectedOperations = JSON.stringify(Object.fromEntries(
-          (validatedPreview?.stages || []).map(({ id, result }) => {
+          (validatedPreview?.stages || []).map(({ id, result, skipped, reason }) => {
+            if (id === "ump-datasheet") {
+              return [id, skipped || result?.skipped || !result?.readyCount
+                ? { skipped: true, reason: reason || result?.reason || "未上传 UMP 文件，已跳过。" }
+                : {
+                    skipped: false,
+                    downloadId: result.record?.downloadId || result.results?.[0]?.downloadId || "",
+                    expectedFingerprint: result.fingerprint || ""
+                  }];
+            }
             const ready = (result?.results || []).filter((item) => item.status === "ready");
             const fingerprints = (read) => Object.fromEntries(ready.map((item) => [item.site.siteCode, read(item)]));
             return [id, {
               readySites: ready.map((item) => item.site.siteCode),
               expectedSourceFingerprint: result?.source?.fingerprint,
-              expectedTargetFingerprints: id === "content-sync" ? fingerprints((item) => item.fingerprint) : undefined,
-              expectedSpecificationTargetFingerprints: id === "specification-only" ? fingerprints((item) => item.fingerprint) : undefined,
+              expectedTargetFingerprints: (id === "content-sync" || id === "spec-ai-patch")
+                ? fingerprints((item) => item.fingerprint) : undefined,
+              expectedSpecificationTargetFingerprints: id === "specification-only"
+                ? fingerprints((item) => item.fingerprint) : undefined,
+              plannedOperationsBySite: id === "spec-ai-patch"
+                ? Object.fromEntries(ready.map((item) => [item.site.siteCode, item.operations || []])) : undefined,
               expectedWorkbookFingerprint: result?.workbook?.fingerprint,
               expectedLanguageDatasheetFingerprint: result?.languageDatasheet?.fingerprint,
               expectedLanguagePackageFingerprints: id === "language-only"
@@ -1417,7 +1625,9 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
         ? `将执行 ${validatedPreview.readyCount} 项下架：取消 Searchable，并把 Type of listing 改为 No Set Uptime。确认继续？`
         : `将修订「${validatedPreview.productName}」的预览通过项目：${validatedPreview.stages
           .filter(({ result }) => result?.readyCount)
-          .map(({ label, result }) => `${label}（${result.readyCount} 个站点）`)
+          .map(({ id, label, result }) => id === "ump-datasheet"
+            ? `${label}（ID ${result.record?.downloadId || "1 条记录"}）`
+            : `${label}（${result.readyCount} 个站点）`)
           .join("、")}。确认继续？`);
     if (!confirmed) return;
     await runSubmission(request, "submit");

@@ -193,6 +193,7 @@ function createSystemHealthMonitor(options = {}) {
       ["live", "category-live-sync", "分类页 Live 回填"],
       ["health", "site-health-seo", "站点可用性 / SSL / SEO"],
       ["analytics", "ga4-gsc-anomaly", "GA4 / GSC 流量与索引预警"],
+      ["windyCloud", "windy-cloud-sync", "Windy Lite 云端待办同步"],
     ].filter(([name]) => monitors[name]).map(([name, key, label]) => {
       const status = monitors[name].getState();
       const intervalMs = name === "live" ? planInterval : status.intervalMs;

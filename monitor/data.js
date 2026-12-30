@@ -1,5 +1,8 @@
+import { buildLocalFixAction } from "./workbench-links.js";
+
 export const api = {
   sheets: "/api/monitor/alert-sheets",
+  cloud: "/api/monitor/windy-cloud",
   live: "/api/monitor/category-live-sync",
   plan: "/api/monitor/launching-plan",
   quota: "/api/monitor/quota",
@@ -28,6 +31,7 @@ export async function request(path, data) {
 }
 
 export const sources = {
+  cloud: [api.cloud + "/status", "cloud", "Windy 云端待办"],
   live: [api.live + "/status", "sync", "Live 巡查"],
   plan: [api.plan + "/status", "monitor", "上线计划"],
   quota: [api.quota, "quota", "AI 额度"],
@@ -81,7 +85,7 @@ export function planId(item) {
 }
 
 export function collectAlerts(state) {
-  const { plan, quota, health, analytics, system } = state;
+  const { plan, cloud, quota, health, analytics, system } = state;
   const alerts = (plan?.lastResult?.issues || []).map((item) => ({
     id: planId(item),
     syncSheet: true,
@@ -91,7 +95,21 @@ export function collectAlerts(state) {
     detail: `${item.sheetTitle} · 第 ${item.rowNumber} 行 · 上线时间 ${item.launchTime || "未填写"} · 翻译已返还 · ${item.pageStatusDisplay}`,
     url: item.sheetUrl,
     link: "定位表格",
+    fixAction: buildLocalFixAction("plan", item),
   }));
+  for (const item of cloud?.lastResult?.alerts || []) {
+    alerts.push({
+      id: item.id,
+      page: "cloud",
+      severity: item.severity || "medium",
+      title: item.title,
+      tag: [item.taskTitle, item.site].filter(Boolean).join(" · "),
+      detail: item.detail || `${item.taskTitle}（Windy Lite 云端发现）`,
+      url: item.url || item.taskUrl,
+      link: item.url ? "打开源链接" : "查看 Windy",
+      fixAction: item.fixAction || null,
+    });
+  }
   for (const item of plan?.lastResult?.reverseIssues || []) {
     alerts.push({
       id: `plan-rev::${item.sheetTitle}::${item.rowNumber}::${item.type}`,
@@ -115,6 +133,7 @@ export function collectAlerts(state) {
       detail: item.reason,
       url: item.url,
       link: item.grouped ? "查看示例产品" : "访问页面",
+      fixAction: buildLocalFixAction(item.category === "product-tdk" ? "products" : "health", item),
     });
   }
   for (const item of analytics?.lastResult?.issues || []) {
@@ -128,6 +147,7 @@ export function collectAlerts(state) {
       detail: item.reason,
       url: item.url,
       link: "查看页面",
+      fixAction: buildLocalFixAction("analytics", item),
     });
   }
   for (const check of system?.checks || []) {

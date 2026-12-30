@@ -22,7 +22,9 @@
       ["tab-text", "Languages", "翻译 多语言"],
       ["tab-pdf-upload", "FileUp", "PDF 上传"],
       ["tab-spec-upload", "FileText", "规格 参数表"],
-      ["tab-tdk-config", "Tags", "SEO 批量生成 商城提交"]
+      ["tab-ump-upload", "FileUp", "UMP Datasheet 下载中心 上传 替换 新增"],
+      ["tab-tdk-config", "Tags", "SEO 批量生成 商城提交"],
+      ["tab-template-organizer", "FileText", "Gemini Excel 信息模板 整理"]
     ]],
     ["globe", "产品与站点", [
       ["tab-product-revision-sync", "Files", "资料发布 批量修订"],
@@ -33,9 +35,10 @@
     ]],
     ["clock", "监测中心", [
       ["overview", "LayoutDashboard", "巡检", "监测总览"],
-      ["plan", "CalendarDays", "上线计划表", "上线计划监测"],
-      ["products", "SearchCheck", "SEO 巡检", "产品详情页 TDK"],
-      ["google", "Gauge", "流量 搜索 Google", "GA4 / GSC 看板"],
+      ["cloud", "Cloud", "Windy 云端待办 表格 官网 WTB", "Windy 云端待办"],
+      ["products", "SearchCheck", "SEO 巡检 TDK", "产品详情页 TDK"],
+      ["google", "Gauge", "流量 搜索 Google GA4 GSC", "GA4 / GSC 看板"],
+      ["plan", "CalendarDays", "上线计划表 备查", "上线计划（本地备查）"],
       ["alerts", "Bell", "消息 提醒", "告警中心"]
     ]]
   ];

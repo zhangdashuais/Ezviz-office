@@ -91,3 +91,43 @@ test("TASK_CANCELLED aborts preview and direct sync immediately instead of conti
   await assert.rejects(feature.executeContentSync(body, []), (err) => err.code === "TASK_CANCELLED");
   assert.deepEqual(visited, ["fr"]);
 });
+
+test("direct sync and normal submit support skipReadbackVerification without touching after.pcView", async () => {
+  const sites = ["hq", "fr"].map((siteCode) => ({ siteCode }));
+  const writes = [];
+  const feature = createContentSync({
+    getCampaignSites: () => sites,
+    readCampaignConfig: () => ({}),
+    validateRevisionRequest,
+    readSource: async () => ({
+      snapshot: { goodsId: "1", detail: { overview: "<p>New</p>", specifications: "keep" }, pcView: { customs: [] } }
+    }),
+    prepareSiteSession: async (site) => ({ page: site.siteCode }),
+    productExistsInCurrentSite: async () => ({ exists: true }),
+    readProductSnapshot: async () => ({
+      goodsId: "42", detail: { overview: "<p>Old</p>", specifications: "keep" }, pcView: { customs: [] }
+    }),
+    saveProductContentAndVerify: async (args) => {
+      writes.push(args);
+      return {
+        after: { goodsId: "42", editUrl: "" },
+        readback: { skipped: true, verification: { passed: true, detail: true } }
+      };
+    },
+    normalize: (v) => String(v || "").trim(),
+    contentSyncFingerprint,
+    contentSyncDifference,
+    contentSyncCustomFieldChanges
+  });
+
+  const result = await feature.executeContentSync({
+    productName: "DL20FVS Plus",
+    targets: [{ siteCode: "fr" }],
+    skipReadbackVerification: "1"
+  }, []);
+  assert.equal(result.completedCount, 1);
+  assert.equal(result.skipReadbackVerification, true);
+  assert.equal(result.results[0].readbackSkipped, true);
+  assert.equal(result.results[0].detail, "skipped-readback");
+  assert.equal(writes[0].skipReadbackVerification, true);
+});

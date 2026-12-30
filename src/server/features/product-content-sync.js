@@ -209,11 +209,17 @@ function createContentSync({
     };
   }
 
+  function isSkipReadback(body) {
+    return body?.skipReadbackVerification === true
+      || ["1", "true", "on"].includes(normalize(body?.skipReadbackVerification).toLowerCase());
+  }
+
   async function submitContentSync(body, productAlbumImageFile, logs, direct = false) {
     if (Array.isArray(productAlbumImageFile) && logs === undefined) {
       logs = productAlbumImageFile;
       productAlbumImageFile = null;
     }
+    const skipReadbackVerification = isSkipReadback(body);
     const request = contentSyncRequest(body);
     const source = await readSource(request, body, logs, { requireSpecifications: false });
     const albumImageSource = contentSyncAlbumImageSource(body, productAlbumImageFile);
@@ -270,24 +276,27 @@ function createContentSync({
               nextSpecificationFieldName: before.detail.specificationsFieldName,
               goodsId: before.goodsId,
               requireSpecificationField: false,
-              fillAdsProductTitle: false
+              fillAdsProductTitle: false,
+              skipReadbackVerification
             })
-          : { after: before, readback: { verification: { detail: true } } };
+          : { after: before, readback: { skipped: false, verification: { detail: true } } };
         overviewSaved = detailChanged;
         const albumSubmit = await submitContentSyncAlbum(
           target.site, request.productName, albumImageSource, body, logs
         );
         const albumFailed = Boolean(albumSubmit && albumSubmit.completedCount !== 1);
-        const customFieldChanges = contentSyncCustomFieldChanges(
-          before.pcView.customs, saved.after.pcView.customs
-        );
+        const readbackSkipped = Boolean(saved.readback?.skipped);
+        const customFieldChanges = readbackSkipped || !saved.after?.pcView?.customs
+          ? []
+          : contentSyncCustomFieldChanges(before.pcView.customs, saved.after.pcView.customs);
         results.push({
           status: customFieldChanges.length || albumFailed ? "completed-with-warning" : "completed",
+          readbackSkipped,
           site: target.site,
           productName: request.productName,
-          goodsId: saved.after.goodsId,
+          goodsId: saved.after?.goodsId || before.goodsId,
           overviewChanges: changes,
-          detail: saved.readback.verification.detail ? "passed" : "failed",
+          detail: readbackSkipped ? "skipped-readback" : (saved.readback.verification.detail ? "passed" : "failed"),
           album: albumImageSource ? (albumFailed ? "failed" : "passed") : "not-requested",
           albumError: albumFailed
             ? albumSubmit?.results?.[0]?.error || albumSubmit?.error || "Product Album 高清图替换失败。"
@@ -319,6 +328,7 @@ function createContentSync({
       mode: direct ? "product-content-sync-execute" : "product-content-sync-submit",
       productName: request.productName,
       sourceSite: request.sourceSite,
+      skipReadbackVerification,
       albumImageRequested: Boolean(albumImageSource),
       targetCount: results.length,
       completedCount: results.filter((item) => item.status === "completed").length,

@@ -14,6 +14,8 @@ import {
   warning,
 } from "./ui.js";
 import { api, groupMetrics, threshold, alertRoute } from "./data.js";
+import { cloudHero } from "./cloud-view.js";
+import { buildPublishFixAction } from "./workbench-links.js";
 
 import { quotaEmptyMessage, quotaVisual } from "./quota-view.js";
 
@@ -94,22 +96,25 @@ export function alertDetail(item) {
   return `<div class="alert-detail">
     ${alertGlyph(item)}<div><strong>${esc(item.title)} ${pill(item.tag)}</strong><p>${esc(item.detail)}</p></div></div>
     <div class="actions">
+      ${item.fixAction ? `<a class="btn primary" href="${esc(item.fixAction.href)}">${icon("Wrench", 15)}${esc(item.fixAction.label)}</a>` : ""}
       ${item.url ? external(item.url, item.link, "btn") : ""}
       ${Object.hasOwn(pages, item.page) ? `<a class="btn" href="#${esc(alertRoute(item))}">查看详情${icon("ArrowRight", 15)}</a>` : ""}
-      ${action("archive", item.archived ? "恢复提醒" : "标为已处理", item.archived ? "RotateCcw" : "Check", "btn primary", false, `data-index="${item.index}"`)}
+      ${action("archive", item.archived ? "恢复提醒" : "标为已处理", item.archived ? "RotateCcw" : "Check", item.fixAction ? "btn" : "btn primary", false, `data-index="${item.index}"`)}
     </div>`;
 }
 
 const ALERT_TYPE_ORDER = [
-  "plan",
-  "health",
+  "cloud",
   "products",
+  "health",
   "analytics",
+  "plan",
   "quota",
   "system",
 ];
 
 const ALERT_TYPE_TILES = {
+  cloud: "blue",
   plan: "teal",
   health: "emerald",
   products: "teal",
@@ -280,15 +285,19 @@ export function planPage(state) {
       "异常记录",
       rows.length
         ? table(
-            ["区域", "产品", "上线时间", "翻译返还", "页面状态", "表格位置"],
-            rows.map((item) => [
-              pill(item.sheetTitle),
-              esc(item.product),
-              esc(item.launchTime || "未填写"),
-              esc(item.translationReturned),
-              pill(item.pageStatusDisplay, "red"),
-              external(item.sheetUrl, `第 ${item.rowNumber} 行`),
-            ]),
+            ["区域", "产品", "上线时间", "翻译返还", "页面状态", "表格位置", "工作台处理"],
+            rows.map((item) => {
+              const fix = buildPublishFixAction({ siteName: item.sheetTitle, productName: item.product, from: "monitor-plan" });
+              return [
+                pill(item.sheetTitle),
+                esc(item.product),
+                esc(item.launchTime || "未填写"),
+                esc(item.translationReturned),
+                pill(item.pageStatusDisplay, "red"),
+                external(item.sheetUrl, `第 ${item.rowNumber} 行`),
+                `<a class="btn compact primary" href="${esc(fix.href)}">${icon("Wrench", 14)}${esc(fix.label)}</a>`,
+              ];
+            }),
           )
         : empty(result ? "当前范围内没有异常记录" : "等待首次监测"),
       filter + download,
@@ -403,7 +412,8 @@ export function quotaPage(state) {
 }
 
 function taskRows(state) {
-  const { plan, live, health, analytics, system, busy } = state;
+  const { cloud, plan, live, health, analytics, system, busy } = state;
+  const cloudSyncing = cloud?.running || busy.has("cloud-sync");
   const planBusy = running(state);
   const healthActive = health?.running || busy.has("health");
   const analyticsActive = analytics?.running || busy.has("analytics");
@@ -420,27 +430,34 @@ function taskRows(state) {
   const planStatus = planBusy
     ? pill("运行中", "blue")
     : plan?.enabled
-      ? pill("定时已开启", "green")
-      : pill("未开启定时");
-  return `<section><div class="section-heading"><h2>监测任务</h2></div><div class="card">
+      ? pill("本地定时开启", "green")
+      : pill("云端托管 · 手动备查");
+  return `<section><div class="section-heading"><h2>监测任务（方案 1 · 后台整改闭环）</h2></div><div class="card">
     ${row(
-      "plan",
-      "FileSpreadsheet",
-      "teal",
-      "上线计划监测",
-      plan
-        ? plan.enabled
-          ? `每 ${plan.intervalDays} 天 · 下次 ${time(plan.nextRunAt)}`
-          : "手动监测"
-        : "正在读取",
-      planStatus,
-      action(
-        "plan",
-        planBusy ? "运行中" : "立即运行",
-        "Play",
-        "btn compact",
-        planBusy || !plan || (plan.liveSyncEnabled && !live),
-      ),
+      "cloud",
+      "Cloud",
+      "blue",
+      "Windy Lite 云端待办",
+      cloud?.lastResult
+        ? `已同步 ${cloud.lastResult.activeTaskCount}/${cloud.lastResult.taskCount} 项云端任务 · 待办 ${cloud.lastResult.alertCount} 条（可一键改后台 ${cloud.lastResult.actionableCount} 条）`
+        : cloud?.authConnected
+          ? "直读 Windy Lite 私有结果桶，汇总表格/官网/WTB/GA4 告警"
+          : "请先在「GA4 / GSC 看板」配置 Service Account JSON",
+      cloudSyncing
+        ? pill("同步中", "blue")
+        : cloud?.lastStatus === "failed"
+          ? pill("同步异常", "red")
+          : cloud?.lastResult?.actionableCount
+            ? pill(`${cloud.lastResult.actionableCount} 条待改后台`, "amber")
+            : pill("24h 云端托管", "green"),
+      action("cloud-sync", cloudSyncing ? "同步中" : "同步云端", "RefreshCw", "btn compact", cloudSyncing || !cloud),
+    )}
+    ${row(
+      "products", "SearchCheck", "teal", "产品详情页 TDK",
+      health?.lastResult?.products
+        ? `已查 ${health.lastResult.products.length} 页 · ${health.lastResult.stats.productIssueCount} 页异常（支持一键去改 TDK）`
+        : "首页轮换抽查和重点关注清单，异常直达 TDK 配置",
+      healthActive ? pill("巡检中", "blue") : pill("随站点巡检"), "",
     )}
     ${row(
       "health",
@@ -460,35 +477,49 @@ function taskRows(state) {
       action("health", healthActive ? "巡检中" : "立即运行", "Play", "btn compact", healthActive || !health),
     )}
     ${row(
-      "products", "SearchCheck", "teal", "产品详情页 TDK",
-      health?.lastResult?.products
-        ? `已查 ${health.lastResult.products.length} 页 · ${health.lastResult.stats.productIssueCount} 页异常`
-        : "首页轮换抽查和重点关注清单",
-      healthActive ? pill("巡检中", "blue") : pill("随站点巡检"), "",
-    )}
-    ${row(
       "google", "Gauge", "indigo", "GA4 / GSC 看板",
-      "近 7 天的会话、浏览量与搜索表现",
-      expired ? pill("请重新授权", "amber") : pill(analytics?.auth?.connected ? "已配置授权" : "待授权"), "",
+      analytics?.auth?.authMode === "service-account"
+        ? `Service Account 免过期直连（${analytics.auth.serviceAccountEmail || "已配置"}）`
+        : "近 7 天的会话、浏览量与搜索表现（支持 Service Account 永不过期）",
+      expired ? pill("请重新授权", "amber") : analytics?.auth?.authMode === "service-account" ? pill("免过期已连", "green") : pill(analytics?.auth?.connected ? "已配置授权" : "待授权"), "",
     )}
     ${row(
       "analytics",
       "TrendingDown",
       "indigo",
-      "GA4 / GSC 预警",
+      "GA4 / GSC 预警（按需）",
       analytics?.lastResult?.note ? "上次分析数据不完整" : analytics?.lastResult
         ? analytics.lastResult.authStatus === "disconnected"
           ? "待连接 Google 授权"
           : `GA4 异常 ${analytics.lastResult.stats?.ga4IssueCount || 0} · GSC 异常 ${analytics.lastResult.stats?.gscIssueCount || 0}`
-        : "近 7 天对比前 7 天",
+        : "定时由云端 Windy 跑；本机可随时手动即时分析",
       analyticsActive
         ? pill("分析中", "blue")
         : expired ? pill("请重新授权", "amber") : analytics?.lastResult?.stats?.issueCount
           ? pill(`${analytics.lastResult.stats.issueCount} 项预警`, "amber")
           : analytics?.auth?.connected
-            ? pill("已配置授权", "green")
+            ? pill("云端托管 · 可手动跑", "green")
             : pill("未授权"),
       action("analytics", analyticsActive ? "分析中" : "立即运行", "Play", "btn compact", analyticsActive || !analytics),
+    )}
+    ${row(
+      "plan",
+      "FileSpreadsheet",
+      "teal",
+      "上线计划（本地备查）",
+      plan
+        ? plan.enabled
+          ? `本地定时已开 · 下次 ${time(plan.nextRunAt)}`
+          : "表格定时由 Windy Lite 云端托管，本地仅按需手动补跑"
+        : "正在读取",
+      planStatus,
+      action(
+        "plan",
+        planBusy ? "运行中" : "手动补跑",
+        "Play",
+        "btn compact",
+        planBusy || !plan || (plan.liveSyncEnabled && !live),
+      ),
     )}
     ${row(
       "system",
@@ -513,5 +544,5 @@ function taskRows(state) {
 }
 
 export function overview(state) {
-  return `<div class="overview-top">${planHero(state)}${recentAlerts(state)}</div>${taskRows(state)}`;
+  return `<div class="overview-top">${cloudHero(state)}${recentAlerts(state)}</div>${taskRows(state)}`;
 }

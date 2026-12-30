@@ -19,11 +19,12 @@ function registerProductRevisionSyncRoutes(app, deps) {
     feature,
     batchFeature,
     delistingFeature,
+    umpDownloadCenter,
     logLine,
     runWithShopLock
   } = deps;
   const withLock = runWithShopLock || ((_label, fn) => fn());
-  const selectedRevision = createSelectedRevision(feature, logLine);
+  const selectedRevision = createSelectedRevision(feature, logLine, { umpDownloadCenter });
 
   const excelArgs = (req) => {
     const updateScope = String(req.body?.updateScope || "").trim().toLowerCase();
@@ -78,7 +79,9 @@ function registerProductRevisionSyncRoutes(app, deps) {
   const selectedRevisionUpload = upload.fields([
     { name: "specExcel", maxCount: 1 },
     { name: "languageDatasheet", maxCount: 1 },
-    { name: "productAlbumImage", maxCount: 1 }
+    { name: "productAlbumImage", maxCount: 1 },
+    { name: "umpDatasheetFile", maxCount: 1 },
+    { name: "umpCoverFile", maxCount: 1 }
   ]);
   [
     ["/api/product-revision/selected-preview", selectedRevisionUpload, selectedRevision.preview, "修订已上架产品预览", selectedRevisionArgs, true],

@@ -1,10 +1,12 @@
 import { action, empty, escape as esc, external, icon, pill, table, time, warning } from "./ui.js";
 import { api } from "./data.js";
+import { buildTdkFixAction } from "./workbench-links.js";
 
 function detail(row) {
   const level = { high: "red", medium: "amber", low: "amber" }[row.severity];
   const changed = row.changed.length ? pill("变化 · " + row.changed.join(" / "), "blue") : "";
   const outcome = row.problems.length ? pill(row.problems.join("、"), level) : pill("完整", "green");
+  const fix = buildTdkFixAction({ siteCode: row.siteCode, siteName: row.siteName, productName: row.name, url: row.url, from: "monitor-products" });
   return `<details class="product-row" id="tdk-${esc(row.siteCode)}-${esc(row.productId)}">
     <summary>${icon("ChevronRight", 16)}
       <span>${esc(row.siteName)} · <strong>${esc(row.name)}</strong></span>
@@ -15,6 +17,7 @@ function detail(row) {
       ${row.readable ? `<dt>Title</dt><dd>${esc(row.title || "未填写")}</dd>
       <dt>Description</dt><dd>${esc(row.description || "未填写")}</dd>
       <dt>Keywords</dt><dd>${esc(row.keywords || "未填写")}</dd>` : "<dt>读取结果</dt><dd>无法读取页面，未判断 TDK 完整性。</dd>"}
+      <dt>快捷修复</dt><dd><a class="btn compact primary" href="${esc(fix.href)}">${icon("Wrench", 14)}${esc(fix.label)}（带入站点与产品）</a></dd>
     </dl>
   </details>`;
 }

@@ -46,7 +46,10 @@ test("publishing and revisions use their own navigation, options and forms", () 
   assert.equal($('#tab-global-revision button[aria-controls="revisionNormalFlowPanel"][aria-pressed="true"]').text(), "正常修订流程");
   assert.equal($('#tab-global-revision button[aria-controls="revisionRegionalSheetPanel"][aria-pressed="false"]').text(), "区域修订表");
   assert.deepEqual($("#globalRevisionScopes input[type=checkbox]").map((_, input) => $(input).val()).get(), [
-    "content-sync", "specification-only", "language-only"
+    "content-sync", "specification-only", "spec-ai-patch", "language-only", "ump-datasheet"
+  ]);
+  assert.deepEqual($("#globalRevisionScopes input[type=checkbox]:checked").map((_, input) => $(input).val()).get(), [
+    "content-sync", "ump-datasheet"
   ]);
   assert.equal($("#tab-global-revision #revisionCommonPartPanel").length, 1);
   const datasheetForm = $("#tab-global-revision form#revisionDatasheetPanel[hidden]");
@@ -138,4 +141,16 @@ test("publishing UI enables launching plan sync by default and alerts when rows 
   assert.match(script, /form\.append\("syncLaunchingPlan", syncLaunchingPlanInput\.checked \? "1" : "0"\)/);
   assert.match(script, /alertLaunchingPlanIssues\(data\.result\)/);
   assert.match(script, /window\.alert\(/);
+});
+
+test("global revision UI integrates default-checked optional UMP Datasheet, AI Spec patch, and auto-select live sites", () => {
+  assert.match(html, /id="revisionSpecAiInstruction"/);
+  assert.match(html, /id="revisionUmpDatasheetFile"/);
+  assert.match(html, /id="revisionUmpCoverFile"/);
+  assert.match(html, /id="revisionSyncAutoSelectLive"/);
+  assert.match(script, /form\.append\("specAiInstruction"/);
+  assert.match(script, /form\.append\("umpDatasheetFile"/);
+  assert.match(script, /form\.append\("umpCoverFile"/);
+  assert.match(script, /\/api\/product-availability\/search/);
+  assert.match(script, /\(isPublishing\(\) \|\| isRevision\(\)\) && skipReadbackInput\?\.checked/);
 });

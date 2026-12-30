@@ -1,4 +1,5 @@
 const { createContentSync, overviewChanges } = require("./product-content-sync");
+const { createSpecAiPatch } = require("./product-spec-ai-patch");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -2004,6 +2005,12 @@ function createProductRevisionSyncFeature(deps) {
     contentSyncFingerprint, contentSyncCustomFieldChanges, contentSyncDifference
   });
 
+  const specAiPatch = createSpecAiPatch({
+    getCampaignSites, readCampaignConfig, validateRevisionRequest,
+    prepareSiteSession, productExistsInCurrentSite, readProductSnapshot,
+    saveProductContentAndVerify, contentSyncFingerprint, normalize, logLine
+  });
+
   async function searchProductAvailability(body, logs) {
     const productName = normalize(body?.productName);
     if (!productName) throw new Error("请填写产品名称。");
@@ -3308,6 +3315,7 @@ function createProductRevisionSyncFeature(deps) {
     previewCommonRevision,
     submitCommonRevision,
     ...contentSync,
+    ...specAiPatch,
     searchProductAvailability
   };
 }

@@ -174,12 +174,41 @@
   });
 
   const params = new URLSearchParams(window.location.search);
+  const toolParam = (params.get("tool") || "").trim().toLowerCase();
+  const prefill = toolParam ? {
+    tool: toolParam,
+    site: (params.get("site") || "").trim().toLowerCase(),
+    product: (params.get("product") || "").trim(),
+    url: (params.get("url") || "").trim(),
+    mode: (params.get("mode") || "").trim().toLowerCase(),
+    downloadId: (params.get("downloadId") || "").trim(),
+    from: (params.get("from") || "").trim()
+  } : null;
+  if (prefill) window.__ezvizWorkbenchPrefill = prefill;
+
+  const toolTabMap = {
+    tdk: "tab-tdk-config",
+    wtb: "tab-wtb-tools",
+    ump: "tab-ump-upload",
+    revision: "tab-global-revision",
+    publish: "tab-product-revision-sync",
+    inline: "tab-inline"
+  };
+
   if (params.get("view") === "live-settings") {
     show(true, "tab-monitor");
-  } else if (params.get("tool") === "tdk") {
-    toolsNav?.querySelector('[data-target="tab-tdk-config"]')?.click();
-  } else if (params.get("tool") === "inline") {
-    toolsNav?.querySelector('[data-target="tab-inline"]')?.click();
+  } else if (toolTabMap[toolParam]) {
+    toolsNav?.querySelector(`[data-target="${toolTabMap[toolParam]}"]`)?.click();
+    if (toolParam === "publish") {
+      const op = byId("revisionSyncOperation");
+      if (op) {
+        op.value = "publish-single";
+        op.dispatchEvent(new Event("change"));
+      }
+    }
+    if (prefill) {
+      queueMicrotask(() => window.dispatchEvent(new CustomEvent("ezviz-workbench-prefill", { detail: prefill })));
+    }
   }
 
   if (search) {

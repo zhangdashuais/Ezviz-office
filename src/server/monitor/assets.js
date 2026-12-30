@@ -52,6 +52,8 @@ const names = [
   "Search",
   "History",
   "Files",
+  "Cloud",
+  "Wrench",
 ];
 
 function symbol(name) {

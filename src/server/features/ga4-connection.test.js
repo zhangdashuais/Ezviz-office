@@ -376,3 +376,72 @@ test("keyless Service Account impersonation exchanges gcloud token via IAM Crede
     new RegExp(saEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
   );
 });
+
+test("Service Account supports GA4, GSC, and GCS with preferServiceAccount and helpful 403 errors", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ga4-sa-full-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const saEmail = "ezviz-monitor-sheets@windy-city-494410-v3.iam.gserviceaccount.com";
+  const sa = {
+    type: "service_account",
+    client_email: saEmail,
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+    token_uri: "https://oauth2.googleapis.com/token"
+  };
+
+  let failGa4With403 = false;
+  const feature = createGa4Connection({
+    clientPath: path.join(root, "client.json"),
+    configPath: path.join(root, "config.json"),
+    tokenPath: path.join(root, "token.json"),
+    serviceAccountPath: path.join(root, "sa.json"),
+    serviceAccountScopes: [
+      "https://www.googleapis.com/auth/analytics.readonly",
+      "https://www.googleapis.com/auth/webmasters.readonly",
+      "https://www.googleapis.com/auth/spreadsheets",
+      "https://www.googleapis.com/auth/devstorage.read_only"
+    ],
+    preferServiceAccount: true,
+    redirectUri: "http://localhost:3217/api/ga4/oauth/callback",
+    fetchImpl: async (url) => {
+      if (url.includes("oauth2.googleapis.com/token")) {
+        return { ok: true, json: async () => ({ access_token: "full-sa-token", expires_in: 3600 }) };
+      }
+      if (url.includes(":runReport")) {
+        if (failGa4With403) return { ok: false, status: 403, json: async () => ({ error: { message: "Forbidden" } }) };
+        return {
+          ok: true,
+          json: async () => ({
+            dimensionHeaders: [{ name: "date" }],
+            metricHeaders: [{ name: "sessions" }],
+            rows: [{ dimensionValues: [{ value: "20261229" }], metricValues: [{ value: "42" }] }]
+          })
+        };
+      }
+      if (url.includes("/storage/v1/b/")) {
+        if (url.includes("alt=media")) return { ok: true, json: async () => ({ status: "completed" }) };
+        return { ok: true, json: async () => ({ items: [{ name: "plan/runs/2026-12-29.json" }] }) };
+      }
+      return { ok: true, json: async () => ({ siteEntry: [{ siteUrl: "sc-domain:ezviz.com", permissionLevel: "siteRestrictedUser" }] }) };
+    }
+  });
+
+  feature.saveServiceAccount(sa, "311294431");
+  assert.equal(feature.status().authMode, "service-account");
+  assert.equal(feature.status().propertyId, "311294431");
+
+  const report = await feature.test();
+  assert.equal(report.propertyId, "311294431");
+  assert.deepEqual(report.report.rows, [["20261229", "42"]]);
+
+  const gscSites = await feature.listSearchConsoleSites();
+  assert.equal(gscSites[0].siteUrl, "sc-domain:ezviz.com");
+
+  const objs = await feature.listGcsObjects("my-bucket", "plan/runs/");
+  assert.equal(objs[0].name, "plan/runs/2026-12-29.json");
+  const payload = await feature.readGcsJsonObject("my-bucket", "plan/runs/2026-12-29.json");
+  assert.equal(payload.status, "completed");
+
+  failGa4With403 = true;
+  await assert.rejects(() => feature.test(), /GA4 权限不足/);
+});

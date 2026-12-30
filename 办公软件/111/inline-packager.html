@@ -6,7 +6,7 @@
   <title>EZVIZ 工作台</title>
   <link rel="stylesheet" href="assets/style.css?v=cozy-console-1">
   <link rel="stylesheet" href="assets/tdk-generator.css?v=cozy-window-1">
-  <link rel="stylesheet" href="assets/workspace-home.css?v=2">
+  <link rel="stylesheet" href="assets/workspace-home.css?v=3">
 </head>
 <body class="console-layout has-console-toolbar workspace-console">
   <header class="top-navbar" role="banner">
@@ -96,6 +96,7 @@
           <div class="nav-items-wrapper">
             <div class="nav-item" data-target="tab-pdf-upload">DOC上传</div>
             <div class="nav-item" data-target="tab-spec-upload">Spec 参数解析</div>
+            <div class="nav-item" data-target="tab-ump-upload">UMP 上传</div>
           </div>
         </div>
 
@@ -108,6 +109,7 @@
             <div class="nav-item" data-target="tab-global-revision">全球站点修订</div>
             <div class="nav-item" data-target="tab-wtb-tools">WTB 购买链接</div>
             <div class="nav-item" data-target="tab-tdk-config">TDK 配置</div>
+            <div class="nav-item" data-target="tab-template-organizer">模板智能整理</div>
           </div>
         </div>
       </nav>
@@ -219,7 +221,7 @@
             </label>
           </div>
           <div class="home-shelves" id="homeShelves"></div>
-          <p class="home-empty" id="homeEmpty" role="status" hidden>没有找到这个功能，换个关键词试试，或问问右下角的 Neno。</p>
+          <p class="home-empty" id="homeEmpty" role="status" hidden>没有找到这个功能，换个关键词试试，或问问右下角的张大帅。</p>
           <nav class="home-recent" id="homeRecent" aria-label="最近使用" hidden>
             <span><svg width="16" height="16" aria-hidden="true"><use href="/monitor/icons.svg#History"/></svg>最近使用</span>
             <div id="homeRecentLinks"></div>
@@ -632,6 +634,174 @@
         </div>
       </div>
 
+      <section id="tab-ump-upload" class="tab-content" aria-labelledby="umpUploadHeading">
+        <div class="card">
+          <div class="ump-upload-head">
+            <div>
+              <h3 id="umpUploadHeading" style="margin: 0 0 6px;">UMP 下载中心资料上传</h3>
+              <p class="desc" style="margin-bottom: 0;">直连海外支持下载中心（<code>ecadmin.ys7.com</code>），支持<strong>新增下载记录</strong>与<strong>替换已有产品 Datasheet / 图标</strong>，覆盖单条与多产品批量操作。登录凭据自动读取本机 <code>.env</code>（<code>ECADMIN_USER</code> / <code>ECADMIN_PASSWORD</code>），无需在页面输入密码。</p>
+            </div>
+            <div class="ump-cred-actions">
+              <span id="umpCredentialBadge" class="inline-platform-badge" role="status">正在检测本机 UMP 凭据…</span>
+              <button id="umpRefreshCatalogBtn" type="button" class="monitor-secondary-btn">刷新 UMP 分类</button>
+            </div>
+          </div>
+          <div class="switch revision-switch" role="group" aria-label="UMP 上传方式" style="margin-top: 14px; margin-bottom: 0;">
+            <button id="umpModeSingleBtn" type="button" aria-controls="umpSinglePanel" aria-pressed="true">单条上传</button>
+            <button id="umpModeBatchBtn" type="button" aria-controls="umpBatchPanel" aria-pressed="false">批量上传（多产品）</button>
+          </div>
+        </div>
+
+        <details id="umpSearchDrawer" class="card">
+          <summary style="cursor: pointer; font-weight: 600;">查询 UMP 现有下载记录（快速查重 / 获取 Download ID）</summary>
+          <div class="row" style="margin-top: 12px;">
+            <label for="umpSearchInput">标题关键词</label>
+            <input id="umpSearchInput" type="search" placeholder="留空查询最新 20 条，或输入产品名例如 HG1 250 Pro" style="flex: 1; min-width: 220px;">
+            <button id="umpSearchBtn" type="button">查询 UMP 记录</button>
+          </div>
+          <div id="umpSearchStatus" class="status" role="status" hidden></div>
+          <div id="umpSearchResults" class="ump-search-results" hidden></div>
+        </details>
+
+        <form id="umpSinglePanel" class="card" aria-labelledby="umpSingleHeading">
+          <h3 id="umpSingleHeading">单条产品资料上传</h3>
+          <div class="form-grid">
+            <label for="umpSingleAction">上传模式</label>
+            <select id="umpSingleAction" name="mode">
+              <option value="auto" selected>自动判断（存在同名则替换，不存在则新增）</option>
+              <option value="replace">仅替换已有记录（按产品标题或 Download ID）</option>
+              <option value="create">仅新增下载中心记录</option>
+            </select>
+
+            <label for="umpSingleTitle">产品标题</label>
+            <input id="umpSingleTitle" name="productName" type="text" placeholder="例如 HG1 250 Pro（需与 UMP 下载中心标题一致）" aria-describedby="umpSingleHelp">
+
+            <label for="umpSingleDownloadId">指定 Download ID（可选）</label>
+            <input id="umpSingleDownloadId" name="downloadId" type="text" placeholder="重名或精准替换时填写，例如 RFpKvIDjZGdkOA7keCEbl">
+
+            <label for="umpSingleType">文件类型</label>
+            <select id="umpSingleType" name="downloadTypeTitle">
+              <option value="Product Datasheet" selected>Product Datasheet</option>
+              <option value="Firmware and Software">Firmware and Software</option>
+              <option value="Limited Warranty">Limited Warranty</option>
+              <option value="Test Report">Test Report</option>
+              <option value="Other">Other</option>
+            </select>
+
+            <label id="umpSingleLevel2Label" for="umpSingleLevel2">二级分类（新增可选）</label>
+            <select id="umpSingleLevel2" name="level2Title">
+              <option value="">不指定 / 自动</option>
+              <option value="Security Cameras" selected>Security Cameras</option>
+              <option value="Smart Home">Smart Home</option>
+              <option value="Alarm &amp; Sensor">Alarm &amp; Sensor</option>
+              <option value="NVR">NVR</option>
+              <option value="Network">Network</option>
+              <option value="Action Camera">Action Camera</option>
+            </select>
+
+            <label id="umpSinglePathnameLabel" for="umpSinglePathname">路径 Slug（新增可选）</label>
+            <input id="umpSinglePathname" name="pathname" type="text" placeholder="留空自动使用 UMP「快捷转换」，例如 hg1-250-pro">
+
+            <label id="umpSingleProductQueryLabel" for="umpSingleProductQuery">关联产品名（新增可选）</label>
+            <input id="umpSingleProductQuery" name="productQuery" type="text" placeholder="留空默认按产品标题精确匹配 Support 产品库">
+
+            <label for="umpSingleDatasheetFile">资料文件</label>
+            <input id="umpSingleDatasheetFile" name="datasheet" type="file" accept=".pdf,.zip,.rar,.exe,.xls,.xlsx" aria-describedby="umpSingleHelp">
+
+            <label for="umpSingleCoverFile">图标文件</label>
+            <input id="umpSingleCoverFile" name="cover" type="file" accept=".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif" aria-describedby="umpSingleHelp">
+          </div>
+          <p id="umpSingleHelp" class="desc">资料文件支持 <code>.pdf/.zip/.rar/.exe/.xls/.xlsx</code>；图标支持 <code>.jpg/.jpeg/.png/.gif</code>（≤ 500 KB）。<strong>新增记录时资料文件和图标均必填</strong>；替换已有记录时可只传其中一项。</p>
+          <label class="check-row"><input id="umpSingleAutoLinkProduct" type="checkbox" checked> 新增记录时自动按标题精确匹配「关联产品」（未找到或重名时仅提醒不猜测）</label>
+          <label class="check-row"><input id="umpSingleSkipReadback" type="checkbox"> 跳过保存后的回读核验</label>
+          <div class="row">
+            <button id="umpSinglePreviewBtn" type="button">预览（不提交）</button>
+            <button id="umpSingleSubmitBtn" type="submit" disabled>确认并上传到 UMP</button>
+          </div>
+        </form>
+
+        <form id="umpBatchPanel" class="card" aria-labelledby="umpBatchHeading" hidden>
+          <h3 id="umpBatchHeading">批量上传多个产品资料</h3>
+          <p class="desc">一次选择多份资料文件与图标文件：系统会自动按文件名识别产品标题并自动把同名图标配对到对应行（如 <code>H8c_Pro_2K_Datasheet.pdf</code> 与 <code>H8c_Pro_2K.png</code>）。所有识别结果均可在下方表格中逐行微调，先预览确认再统一提交。</p>
+          <div class="form-grid">
+            <label for="umpBatchMode">批量默认模式</label>
+            <select id="umpBatchMode" name="mode">
+              <option value="auto" selected>自动判断（存在同名则替换，不存在则新增）</option>
+              <option value="replace">仅替换已有记录</option>
+              <option value="create">仅新增下载记录</option>
+            </select>
+
+            <label for="umpBatchType">默认文件类型</label>
+            <select id="umpBatchType" name="defaultDownloadType">
+              <option value="Product Datasheet" selected>Product Datasheet</option>
+              <option value="Firmware and Software">Firmware and Software</option>
+              <option value="Limited Warranty">Limited Warranty</option>
+              <option value="Test Report">Test Report</option>
+              <option value="Other">Other</option>
+            </select>
+
+            <label for="umpBatchLevel2">默认二级分类</label>
+            <select id="umpBatchLevel2" name="defaultLevel2">
+              <option value="">不指定 / 自动</option>
+              <option value="Security Cameras" selected>Security Cameras</option>
+              <option value="Smart Home">Smart Home</option>
+              <option value="Alarm &amp; Sensor">Alarm &amp; Sensor</option>
+              <option value="NVR">NVR</option>
+              <option value="Network">Network</option>
+              <option value="Action Camera">Action Camera</option>
+            </select>
+
+            <label for="umpBatchDatasheetsInput">批量添加资料文件</label>
+            <input id="umpBatchDatasheetsInput" type="file" accept=".pdf,.zip,.rar,.exe,.xls,.xlsx" multiple>
+
+            <label for="umpBatchCoversInput">批量配对图标文件</label>
+            <input id="umpBatchCoversInput" type="file" accept=".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif" multiple>
+
+            <label for="umpBatchDefaultCoverInput">新增默认图标（可选）</label>
+            <input id="umpBatchDefaultCoverInput" type="file" accept=".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif" aria-describedby="umpBatchDefaultCoverHelp">
+          </div>
+          <p id="umpBatchDefaultCoverHelp" class="desc">「新增默认图标」≤ 500 KB，仅作为没有单独配对图标的新增记录兜底使用，绝不会覆盖已有记录的原图标。</p>
+          <label class="check-row"><input id="umpBatchAutoLinkProduct" type="checkbox" checked> 新增记录时自动按标题精确匹配「关联产品」</label>
+          <label class="check-row"><input id="umpBatchSkipReadback" type="checkbox"> 跳过保存后的回读核验</label>
+          <div class="row">
+            <button id="umpBatchAddRowBtn" type="button" class="monitor-secondary-btn">手动添加一行</button>
+            <button id="umpBatchClearBtn" type="button" class="monitor-secondary-btn">清空列表</button>
+            <span id="umpBatchCount" class="revision-selected-count">共 0 条待处理资料</span>
+          </div>
+          <div class="ump-batch-table-wrap">
+            <table class="ump-batch-table" aria-label="UMP 批量上传清单">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>模式</th>
+                  <th>产品标题</th>
+                  <th>Download ID（可选）</th>
+                  <th>文件类型 / 二级分类</th>
+                  <th>资料文件</th>
+                  <th>图标文件</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="umpBatchTableBody">
+                <tr><td colspan="8" class="ump-empty-cell">请先批量选择资料文件，或点击「手动添加一行」。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="row" style="margin-top: 14px;">
+            <button id="umpBatchPreviewBtn" type="button">批量预览（不提交）</button>
+            <button id="umpBatchSubmitBtn" type="submit" disabled>确认并批量上传到 UMP</button>
+          </div>
+        </form>
+
+        <div id="umpUploadStatus" class="status" role="status">请填写产品信息并选择文件，先执行只读预览再提交。</div>
+
+        <div class="card">
+          <h3>预览与执行结果</h3>
+          <div id="umpUploadVisualReport" class="diff-report" hidden></div>
+          <textarea id="umpUploadOutput" rows="14" readonly placeholder="UMP 记录匹配状态、原/新文件地址、新增 Download ID 与执行日志将显示在这里..."></textarea>
+        </div>
+      </section>
+
       <div id="tab-text" class="tab-content">
         <div class="card">
           <h3>文字翻译</h3>
@@ -859,8 +1029,10 @@
             <fieldset id="globalRevisionScopes" class="revision-scopes">
               <legend>修订项目（可多选）</legend>
               <label class="check-row"><input type="checkbox" value="content-sync" checked> 同步 Details</label>
-              <label class="check-row"><input type="checkbox" value="specification-only"> 只改 Specification</label>
+              <label class="check-row"><input type="checkbox" value="specification-only"> 只改 Specification（Excel）</label>
+              <label class="check-row"><input type="checkbox" value="spec-ai-patch"> AI 局部改 Specification（小语种自动翻译）</label>
               <label class="check-row"><input type="checkbox" value="language-only"> 只改语言包</label>
+              <label class="check-row"><input type="checkbox" value="ump-datasheet" checked> 替换 UMP Datasheet（默认开启，未传文件自动跳过）</label>
             </fieldset>
           </div>
           <div data-product-operation-form="globalRevisionOperation" data-field-prefix="global-" data-common-panel="revisionCommonPartPanel" data-datasheet-panel="revisionDatasheetPanel"></div>
@@ -962,6 +1134,12 @@
             <input id="revisionSyncLanguageDatasheet" type="file" accept=".xlsx,.xls">
             <label id="revisionContentSyncAlbumImageLabel" for="revisionContentSyncAlbumImage" hidden>Product Album 高清图</label>
             <input id="revisionContentSyncAlbumImage" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>
+            <label id="revisionSpecAiInstructionLabel" for="revisionSpecAiInstruction" hidden>Specification 局部修订指令</label>
+            <textarea id="revisionSpecAiInstruction" rows="4" hidden aria-describedby="revisionSpecAiHelp" placeholder="例如：1. 删除 Voice Control 行；2. Supported Door Thickness 改为 6068: 40-120 mm；3. View Angle 改为 70° / 105° / 132°（小语种站点自动按当前语言翻译适配）"></textarea>
+            <label id="revisionUmpDatasheetFileLabel" for="revisionUmpDatasheetFile" hidden>UMP Datasheet 文件（可选）</label>
+            <input id="revisionUmpDatasheetFile" type="file" accept=".pdf,.zip,.rar,.exe,.xls,.xlsx" hidden aria-describedby="revisionUmpHelp">
+            <label id="revisionUmpCoverFileLabel" for="revisionUmpCoverFile" hidden>UMP 图标文件（可选）</label>
+            <input id="revisionUmpCoverFile" type="file" accept=".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif" hidden aria-describedby="revisionUmpHelp">
             <label id="revisionSyncFolderLabel" for="revisionSyncFolder">待上架产品文件夹</label>
             <div id="revisionSyncFolderGroup">
               <input id="revisionSyncFolder" type="file" webkitdirectory directory multiple>
@@ -972,13 +1150,16 @@
             <textarea id="revisionSyncDelistProducts" rows="5" hidden placeholder="每行一个产品，也支持逗号或分号分隔"></textarea>
           </div>
           <p id="revisionSyncLanguageHelp" class="desc">产品上架语言包操作：先按目标站点选择 Datasheet 语种列 → 下载该站当前总语言包 → 以站点包的字段键和原文列为准，仅把 Datasheet 对应译文覆盖到目标列 → 上传新语言包 → 再次下载回读验证。</p>
+          <p id="revisionSpecAiHelp" class="desc" hidden>AI 局部改 Specification：逐站读取当前 Specification HTML，由 Gemini 按指令为英文及小语种站点生成精确唯一匹配的替换或删除操作，不修改 Overview、字段名或 Product Description。</p>
+          <p id="revisionUmpHelp" class="desc" hidden>替换 UMP Datasheet：自动登录海外支持下载中心按产品名精确匹配记录，上传 Datasheet（写入 <code>direct</code>）或图标（≤ 500 KB，写入 <code>cover</code>）并保存。两项均未上传时自动跳过，不影响其他修订项。</p>
           <label id="revisionForceTranslationOverwriteLabel" class="check-row" hidden><input id="revisionForceTranslationOverwrite" type="checkbox"> 覆盖当前冲突语言包译文（默认关闭；仅覆盖目标译文，不修改英文原文或 Sheet1）</label>
           <label id="revisionBindProductSupportLabel" class="check-row" hidden><input id="revisionBindProductSupport" type="checkbox" checked> 上架后绑定 Product Support（默认开启；仅按产品名称精确匹配，缺失或重名时告警并跳过）</label>
           <label id="revisionSyncLaunchingPlanLabel" class="check-row" hidden><input id="revisionSyncLaunchingPlan" type="checkbox" checked> 上架成功后自动回填上线计划表 [NEW] Website Product Launching Plan（找不到产品时弹窗提醒确认）</label>
           <label id="revisionRedOnlyLanguageLabel" class="check-row" hidden><input id="revisionRedOnlyLanguage" type="checkbox"> 仅修订语言包标红部分（支持字段 Key 列、英文原文列或当前目标语种列标红；未标红行跳过）</label>
           <label id="revisionRedOnlySpecLabel" class="check-row" hidden><input id="revisionRedOnlySpec" type="checkbox"> 仅修订 Spec 标红行（保留未标红行、排版和原有尺寸图）</label>
-          <label id="revisionSkipReadbackLabel" class="check-row" hidden><input id="revisionSkipReadback" type="checkbox"> 跳过规格或语言包保存后的回读核验</label>
+          <label id="revisionSkipReadbackLabel" class="check-row" hidden><input id="revisionSkipReadback" type="checkbox"> 跳过保存后的回读核验（适用于 Details / Specification / 语言包 / UMP）</label>
           <div class="row">
+            <button id="revisionSyncAutoSelectLive" type="button" hidden>自动勾选已上线站点</button>
             <button id="revisionSyncSelectMatched" type="button">一键选择全部可执行站点</button>
             <button id="revisionSyncClearTargets" type="button">清空目标站点</button>
             <span id="revisionSyncSelectedCount" class="revision-selected-count">已选择 0 个站点</span>
@@ -1004,6 +1185,47 @@
           <textarea id="revisionSyncOutput" placeholder="源站点图片信息、Detail / Specification / 语言包变更项和回读结果会显示在这里..."></textarea>
         </div>
       </template>
+
+      <div id="tab-template-organizer" class="tab-content">
+        <div class="card">
+          <h3>模板智能整理</h3>
+          <p class="desc">上传原始资料，由 Gemini 提取字段，生成可下载的 WTB 信息、TDK 配置或 TDK 产品清单。</p>
+          <form id="templateOrganizerForm">
+            <div class="form-grid">
+              <label for="templateOrganizerType">目标模板</label>
+              <select id="templateOrganizerType" name="template">
+                <option value="auto">自动识别</option>
+                <option value="wtb">WTB 信息</option>
+                <option value="tdk">TDK 配置</option>
+                <option value="tdk-products">TDK 产品清单</option>
+              </select>
+              <label for="templateOrganizerFile">原始资料</label>
+              <input id="templateOrganizerFile" name="file" type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,.md,.pdf" aria-describedby="templateOrganizerHelp" required>
+            </div>
+            <p class="desc" id="templateOrganizerHelp">支持 Excel、CSV、TSV、TXT、Markdown 和文字版 PDF，最大 8 MiB。点击整理后，可读取的内容会发送给 Gemini。</p>
+            <div class="row">
+              <button id="templateOrganizerSubmit" type="submit">用 Gemini 整理</button>
+            </div>
+          </form>
+          <div id="templateOrganizerStatus" class="status" role="status" hidden></div>
+        </div>
+        <div id="templateOrganizerResults" class="card" hidden>
+          <h3>核对整理结果</h3>
+          <div id="templateOrganizerPreview" class="monitor-table-scroll" hidden>
+            <table class="monitor-table" aria-label="整理结果预览">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div id="templateOrganizerIssues" hidden>
+            <h4>待核对</h4>
+            <ul></ul>
+          </div>
+          <div class="row">
+            <button id="templateOrganizerDownload" type="button" hidden>下载整理后的 Excel</button>
+          </div>
+        </div>
+      </div>
 
       <div id="tab-wtb-tools" class="tab-content">
         <div class="card">
@@ -1094,25 +1316,25 @@
   <div class="project-assistant-widget">
     <button type="button" id="projectAssistantLauncher" class="project-assistant-launcher" aria-haspopup="dialog" aria-controls="projectAssistantPanel" aria-expanded="false">
       <img class="assistant-mascot-avatar" src="assets/project-assistant-corgi.webp" alt="" width="44" height="44">
-      问 Neno
+      问张大帅
     </button>
     <section id="projectAssistantPanel" class="project-assistant-panel" role="dialog" aria-labelledby="projectAssistantTitle" hidden>
       <header class="project-assistant-header">
         <div class="project-assistant-brand">
           <img src="assets/project-assistant-corgi.webp" alt="" width="52" height="52">
           <div>
-            <h2 id="projectAssistantTitle">Neno</h2>
+            <h2 id="projectAssistantTitle">张大帅</h2>
             <p class="project-assistant-sub">工作台功能助手</p>
           </div>
         </div>
-        <button type="button" id="projectAssistantClose" class="project-assistant-close" aria-label="关闭 Neno 对话">
+        <button type="button" id="projectAssistantClose" class="project-assistant-close" aria-label="关闭张大帅对话">
           <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/monitor/icons.svg#X"/></svg>
         </button>
       </header>
-      <div id="projectAssistantLog" class="project-assistant-log" role="log" aria-label="与 Neno 的对话" aria-relevant="additions text" tabindex="0">
+      <div id="projectAssistantLog" class="project-assistant-log" role="log" aria-label="与张大帅的对话" aria-relevant="additions text" tabindex="0">
         <div class="assistant-message">
-          <span class="assistant-message-author">Neno</span>
-          <div class="assistant-bubble">你好，我是 Neno。想找哪个功能，或是卡在哪一步？告诉我，我来帮你看看。</div>
+          <span class="assistant-message-author">张大帅</span>
+          <div class="assistant-bubble">你好，我是张大帅。想找哪个功能，或是卡在哪一步？告诉我，我来帮你看看。</div>
         </div>
       </div>
       <form id="projectAssistantForm" class="project-assistant-composer">
@@ -1121,7 +1343,7 @@
           <button type="button" data-question="在哪里查询产品的上线站点？">找产品上线站点</button>
         </div>
         <div class="assistant-compose-row">
-          <textarea id="projectAssistantQuestion" rows="2" maxlength="1500" aria-label="发给 Neno 的消息" placeholder="发消息给 Neno…"></textarea>
+          <textarea id="projectAssistantQuestion" rows="2" maxlength="1500" aria-label="发给张大帅的消息" placeholder="发消息给张大帅…"></textarea>
           <button type="submit" class="assistant-send" disabled>发送</button>
         </div>
         <div class="assistant-composer-meta">
@@ -1132,12 +1354,12 @@
     </section>
   </div>
 
-  <script src="src/ui.js?v=workspace-home-1"></script>
-  <script src="src/workspace-home.js?v=1"></script>
+  <script src="src/ui.js?v=scheme1-prefill-1"></script>
+  <script src="src/workspace-home.js?v=scheme1-1"></script>
   <script type="module" src="src/module-console-toolbar.js"></script>
   <script src="src/css-scope.js?v=20261214-1"></script>
   <script src="src/inline-output.js?v=20261221-1"></script>
-  <script src="src/module-task-progress.js?v=revision-scopes-1"></script>
+  <script src="src/module-task-progress.js?v=ump-upload-1"></script>
   <script type="module" src="src/main-default.js?v=20261221-1"></script>
   <script src="src/asset-upload-client.js?v=20261221-1"></script>
   <script src="src/module-asset-upload.js?v=20261213-2"></script>
@@ -1150,6 +1372,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="src/language-column-filter-rules.js?v=20260814-1"></script>
   <script src="src/module-spec-upload.js?v=20261213-2"></script>
+  <script src="src/module-ump-upload.js?v=scheme1-prefill-1"></script>
   <script src="src/i18n-conversion-rules.js?v=20261013-3"></script>
   <script src="src/module-local-i18n.js"></script>
   <script src="src/module-text.js?v=20261102-2"></script>
@@ -1158,15 +1381,16 @@
   <script src="src/module-product-empty-link.js?v=20261008-1"></script>
   <script src="src/module-product-availability.js?v=20261015-1"></script>
   <script src="src/module-regional-revision-sheet.js"></script>
-  <script src="src/module-project-assistant.js?v=workspace-panels-1"></script>
+  <script src="src/module-project-assistant.js?v=zhangdashuai-1"></script>
   <script src="src/module-weather-reminder.js?v=cozy-2h-1"></script>
-  <script src="src/content-sync-report.js?v=revision-scopes-1"></script>
-  <script src="src/module-product-revision-sync.js?v=revision-flow-2"></script>
+  <script src="src/content-sync-report.js?v=revision-scopes-2"></script>
+  <script src="src/module-product-revision-sync.js?v=scheme1-prefill-1"></script>
   <script src="src/module-product-revision-datasheet.js"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
   <script src="src/module-tdk-config.js?v=20261213-6"></script>
-  <script type="module" src="src/module-tdk-generator.js?v=cozy-window-1"></script>
-  <script src="src/module-wtb.js"></script>
+  <script type="module" src="src/module-tdk-generator.js?v=scheme1-prefill-1"></script>
+  <script src="src/module-wtb.js?v=scheme1-prefill-1"></script>
+  <script src="src/module-template-organizer.js"></script>
   <script src="src/module-launching-plan-monitor.js?v=workspace-panels-1"></script>
   <script src="src/module-category-live-sync.js?v=live-plan-1"></script>
 </body>

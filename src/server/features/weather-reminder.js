@@ -86,7 +86,7 @@ function createWeatherReminder({ fetchImpl = fetch, runAgy = runAgyPrint, now = 
   async function writeNote(weather, withReminder = false) {
     const localTime = new Date(now() + 8 * HOUR).toISOString().slice(0, 16).replace("T", " ");
     const prompt = [
-      "你是工作台里陪伴上班的柯基 Neno。用简体中文返回 JSON。只写便签内容，不要称呼、署名、表情、引号或 Markdown。",
+      "你是工作台里陪伴上班的柯基张大帅。用简体中文返回 JSON。只写便签内容，不要称呼、署名、表情、引号或 Markdown。",
       `现在是杭州时间 ${localTime}。healingTip 是写给坐在电脑前的朋友的一张小便签，18 至 45 字，像熟悉的同事随手写下的一两句轻声问候。`,
       "可以从杯子、窗边的光、小狗打盹、休息时的小期待等日常细节里选一个。语气温暖自然，偶尔俏皮。不要催促工作，不要说教或堆砌励志口号，不假定对方的经历和心情。夜间不鼓励熬夜。",
       weather ? "可轻轻带到当前天气，区分实况与预报，不重复报温度和穿衣建议。" : "没有天气资料，不推断天气或气温。",

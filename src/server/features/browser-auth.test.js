@@ -344,3 +344,69 @@ test("browser launcher falls back to bundled chromium and ecadmin context recove
   assert.equal(launchCalls.length, 4);
   global.__ecadminContext = null;
 });
+
+test("shop login retries reading account once via dashboard URL when first account check is blank", async () => {
+  let evalCount = 0;
+  const visited = [];
+  const backendPage = {
+    currentUrl: "https://shop.ezvizlife.com/templates/index",
+    setDefaultTimeout() {},
+    isClosed() { return false; },
+    url() { return this.currentUrl; },
+    locator() {
+      return { first: () => ({ isVisible: async () => false }) };
+    },
+    async evaluate() {
+      evalCount += 1;
+      return evalCount === 1 ? "" : "br114514 Exit";
+    },
+    async goto(url) {
+      visited.push(url);
+      this.currentUrl = url;
+    },
+    async waitForTimeout() {}
+  };
+  const startPage = {
+    currentUrl: "https://usauth.ezvizlife.com/signIn",
+    isClosed() { return false; },
+    url() { return this.currentUrl; },
+    locator() {
+      return { first: () => ({ isVisible: async () => false }) };
+    },
+    async evaluate(_fn, arg) { return arg ? true : ""; },
+    async waitForNavigation() {},
+    keyboard: { async press() {} },
+    context() {
+      return {
+        async clearCookies() {},
+        async newPage() { return backendPage; }
+      };
+    },
+    async goto(url) { this.currentUrl = url; },
+    async waitForTimeout() {},
+    async close() {}
+  };
+  const auth = createBrowserAuth({
+    chromium: {},
+    PROFILE_DIR: "",
+    SHOP_PROFILE_DIR: "",
+    SHOP_DASHBOARD_URL: "https://shop.ezvizlife.com/templates/index",
+    SHOP_LOGIN_URL: "https://usauth.ezvizlife.com/signIn",
+    SHOP_LOGOUT_URL: "",
+    shopCredentials: { read() { throw new Error("unused"); } },
+    logLine() {},
+    normalizeBool: Boolean
+  });
+
+  const result = await auth.ensureShopLoggedIn(startPage, {
+    username: "website@example.com",
+    password: "ok",
+    credentialDomain: "www.ezviz.com/br"
+  }, []);
+  assert.equal(result, backendPage);
+  assert.equal(evalCount, 2);
+  assert.deepEqual(visited, [
+    "https://shop.ezvizlife.com/templates/index",
+    "https://shop.ezvizlife.com/templates/index"
+  ]);
+});
