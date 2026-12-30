@@ -10,7 +10,8 @@ const SCOPES = [
   "https://www.googleapis.com/auth/analytics",
   "https://www.googleapis.com/auth/analytics.edit",
   "https://www.googleapis.com/auth/webmasters",
-  "https://www.googleapis.com/auth/spreadsheets"
+  "https://www.googleapis.com/auth/spreadsheets",
+  "https://www.googleapis.com/auth/devstorage.read_only"
 ];
 const SERVICE_ACCOUNT_FULL_SCOPES = [
   "https://www.googleapis.com/auth/analytics.readonly",

@@ -44,7 +44,7 @@ export function googlePage({ google: g }) {
     <p class="explain">${
       g.auth?.serviceAccountConfigured
         ? `当前服务账号：<code>${esc(g.auth.serviceAccountEmail)}</code>（同时用于 GA4、GSC、Google 表格和直读 Windy 云端 GCS 桶，不会 7 天过期）。`
-        : "导入一次 GCP Service Account JSON 密钥即可同时免过期读取 GA4、GSC、Google 表格和 Windy 云端结果桶（需在 GA4 加为查看者、GSC 加为受限用户、GCS 桶加为 Storage Object Viewer）。"
+        : "支持两种方式：① 导入 GCP Service Account JSON 密钥（永不过期）；② 若 GCP 组织策略禁止创建静态 JSON 密钥，直接点击「个人 OAuth 重新授权」同样已包含 GA4 / GSC / 表格 / Windy 云端 GCS 只读权限（将 GCP OAuth 同意屏幕从 Testing 发布为 Production 即可告别 7 天过期）。"
     }</p>
   </section>`;
   return `<div class="overview-top">${summary}${controls}</div>
