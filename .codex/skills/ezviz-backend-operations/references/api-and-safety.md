@@ -124,8 +124,14 @@ Detail 内容操作递归处理 `vm.pcView` 的字符串值，适用于 Overview
 8. 检查前台；区分后台成功与前台缓存/候选 URL 问题。
 9. 临时测试恢复原值并再次回读。
 
-## DTC Banner
+## 站点 Banner / Popup
 
-POST /api/dtc/plan 预检 assetRootPath、onlineAtUtc、offlineAtUtc 和 color。POST /api/dtc/inspect 传 siteCode，只读新版首页。POST /api/dtc/publish 传预检参数、单站 siteCode 和对应 token，上传并保存轮播、发布整份首页模板。仅在用户明确要求正式上架时执行写入，先确认其他草稿可以发布。操作后复核目标站前台。
+普通单站投放使用 /api/site-campaign/single。先从 /api/campaign/sites 选择已启用站点，按下方单站选图流程预检，额外传 campaignName、destination 和可选的 popupDestination。核对用户提供的名称、落地页和自动生成的分站 UTM。只有明确授权后才可提交。读取配置和 UTM 修复分别使用 /api/site-campaign/inspect、/api/site-campaign/utm-preview、/api/site-campaign/utm-repair。通用投放与 DTC 的预检 token 不通用。
 
-POST /api/dtc/utm-preview 只读核对单站前台顺序与后台链接，返回 changes 和 token。明确授权修复后才可向 /api/dtc/utm-repair 提交同一 siteCode 和 token。前台或后台变化时须重新预览。发布后按前台回读状态判断是否需要稍后复查。
+## DTC Banner / Popup
+
+素材分散时可选单站手动选图。POST /api/dtc/single 使用 multipart/form-data，传 action=plan、单站 siteCode、投放参数及所需的 bannerPcImage、bannerMobileImage（可选）、popupImage，按字段识别用途。用户确认正式提交后，使用 action=publish 重传同一组文件、参数和预检 token。无需 assetRootPath。
+
+POST /api/dtc/plan 预检 assetRootPath、onlineAtUtc、offlineAtUtc 和 color，mode 取 banner（默认）、popup 或 both。POST /api/dtc/inspect 传 siteCode 和 mode，只读所选配置。POST /api/dtc/publish 传预检参数、单站 siteCode 和对应 token，按 mode 发布整份首页模板或配置并启用全站弹窗。仅在用户明确要求正式上架时执行写入，先确认其他草稿可以发布。仅在明确选择复用已过期的同名 Popup 时传 reuseExpired=true，变更该选项需重新预检。组合提交失败且 bannerPublished=true 时，仅重新预检并提交该站 Popup。保留保存后发布前的草稿检查，最终结果按接口响应报告，不做最终回读。
+
+POST /api/dtc/utm-preview 只读核对单站前台顺序与后台链接，返回 changes 和 token。明确授权修复后才可向 /api/dtc/utm-repair 提交同一 siteCode 和 token。前台或后台变化时须重新预览。发布后不自动回读前台。

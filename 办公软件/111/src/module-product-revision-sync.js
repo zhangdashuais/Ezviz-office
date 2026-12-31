@@ -1284,8 +1284,8 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
     if (form.hidden) return;
 
     syncDescription.textContent = ({
-      "publish-batch": "从本地文件夹识别多个产品，只显示 Specification 状态为 OK 的站点，再逐站执行国际站复制、Product Description 翻译、Overview/Specification 和语言包更新；英文站点直接使用 Datasheet 英文原文列。",
-      "publish-single": "支持分别上传 Spec 和 Datasheet，也支持直接上传 1 份含 Spec 和 Datasheet 双工作表的欧洲 Website 合并文档（传到任意一个文件框即可自动拆分识别并回填产品名）；只显示 Specification 状态为 OK 的语言列，英文站点直接使用 Datasheet 英文原文列，再逐站预览并上架。",
+      "publish-batch": "每批最多 20 个产品。先预览型号和目标站点。确认后按站点合并语言包，有改动时上传并核验，只有通过的站点才继续处理商品。",
+      "publish-single": "可分开上传 Spec 和 Datasheet，也可把双工作表 Website 合并表选入任一文件框。核对型号和语言列后预览。确认后逐站复核语言包，先处理商品，再按需上传语言包。",
       revision: "选择修订项目和目标站点，一次预览、一次确认。默认勾选「替换 UMP Datasheet」，未上传 UMP 文件时自动跳过；支持 Details 跳过回读、AI 多语种局部改 Specification 与一键勾选已上线站点。",
       delist: "关闭 Searchable，并将 Type of listing 设为 No Set Uptime。"
     })[currentMode()];
@@ -1341,7 +1341,7 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
           specification ? "Specification 项会更新规格内容和 Custom Page Name。" : "",
           languagePackage ? "语言包项会应用 Datasheet 对应站点的译文，并回读确认。" : ""
         ].filter(Boolean).join(" ")
-      : "上架时下载目标站当前总语言包，英文站点使用 Datasheet 第 2 列英文原文，默认填充空译文并保留已有译文；上传后回读验证。";
+      : "目标站缺少商品时从国际站复制，已有同名商品时保留 Overview 并更新差异。语言包默认只补空译文。缺少 Product Description 且无法匹配唯一译文时，保留商品原描述。";
     targetsHeading.textContent = delist ? "下架目标站点"
       : !mallTargetsNeeded ? "UMP 下载中心替换（无需勾选国家商城站点）"
       : isContentSync() ? "Details 同步目标站点"
@@ -1352,7 +1352,10 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       ? "选择需要下架的站点。每个产品、每个站点都会独立预览、保存和回读。"
       : !mallTargetsNeeded
         ? "仅执行 UMP Datasheet 替换时直接按产品名操作海外支持下载中心，无需勾选国家站点。"
-        : "选择目标站点（可点击上方「自动勾选已上线站点」），核对所选修订项目对应的语言列。";
+        : isPublishing()
+          ? (batch ? "批量只列出所有产品都能匹配规格列的站点。" : "") +
+            "有状态行时只使用标为 OK 的规格列。英文站优先使用英文译文列，缺少时使用 English (Source)。"
+          : "选择目标站点（可点击上方「自动勾选已上线站点」），核对所选修订项目对应的语言列。";
     previewButton.textContent = batch ? "预览批量上架（不复制）"
       : isSinglePublishing() ? "预览单产品上架（不复制）"
         : delist ? "预览下架（不保存）" : "预览修订（不保存）";
@@ -1638,10 +1641,19 @@ document.querySelectorAll("[data-product-operation-form]").forEach(function init
       setStatus("修订项目、产品、文件或目标站点已变化，请重新预览。", "warn");
       return;
     }
-    const confirmed = window.confirm(isBatchPublishing()
-      ? `将批量处理 ${validatedPreview.productCount} 个产品：未上架的先复制，已存在同名产品的跳过复制并只更新 Specification / Product Description / 语言包；语言包${forceTranslationOverwriteInput.checked ? "会强制覆盖已有译文" : "只填空译文"}；Product Support ${bindProductSupportInput.checked ? "将按产品名精确匹配并绑定" : "不会绑定"}。确认继续？`
-      : isSinglePublishing()
-        ? `将上架 ${validatedPreview.productName} 到 ${validatedPreview.readyCount} 个目标站点：未上架的先复制，已存在的更新资料；语言包${forceTranslationOverwriteInput.checked ? "会覆盖已有译文" : "只填空译文"}；Product Support ${bindProductSupportInput.checked ? "将按产品名精确匹配并绑定" : "不会绑定"}。确认继续？`
+    const confirmed = window.confirm(isPublishing()
+      ? [
+          isBatchPublishing()
+            ? `本批共 ${validatedPreview.productCount} 个产品。先按站点合并并核验语言包，再处理预览通过的商品。`
+            : `将处理 ${validatedPreview.productName}，预览中有 ${validatedPreview.readyCount} 个站点待更新。先复核语言包，处理商品后按需上传语言包。`,
+          "缺少商品时从国际站复制，已有商品保留 Overview。",
+          forceTranslationOverwriteInput.checked ? "覆盖冲突的目标译文。" : "保留已有译文，仅补空译文。",
+          bindProductSupportInput.checked ? "按名称精确匹配并绑定 Product Support。" : "不绑定 Product Support。",
+          syncLaunchingPlanInput?.checked ? "按执行结果向上线计划表的空白、无公式状态格写入 Live。" : "不回填上线计划表。",
+          skipReadbackInput?.checked && (isBatchPublishing()
+            ? "跳过商品资料回读，合并语言包上传后仍会核验。" : "跳过商品资料和语言包的保存后回读。"),
+          "确认继续？"
+        ].filter(Boolean).join("\n")
       : isDelisting()
         ? `将执行 ${validatedPreview.readyCount} 项下架：取消 Searchable，并把 Type of listing 改为 No Set Uptime。确认继续？`
         : `将修订「${validatedPreview.productName}」的预览通过项目：${validatedPreview.stages

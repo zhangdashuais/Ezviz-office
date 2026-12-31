@@ -189,6 +189,7 @@
   const toolTabMap = {
     tdk: "tab-tdk-config",
     dtc: "tab-dtc",
+    banner: "tab-banner",
     wtb: "tab-wtb-tools",
     ump: "tab-ump-upload",
     revision: "tab-global-revision",

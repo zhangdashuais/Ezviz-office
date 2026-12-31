@@ -50,8 +50,20 @@ test("WTB and the independent reporting and monitoring pages remain accessible",
   assert.equal($('#monitorNav a[href="/monitor/#products"]').length, 1);
 });
 
-test("DTC Banner has a dedicated tab and requires preflight", () => {
+test("general site campaigns have a separate entry and custom links", () => {
+  assert.equal($('#tools [data-target="tab-banner"]').length,1);
+  assert.equal($("#tab-banner #siteCampaignName, #tab-banner #siteCampaignDestination, #tab-banner #siteCampaignPopupDestination").length,3);
+  assert.equal($("#tab-dtc #siteCampaignLinks").length,0);
+});
+
+test("DTC Banner and Popup share a preflight tab with opt-in expired slot reuse", () => {
   assert.equal($('#tools [data-target="tab-dtc"]').length, 1);
+  assert.deepEqual($("#dtcMode option").map((_,option)=>option.attribs.value).get(),["banner","popup","both"]);
+  assert.equal($("#dtcFields #dtcReuse[type=checkbox]:not([checked])").length,1);
+  assert.equal($("#dtcImageDialog img").length,1);
+  assert.equal($("#dtcFolder[checked], #dtcSingle[type=radio]").length,2);
+  assert.deepEqual($("#dtcFiles input[type=file]").map((_,input)=>input.attribs.name).get(),
+    ["bannerPcImage","bannerMobileImage","popupImage"]);
   assert.equal($("#tab-dtc #dtcPlan, #tab-dtc #dtcInspect, #tab-dtc #dtcPublish[disabled]").length, 3);
   assert.equal($('script[src^="src/module-dtc.js?"]').length, 1);
   assert.equal($("#dtcUtmPreview, #dtcUtmApply[disabled]").length, 2);

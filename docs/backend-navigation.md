@@ -124,7 +124,9 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 
 产品批量上架遇到带翻译状态行的 Specification 时，目标站点列表只显示全部所选产品对应语言列状态均为 `OK` 的站点；没有状态行的普通独立 Specification 文件保持原有兼容行为。
 
-“后台产品资料操作”新增单产品上架模式：输入产品名称，分别上传 Spec 与 Datasheet（也可将同一个含 `Spec`、`Datasheet` 双工作表的文件分别选入两个输入框），核对目标语言列后调用既有单产品 `/api/product-publishing/preview` 与 `/api/product-publishing/submit`。单产品也可选择冲突译文覆盖和 Product Support 绑定，必须预览后才能提交；文件夹批量模式保持不变。
+「后台运营 → 产品资料操作」可选单产品上架。分开上传 Spec 和 Datasheet，或将双工作表合并文件选入任一文件框。核对型号和语言列后，先调用 `/api/product-publishing/preview`，确认后再调用 `/api/product-publishing/submit`。单产品逐站复核语言包指纹，处理商品后再按需上传语言包。目标站已有同名商品时跳过复制。缺少商品时，使用该站账号在国际产品列表锁定复制源，提交时再次核对后复制。
+
+单产品和批量上架均默认绑定 Product Support、同步上线计划表，默认关闭冲突译文覆盖和跳过回读。若开启 `skipReadbackVerification`，跳过商品资料和单产品语言包的保存后回读，批量合并语言包上传后仍核验。执行结果为 completed 或 no-change 时，可向上线计划表对应空白且无公式的状态格回填 Live。表格同步失败不回滚商品。此流程不会主动打开 Searchable 或重设上架时间。
 
 产品上架支持英文站点。Specification 继续匹配工作簿英文列；Datasheet 在没有实际英文译文表头时，通过仅在上架流程启用的虚拟表头 `English (Source)` 把第二列英文原文映射为目标站译文。若工作簿已有可识别的英文译文列，则使用实际列且不生成虚拟列。服务端解析、批量预览和提交使用同一规则；写入仍只作用于目标译文列，不修改语言包英文源列或 `Sheet1`。
 
@@ -134,7 +136,7 @@ Detail 中的 Specification 表格内容使用目标站映射到的 Specificatio
 
 批量上架的“覆盖当前冲突语言包译文”选项直接显示在“后台产品资料操作”的上架表单中，默认关闭。未预览时切换只改变本次策略并提示先预览具体清单；已有有效预览时切换会自动重新执行只读预览。只有当前选项对应的预览通过后才能提交；开启后仍只覆盖目标译文列，不修改英文原文或 `Sheet1`。
 
-多产品文件夹流程使用 `/api/product-publishing/batch-preview` 和 `/api/product-publishing/batch-submit`；每个产品配对 Datasheet 与 Specifications，语言表头从实际工作簿读取并由页面选择。目标站已有同名产品时跳过复制，只更新 Specification、Product Description 和语言包，保留 Overview。批量上架先读取 Datasheet 黄色的 `If you have proofread …` 依赖说明，若依赖产品同批次上架则先处理依赖产品；预览和提交均逐站查询依赖产品是否已存在。黄色行后续字段与其他字段一样按 Key 处理：默认只补后台空译文或追加缺失字段，勾选“强制覆盖已有译文”后用 Datasheet 覆盖目标译文列；即使英文原文不匹配也始终保留后台英文源列并提示差异。批量提交逐站合并语言包，一站一次上传；默认保留的已有译文列入人工校对 CSV。预览和提交的 `forceTranslationOverwrite` 值必须一致，否则拒绝执行并要求重新预览。产品上架不允许修改语言包 `Sheet1`：预览阻止写入，生成后逐格比对，不一致不上传。读取译文时将 Excel `_x000d_`、回车和换行统一转为单个空格；一次上传后最多下载回读 6 次，不重复上传，正文不同仍判失败。语言包处理失败的站点不再执行产品复制或保存，其他通过站点可继续。每个产品还须在该站预览通过，才进入产品操作。明确提供 Product Description 时写入目标译文；缺少时首次上架保留国际复制源描述，已存在产品保留目标站当前描述。Detail 规格字段兼容 `Specification/Specifications`、本地化标题与日本站 `仕様`。产品下架仍使用 `/api/product-delisting/preview` 和 `/api/product-delisting/submit`，关闭 `isSearchable` 并设 `whenType=0` 后回读。
+多产品文件夹流程使用 `/api/product-publishing/batch-preview` 和 `/api/product-publishing/batch-submit`；每个产品配对 Datasheet 与 Specifications，语言表头从实际工作簿读取并由页面选择。目标站已有同名产品时跳过复制，只更新 Specification、Product Description 和语言包，保留 Overview。批量上架先读取 Datasheet 黄色的 `If you have proofread …` 依赖说明，若依赖产品同批次上架则先处理依赖产品；预览和提交均逐站查询依赖产品是否已存在。黄色行后续字段与其他字段一样按 Key 处理：默认只补后台空译文或追加缺失字段，勾选“强制覆盖已有译文”后用 Datasheet 覆盖目标译文列；即使英文原文不匹配也始终保留后台英文源列并提示差异。批量提交逐站合并语言包，一站一次上传；默认保留的已有译文列入人工校对 CSV。预览和提交的 `forceTranslationOverwrite` 值必须一致，否则拒绝执行并要求重新预览。产品上架不允许修改语言包 `Sheet1`：预览阻止写入，生成后逐格比对，不一致不上传。读取译文时将 Excel `_x000d_`、回车和换行统一转为单个空格；一次上传后最多下载回读 6 次，不重复上传，正文不同仍判失败。语言包处理失败的站点不再执行产品复制或保存，其他通过站点可继续。每个产品还须在该站预览通过，才进入产品操作。明确提供 Product Description 时写入目标译文。缺少字段时按当前描述反查唯一译文，无法确定则保留复制后或现有商品的描述。Detail 规格字段兼容 `Specification/Specifications`、本地化标题与日本站 `仕様`。产品下架仍使用 `/api/product-delisting/preview` 和 `/api/product-delisting/submit`，关闭 `isSearchable` 并设 `whenType=0` 后回读。
 
 无需 Excel 的产品内容同步使用 `/api/product-content-sync/preview` 和 `/api/product-content-sync/submit`。源固定为国际站 `hq`，目标站点从全局启用站点配置读取，包含 South Asia (`sas`)、Hungary (`hu`)和 Greece (`gr`)。按同名产品只把 PC Details 的 Overview 原样同步到所选目标站；目标站不存在产品时跳过，不复制产品，也不修改 Specifications、语言包、Product Description、Specification 字段名或其他配置。目标站的规格自定义字段名即使未识别，也可只比较和同步 Overview。提交前同时校验源站与目标站 Overview 指纹；保存后逐站回读 Overview，并按自定义字段名与内容比较原字段（忽略后台附加元数据）。Overview 已通过但其他字段变化时列为“已同步但需核查”并列出差异；保存接口成功但回读未确认时列为“已保存待核验”，不误报为未保存，也不重复提交。
 
@@ -212,8 +214,20 @@ HTML 文本节点中的换行、缩进和连续空格会压缩为单个空格后
 
 产品修订新增三个默认关闭的可选参数：`redOnlyLanguage=1`（仅修订 Datasheet 字段 Key 列、英文原文列或当前目标语种列标红的行）、`redOnlySpec=1`（仅修订 Spec Excel 标红行并保留原尺寸图及未标红行）和 `skipReadbackVerification=1`（跳过保存/上传后回读核验以节省耗时与 token）；Spec 解析同步检测 `#VALUE!` 等公式错误并在结果 warnings 中告警，非英文站点沿用复制源标语时也会显式提醒核对语种。
 
-## DTC Banner 新版首页
+## 站点 Banner / Popup
 
-入口为 /inline-packager.html?tool=dtc。使用 Website 站点凭据和 homepage 导航路由，直接进入新版区域后台，按页面实际请求确定 API 域名。德法西意荷已只读核对 web.index.index6。POST /website-theme/get-list 选唯一启用模板，get-detail 定位唯一 swipeBanner。modify 仅传 themeNo、regionId、componentId 和 componentData，回读一致后 publish 传 themeNo，再回读。发布范围是整个模板。
+入口为 /inline-packager.html?tool=banner，可附加 &site=vn 预选站点。站点列表来自 GET /api/campaign/sites，仅可选择启用的站点。通用单站选图走 POST /api/site-campaign/single，沿用下方单站 multipart 字段，额外传 campaignName、destination，可选 popupDestination。组合投放时如未填 popupDestination，弹窗使用同一落地页，按独立的 Popup 规则生成 UTM。外链按原样保留。
 
-UTM 修复按官网首页实际渲染顺序与后台 URL、PC 图片匹配。站内链接只更新 utm_source、utm_medium 和 utm_campaign，预览失效、匹配不唯一或无需变更时不发布。
+读取配置、预览和修复 UTM 分别使用 /api/site-campaign/inspect、/api/site-campaign/utm-preview 和 /api/site-campaign/utm-repair。通用入口和 DTC 独立校验站点与预检 token，共用新版首页和 Popup 接口。通用入口不预设活动文案或 Hot Sale 链接。
+
+## DTC Banner / Popup
+
+单站手动选图使用本机 `POST /api/dtc/single`，请求格式为 `multipart/form-data`。先用 `action=plan` 预检，传入单站 `siteCode`、`mode`、`onlineAtUtc`、`offlineAtUtc`，可选 `color` 和 `reuseExpired`。按投放类型附带 `bannerPcImage`、可选的 `bannerMobileImage` 和 `popupImage`，无需目录路径。文件名不参与用途识别。浏览器直接预览所选图片，本机服务仅在请求期间保留文件内容。确认提交时使用 `action=publish`，重传相同文件、参数和预检返回的 `rows[0].token`。每次提交都会在登录前重新核对文件与参数。
+
+入口为 /inline-packager.html?tool=dtc。德、法、西、意、荷可单站或组合投放。预检和图片预览只访问本地或共享盘。选择「读取现有配置」或确认提交时，使用 Website 站点凭据，按新版管理页实际请求确定区域 API 域名。
+
+Banner 通过 homepage 进入，POST /website-theme/get-list 选择唯一启用模板，get-detail 定位唯一 swipeBanner。先检查同档期重复轮播，再上传图片。保存前核对原配置，modify 仅传 themeNo、regionId、componentId 和 componentData。核对保存的草稿后，publish 传 themeNo，发布范围是整个模板。
+
+Popup 通过 /popup/index 进入，读取 /shop-config/list。多条记录、站点不符、类型或名称冲突时停止。允许更新同档期的全站图片弹窗，复用已过期且与新档期不重叠的同名记录需显式勾选。上传后复核原记录，调用 create 或 update。新建响应缺少编号或启用状态时，核对新记录再决定是否调用 switch。组合提交先检查 Popup 冲突，再发布 Banner，最后提交 Popup。若 Banner 已发布而 Popup 失败，保留该站点进度，允许仅重试 Popup。
+
+UTM 修复按官网首页实际渲染顺序与后台 URL、PC 图片匹配。站内链接只更新 utm_source、utm_medium 和 utm_campaign，预览失效、匹配不唯一或无需变更时不发布。以上流程均以最后一次写入接口响应为准，不做最终回读。

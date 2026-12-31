@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="assets/style.css?v=cozy-console-1">
   <link rel="stylesheet" href="assets/tdk-generator.css?v=cozy-window-1">
   <link rel="stylesheet" href="assets/workspace-home.css?v=brief1">
-  <link rel="stylesheet" href="assets/workflow-tools.css">
+  <link rel="stylesheet" href="assets/workflow-tools.css?v=campaign5">
   <link rel="stylesheet" href="assets/operation-flow.css?v=1">
   <link rel="stylesheet" href="assets/operation-brief.css?v=1">
 </head>
@@ -110,7 +110,8 @@
             <div class="nav-item" data-target="tab-product-availability">产品上线站点搜索</div>
             <div class="nav-item" data-target="tab-product-empty-link">产品空链接创建</div>
             <div class="nav-item" data-target="tab-global-revision">全球站点修订</div>
-            <div class="nav-item" data-target="tab-dtc">DTC Banner 上架</div>
+            <div class="nav-item" data-target="tab-banner">站点 Banner / Popup</div>
+            <div class="nav-item" data-target="tab-dtc">DTC Banner / Popup</div>
             <div class="nav-item" data-target="tab-wtb-tools">WTB 购买链接</div>
             <div class="nav-item" data-target="tab-tdk-config">TDK 配置</div>
           </div>
@@ -1179,13 +1180,13 @@
             <label id="revisionSyncFolderLabel" for="revisionSyncFolder">待上架产品文件夹</label>
             <div id="revisionSyncFolderGroup">
               <input id="revisionSyncFolder" type="file" webkitdirectory directory multiple>
-              <div class="desc">默认自动判断 Excel：同时包含 <code>Datasheet</code> 和 <code>Spec / Specification</code> 工作表时，结合文件名和 Datasheet 首列字段识别产品并自动拆分；否则按“产品名 Datasheet.xlsx / 产品名 Specifications.xlsx”成对识别，以下划线分隔的文件名会转换为空格，并以 Datasheet 文件名作为产品名。欧洲云盘文件名末尾的 <code>- Website</code> 及下载副本编号会自动移除；若首列字段可能复用旧产品型号，则保留文件名，不猜测相近产品。Datasheet 必须包含 <code>Product Description</code> 行及各站点译文。</div>
+              <div class="desc">每个型号放一份含 <code>Spec / Specification</code> 和 <code>Datasheet</code> 的合并表，或配对放入「产品名 Specifications.xlsx」和「产品名 Datasheet.xlsx」。系统会去掉文件名末尾的 <code>- Website</code> 和下载副本编号。请在预览中核对完整型号。</div>
               <label class="check-row"><input id="revisionSyncEuropeDrive" type="checkbox" checked disabled> 从欧洲云盘获取并自动识别双工作表 Excel（默认启用）</label>
             </div>
             <label id="revisionSyncDelistLabel" for="revisionSyncDelistProducts" hidden>下架产品名称</label>
             <textarea id="revisionSyncDelistProducts" rows="5" hidden placeholder="每行一个产品，也支持逗号或分号分隔"></textarea>
           </div>
-          <p id="revisionSyncLanguageHelp" class="desc">产品上架语言包操作：先按目标站点选择 Datasheet 语种列 → 下载该站当前总语言包 → 以站点包的字段键和原文列为准，仅把 Datasheet 对应译文覆盖到目标列 → 上传新语言包 → 再次下载回读验证。</p>
+          <p id="revisionSyncLanguageHelp" class="desc">语言包默认只补空译文。缺少 Product Description 且无法匹配唯一译文时，保留商品原描述。</p>
           <p id="revisionSpecAiHelp" class="desc" hidden>AI 局部改 Specification：逐站读取当前 Specification HTML，由 Gemini 按指令为英文及小语种站点生成精确唯一匹配的替换或删除操作，不修改 Overview、字段名或 Product Description。</p>
           <p id="revisionUmpHelp" class="desc" hidden>替换 UMP Datasheet：自动登录海外支持下载中心按产品名精确匹配记录，上传 Datasheet（写入 <code>direct</code>）或图标（≤ 500 KB，写入 <code>cover</code>）并保存。两项均未上传时自动跳过，不影响其他修订项。</p>
           <label id="revisionForceTranslationOverwriteLabel" class="check-row" hidden><input id="revisionForceTranslationOverwrite" type="checkbox"> 覆盖当前冲突语言包译文（默认关闭；仅覆盖目标译文，不修改英文原文或 Sheet1）</label>
@@ -1223,41 +1224,80 @@
         </div>
       </template>
 
+      <div id="tab-banner" class="tab-content">
+        <div id="siteCampaignLinks" class="dtc-wide">
+          <label>活动名称<input id="siteCampaignName" type="text" placeholder="用于 Banner 文案和 Popup 名称"></label>
+          <label><span id="siteCampaignDestinationLabel">跳转链接</span>
+            <input id="siteCampaignDestination" type="text" placeholder="完整网址或以 / 开头的站内路径">
+          </label>
+          <label hidden>Popup 跳转链接（可选）
+            <input id="siteCampaignPopupDestination" type="text" placeholder="留空时与 Banner 使用同一落地页">
+          </label>
+        </div>
+      </div>
+
       <div id="tab-dtc" class="tab-content">
         <div class="card">
-          <h3>DTC Banner 上架</h3>
-          <p class="desc">按国家目录匹配 banner-pc 和 banner-mobile，缺少移动图时复用 PC 图。支持 JPG、PNG、GIF、WebP，单张不超过 10 MB。预检只读取本地素材。</p>
-          <div class="form-grid" id="dtcFields">
-            <label for="dtcRoot">本地素材根目录</label>
-            <input id="dtcRoot" type="text" placeholder="例如 E:\DTC，内含 de、fr、es、it、nl 文件夹">
-            <label for="dtcStart">上线时间（UTC）</label>
-            <input id="dtcStart" type="datetime-local" step="1">
-            <label for="dtcEnd">下线时间（UTC）</label>
-            <input id="dtcEnd" type="datetime-local" step="1">
-            <label for="dtcColor">文字颜色</label>
-            <select id="dtcColor"><option value="White">白色</option><option value="Black">黑色</option></select>
-            <label for="dtcCountry">投放站点</label>
-            <select id="dtcCountry"><option value="de">德国</option><option value="fr">法国</option><option value="es">西班牙</option><option value="it">意大利</option><option value="nl">荷兰</option><option value="all">五国（仅预检通过的站点）</option></select>
+          <div class="dtc-head">
+            <h3>投放设置</h3>
+            <button type="button" class="dtc-secondary" id="dtcInspect">读取现有配置</button>
           </div>
-          <div class="row">
-            <button id="dtcPlan" type="button">预检素材</button>
-            <button id="dtcInspect" type="button">读取新版首页（只读）</button>
-            <button id="dtcPublish" type="button" disabled>发布到轮播首位</button>
+          <div class="dtc-grid" id="dtcFields">
+            <div class="dtc-wide dtc-source" role="group" aria-label="素材来源">
+              <label><input type="radio" name="dtcSource" id="dtcFolder" checked>按目录匹配</label>
+              <label><input type="radio" name="dtcSource" id="dtcSingle">单站手动选图</label>
+            </div>
+            <label>投放站点
+              <select id="dtcCountry"><option value="" disabled hidden>请选择单站</option><option value="de" selected>德国</option><option value="fr">法国</option><option value="es">西班牙</option><option value="it">意大利</option><option value="nl">荷兰</option><option value="all">五国（预检后可勾选）</option></select>
+            </label>
+            <label>投放类型
+              <select id="dtcMode"><option value="banner">仅 Banner</option><option value="popup">仅 Popup</option><option value="both">Banner + Popup</option></select>
+            </label>
+            <label>Banner 文字颜色
+              <select id="dtcColor"><option value="White">白色</option><option value="Black">黑色</option></select>
+            </label>
+            <label class="dtc-wide">本地或共享盘素材根目录
+              <input id="dtcRoot" type="text" placeholder="例如 E:\DTC，目录下按 de、fr、es、it、nl 分文件夹">
+            </label>
+            <div class="dtc-wide dtc-files" id="dtcFiles" hidden>
+              <label>PC Banner<input type="file" id="dtcPc" name="bannerPcImage" accept=".jpg,.jpeg,.png,.gif,.webp"></label>
+              <label>移动端 Banner（可选）<input type="file" id="dtcMobile" name="bannerMobileImage" accept=".jpg,.jpeg,.png,.gif,.webp"></label>
+              <label>Popup 弹窗<input type="file" id="dtcPopup" name="popupImage" accept=".jpg,.jpeg,.png,.gif"></label>
+              <button type="button" class="dtc-secondary" id="dtcClearFiles">清空选图</button>
+            </div>
+            <label>上线时间（UTC）<input id="dtcStart" type="datetime-local" step="1"></label>
+            <label>下线时间（UTC）<input id="dtcEnd" type="datetime-local" step="1"></label>
+            <button id="dtcPlan" type="button">预检本地素材</button>
+            <label class="dtc-wide dtc-reuse" hidden><input id="dtcReuse" type="checkbox">允许复用已过期的同名 Popup（不会删除原记录）</label>
           </div>
-          <p class="desc">链接固定为各站 Hot Sale 活动页。发布会同时上线该首页模板中的其他草稿，请先确认后台没有待审核改动。</p>
+          <p class="desc" id="dtcHelp"></p>
+          <pre id="dtcInspection" hidden></pre>
         </div>
         <div class="card">
-          <h3>Banner UTM 修复</h3>
-          <p class="desc">选择上方单个站点，按前台实际轮播顺序检查站内链接。隐藏轮播和外链保持原样，无需填写素材或时间。</p>
+          <div class="dtc-head">
+            <h3>投放清单</h3>
+            <span id="dtcStatus" role="status">预检后可查看图片和跳转链接。</span>
+          </div>
+          <div id="dtcOutput"></div>
+          <div class="dtc-actions">
+            <span id="dtcNotice"></span>
+            <button id="dtcPublish" type="button" disabled>提交所选站点</button>
+          </div>
+        </div>
+        <details class="card dtc-utm">
+          <summary>Banner UTM 修复</summary>
+          <p class="desc">按前台轮播顺序检查站内链接，保留外链和未展示的轮播。无需上传素材或填写排期。</p>
           <div class="row">
             <button id="dtcUtmPreview" type="button">预览 UTM 修复</button>
             <button id="dtcUtmApply" type="button" disabled>修复并发布首页</button>
           </div>
           <div id="dtcUtmStatus" role="status"></div>
           <pre id="dtcUtmChanges" hidden></pre>
-        </div>
-        <div id="dtcStatus" class="status" role="status">请填写投放信息并预检。</div>
-        <textarea id="dtcOutput" readonly rows="14" aria-label="DTC 检查与发布结果"></textarea>
+        </details>
+        <dialog id="dtcImageDialog" aria-labelledby="dtcImageTitle">
+          <div class="dtc-head"><strong id="dtcImageTitle"></strong><button id="dtcCloseImage" type="button" aria-label="关闭图片">×</button></div>
+          <img alt="">
+        </dialog>
       </div>
 
       <div id="tab-wtb-tools" class="tab-content">
@@ -1430,8 +1470,8 @@
 
   <script src="src/operation-brief.js?v=1"></script>
   <script src="src/product-brief.js?v=1"></script>
-  <script src="src/ui.js?v=brief1"></script>
-  <script src="src/workspace-home.js?v=brief1"></script>
+  <script src="src/ui.js?v=campaign2"></script>
+  <script src="src/workspace-home.js?v=campaign3"></script>
   <script type="module" src="src/module-console-toolbar.js?v=brief1"></script>
   <script src="src/css-scope.js?v=20261214-1"></script>
   <script src="src/inline-output.js?v=20261221-1"></script>
@@ -1460,12 +1500,12 @@
   <script src="src/module-project-assistant.js?v=brief1"></script>
   <script src="src/module-weather-reminder.js?v=brief1"></script>
   <script src="src/content-sync-report.js?v=revision-scopes-2"></script>
-  <script src="src/module-product-revision-sync.js?v=brief1"></script>
+  <script src="src/module-product-revision-sync.js?v=publishing-help-2"></script>
   <script src="src/module-product-revision-datasheet.js"></script>
   <script src="src/module-product-direct-revision.js?v=20260825-1"></script>
   <script src="src/module-tdk-config.js?v=20261213-6"></script>
   <script type="module" src="src/module-tdk-generator.js?v=workflow2"></script>
-  <script src="src/module-dtc.js?v=utm1"></script>
+  <script src="src/module-dtc.js?v=campaign5"></script>
   <script src="src/module-wtb.js?v=scheme1-prefill-1"></script>
   <script src="src/module-template-organizer.js?v=workflow2"></script>
   <script src="src/module-launching-plan-monitor.js?v=brief1"></script>

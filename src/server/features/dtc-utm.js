@@ -71,13 +71,7 @@ async function repairUtm({post,site,config,apply,token,read = readLive}) {
   const updated = structuredClone(slides);
   for (const change of changes) updated[change.index].url = change.to;
   await saveBanner(post,original,updated);
-  let verified = false;
-  try {
-    const latest = await read(site);
-    verified = latest.length === live.length && changes.every(({position,to}) =>
-      new URL(latest[position-1].href,site.url).href === new URL(to,site.url).href);
-  } catch { /* 发布已完成，前台可能尚未刷新。 */ }
-  return {changes, published:true, verified};
+  return {changes, published:true};
 }
 
 module.exports = { visibleSlides, planUtm, repairUtm, readLive };

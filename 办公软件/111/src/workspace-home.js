@@ -30,7 +30,8 @@
       ["tab-product-availability", "MapPin", "查找站点 产品查询"],
       ["tab-product-empty-link", "Link2", "创建链接"],
       ["tab-global-revision", "NotebookPen", "区域修订 语言包 替换 Overview Specification 全球同步"],
-      ["tab-dtc", "Image", "DTC Banner 轮播 上架"],
+      ["tab-banner", "Images", "站点 Banner Popup 弹窗 轮播 上架 单站"],
+      ["tab-dtc", "Image", "DTC Banner Popup 弹窗 轮播 上架"],
       ["tab-wtb-tools", "ShoppingBag", "购买渠道"]
     ]],
     ["clock", "监测中心", [
